@@ -39,7 +39,7 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
 <section id="extensions"><button id="closeExt">← Browser</button><h2>Chrome extensions</h2><p>Upload an extension ZIP. Chromium loads its files into the remote profile.</p><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">Install ZIP</button><p>Or load an unpacked extension folder:</p><input id="folder" type="file" webkitdirectory directory multiple><button id="uploadFolder">Load unpacked folder</button><button id="reloadExt">Reload extensions</button><div id="extlist"></div></section>
 <script>
 (()=> {
- const $=id=>document.getElementById(id);let base='',token='',ws=null,pc=null,inputChannel=null,connecting=false,remoteW=720,remoteH=1600,runtimeDeviceId='',deviceId='luqbr:'+crypto.randomUUID();
+ const $=id=>document.getElementById(id);let base='',token='',ws=null,pc=null,inputChannel=null,connecting=false,remoteW=720,remoteH=1600,runtimeDeviceId='',deviceId='luqbr:'+crypto.randomUUID(),pendingRemoteIce=[];
  const status=t=>$('status').textContent=t;
  const api=async(path,opts={})=>{const r=await fetch(base+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed');return d};
  const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
@@ -47,7 +47,7 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
  function sendSignal(kind,payload){if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'synq',packet:synqPacket(kind,payload)}));}
  function send(o){if(inputChannel&&inputChannel.readyState==='open')inputChannel.send(JSON.stringify(o));else if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'input',input:o}));}
  async function startPeer(){
-  if(pc)pc.close();
+  if(pc)pc.close();pendingRemoteIce=[];
   pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
   pc.ontrack=e=>{const video=$('remoteVideo');video.srcObject=e.streams[0];video.play().catch(()=>{});$('empty').style.display='none';status('WebRTC connected · Synq signaling');};
   pc.onicecandidate=e=>{if(e.candidate)sendSignal('call-signal',{callId, candidate:e.candidate.toJSON()})};
@@ -67,7 +67,7 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
   ws.onopen=()=>{connecting=false;callId=crypto.randomUUID();ws.send(JSON.stringify({type:'hello',deviceId}));$('login').style.display='none';$('connect').textContent='Connecting';$('connect').disabled=true;};
   ws.onmessage=async e=>{let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='welcome'){runtimeDeviceId=m.runtimeDeviceId;remoteW=m.viewport?.width||720;remoteH=m.viewport?.height||1600;await startPeer();return}
-   if(m.type==='synq'&&m.packet){const p=m.packet.payload||{};if(p.answer&&pc)await pc.setRemoteDescription(p.answer);if(p.candidate&&pc)await pc.addIceCandidate(p.candidate).catch(()=>{});return}
+   if(m.type==='synq'&&m.packet){const p=m.packet.payload||{};if(p.answer&&pc){await pc.setRemoteDescription(p.answer);for(const candidate of pendingRemoteIce)await pc.addIceCandidate(candidate).catch(()=>{});pendingRemoteIce=[];}if(p.candidate&&pc){if(!pc.remoteDescription)pendingRemoteIce.push(p.candidate);else await pc.addIceCandidate(p.candidate).catch(()=>{});}return}
    if(m.type==='input-error')status(m.message||'Browser input error');
   };
   ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Connection error')};
