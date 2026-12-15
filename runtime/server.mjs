@@ -5,6 +5,9 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { WebSocketServer, WebSocket } from 'ws';
+import wrtc from '@roamhq/wrtc';
+import { Synq, SynqCall, createDeviceId } from '@luqmaan772/synq-core';
+import { spawn } from 'node:child_process';
 
 const PORT = Number(process.env.PORT || 8090);
 const TOKEN = process.env.LUQBR_ACCESS_PASSWORD || '';
@@ -12,6 +15,15 @@ const EXT_DIR = path.join(os.homedir(), 'luqbr-extensions');
 const PROFILE = path.join(os.homedir(), 'luqbr-profile');
 const MAX_UPLOAD = 250 * 1024 * 1024;
 const VIEWPORT = { width: 720, height: 1600 };
+const runtimeDeviceId = createDeviceId();
+const mobilePeers = new Map();
+const activeCalls = new Map();
+const peerConnections = new Map();
+const synqTransport = { id: 'luqbr-webrtc-signaling', async send(peerId, packet) { const socket = mobilePeers.get(peerId); if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Peer signaling socket unavailable'); socket.send(JSON.stringify({ type: 'synq', packet })); } };
+const synq = new Synq({ deviceId: runtimeDeviceId, transport: synqTransport });
+let callMedia;
+const synqCall = new SynqCall({ start: async (peerId, callId) => startWebRtcCall(peerId, callId), stop: async callId => stopWebRtcCall(callId) });
+let videoSource = null, ffmpegProcess = null, rawBuffer = Buffer.alloc(0);
 const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
 fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
@@ -71,7 +83,7 @@ async function launchBrowser() {
     const previousUrl = browserPage?.url();
     if (context) { await context.close().catch(() => {}); context = null; browserPage = null; }
     const dirs = extensions().filter(x => x.enabled).map(x => path.join(EXT_DIR, x.id));
-    const args = ['--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking'];
+    const args = ['--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking','--window-size=720,1600','--start-maximized'];
     if (dirs.length) args.push('--disable-extensions-except=' + dirs.join(','), '--load-extension=' + dirs.join(','));
     context = await chromium.launchPersistentContext(PROFILE, {
       channel: 'chromium', headless: false, viewport: VIEWPORT, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
@@ -137,6 +149,69 @@ async function handleInput(msg) {
     await session.detach().catch(() => {});
   }
 }
+function sendSynq(peerId, payload) {
+  const packet = synq.createEnvelope(peerId, 'call-signal', payload);
+  return synq.transport.send(peerId, packet);
+}
+function startCapture() {
+  if (ffmpegProcess && !ffmpegProcess.killed) return;
+  const frameBytes = VIEWPORT.width * VIEWPORT.height * 3 / 2;
+  rawBuffer = Buffer.alloc(0);
+  ffmpegProcess = spawn('ffmpeg', ['-hide_banner','-loglevel','error','-f','x11grab','-framerate','24','-video_size',`${VIEWPORT.width}x${VIEWPORT.height}`,'-i',process.env.DISPLAY || ':99','-an','-vf','format=yuv420p','-f','rawvideo','-pix_fmt','yuv420p','pipe:1']);
+  ffmpegProcess.stdout.on('data', chunk => {
+    rawBuffer = rawBuffer.length ? Buffer.concat([rawBuffer, chunk]) : chunk;
+    while (rawBuffer.length >= frameBytes) {
+      const frame = rawBuffer.subarray(0, frameBytes);
+      rawBuffer = rawBuffer.subarray(frameBytes);
+      try { videoSource?.onFrame({ width: VIEWPORT.width, height: VIEWPORT.height, data: new Uint8Array(frame) }); } catch {}
+    }
+  });
+  ffmpegProcess.stderr.on('data', data => console.error('[ffmpeg]', data.toString().trim()));
+  ffmpegProcess.on('exit', code => { console.error('Screen capture exited:', code); ffmpegProcess = null; });
+}
+async function startWebRtcCall(peerId, callId) {
+  if (peerConnections.has(callId)) return;
+  const pc = new wrtc.RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] });
+  peerConnections.set(callId, pc);
+  videoSource = new wrtc.nonstandard.RTCVideoSource();
+  const track = videoSource.createTrack();
+  pc.addTrack(track);
+  startCapture();
+  pc.onicecandidate = event => { if (event.candidate) sendSynq(peerId, { callId, candidate: event.candidate }); };
+  pc.ondatachannel = event => {
+    const channel = event.channel;
+    channel.onmessage = async e => { try { await handleInput(JSON.parse(String(e.data))); } catch(err) { console.error('Data channel input:', err.message); } };
+  };
+  pc.onconnectionstatechange = () => console.log('WebRTC state', callId, pc.connectionState);
+  activeCalls.set(callId, { peerId, pc, track });
+}
+async function stopWebRtcCall(callId) {
+  const call = activeCalls.get(callId);
+  if (call) { call.track.stop(); await call.pc.close().catch(()=>{}); activeCalls.delete(callId); peerConnections.delete(callId); }
+  if (!activeCalls.size && ffmpegProcess) { ffmpegProcess.kill('SIGTERM'); ffmpegProcess = null; videoSource = null; }
+}
+async function handleSynqPacket(packet) {
+  await synq.receive(packet, async delivered => {
+    const payload = delivered.payload || {};
+    if (delivered.kind === 'call-invite') {
+      synq.addPeer(delivered.from);
+      await synqCall.connect(delivered.from, payload.callId);
+      return;
+    }
+    if (delivered.kind === 'call-signal') {
+      const call = activeCalls.get(payload.callId);
+      if (!call) throw new Error('Call has not been initialized');
+      if (payload.offer) {
+        await call.pc.setRemoteDescription(new wrtc.RTCSessionDescription(payload.offer));
+        const answer = await call.pc.createAnswer();
+        await call.pc.setLocalDescription(answer);
+        await sendSynq(delivered.from, { callId: payload.callId, answer: call.pc.localDescription });
+      } else if (payload.candidate) {
+        await call.pc.addIceCandidate(new wrtc.RTCIceCandidate(payload.candidate)).catch(()=>{});
+      } else if (payload.hangup) await synqCall.hangup(payload.callId);
+    }
+  });
+}
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
@@ -172,7 +247,7 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res,404,{error:'Unknown API route'});
     }
-    if (url.pathname === '/health') return json(res,200,{ok:true,service:'LuqBr mobile Chromium stream',stream:'/stream'});
+    if (url.pathname === '/health') return json(res,200,{ok:true,service:'LuqBr WebRTC + Synq browser',signaling:'/stream',media:'WebRTC'});
     if (url.pathname === '/' || url.pathname === '/mobile') { res.writeHead(200, {'content-type':'text/html; charset=utf-8','cache-control':'no-store'}); return res.end(MOBILE_HTML); }
     return json(res,404,{error:'Not found'});
   } catch(e) { console.error(e); return json(res,400,{error:e.message || 'Runtime error'}); }
@@ -184,21 +259,30 @@ server.on('upgrade',(req,socket,head) => {
   wss.handleUpgrade(req,socket,head,ws => wss.emit('connection',ws));
 });
 wss.on('connection', ws => {
-  streams.add(ws); let busy = false;
-  const sendFrame = async () => {
-    if (busy || ws.readyState !== WebSocket.OPEN || !browserPage || browserPage.isClosed()) return;
-    busy = true;
-    try { const frame = await browserPage.screenshot({ type:'jpeg', quality:76, animations:'disabled' }); if (ws.readyState === WebSocket.OPEN) ws.send(frame,{binary:true}); }
-    catch {} finally { busy = false; }
-  };
-  const timer = setInterval(sendFrame, 200);
-  sendFrame();
+  streams.add(ws);
+  ws.send(JSON.stringify({ type:'welcome', runtimeDeviceId, viewport:VIEWPORT, transport:'webrtc', synq:true }));
   ws.on('message', async raw => {
-    try { const msg = JSON.parse(raw.toString()); await handleInput(msg); }
-    catch(e) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'input-error',message:e.message})); }
+    try {
+      const msg = JSON.parse(raw.toString());
+      if (msg.type === 'hello' && typeof msg.deviceId === 'string') {
+        mobilePeers.set(msg.deviceId, ws);
+        ws.deviceId = msg.deviceId;
+        synq.addPeer(msg.deviceId);
+      } else if (msg.type === 'synq' && msg.packet) {
+        await handleSynqPacket(msg.packet);
+      } else if (msg.type === 'input') {
+        await handleInput(msg.input || {});
+      }
+    } catch(e) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type:'input-error',message:e.message})); }
   });
-  ws.on('close',() => { clearInterval(timer); streams.delete(ws); });
+  ws.on('close', async () => {
+    streams.delete(ws);
+    if (ws.deviceId) {
+      mobilePeers.delete(ws.deviceId);
+      for (const [id, call] of activeCalls) if (call.peerId === ws.deviceId) await synqCall.hangup(id).catch(()=>{});
+    }
+  });
 });
 await launchBrowser();
-server.listen(PORT,'0.0.0.0',() => console.log('LuqBr mobile-stream runtime listening on '+PORT));
-process.on('SIGTERM',async()=>{ for (const ws of streams) ws.close(); if(context) await context.close().catch(()=>{}); server.close(()=>process.exit(0)); });
+server.listen(PORT,'0.0.0.0',() => console.log('LuqBr WebRTC + Synq runtime listening on '+PORT));
+process.on('SIGTERM',async()=>{ for (const ws of streams) ws.close(); for (const id of [...activeCalls.keys()]) await synqCall.hangup(id).catch(()=>{}); if(ffmpegProcess) ffmpegProcess.kill('SIGTERM'); if(context) await context.close().catch(()=>{}); server.close(()=>process.exit(0)); });
