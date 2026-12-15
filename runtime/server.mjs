@@ -98,7 +98,7 @@ async function launchBrowser() {
     });
     const pages = context.pages();
     browserPage = pages[0] || await context.newPage();
-    if (previousUrl && /^https?:\\/\\//i.test(previousUrl)) {
+    if (previousUrl && /^https?:\/\//i.test(previousUrl)) {
       await browserPage.goto(previousUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
     } else if (!browserPage.url() || browserPage.url() === 'about:blank') {
       await browserPage.goto('https://www.google.com', { waitUntil: 'domcontentloaded' });
