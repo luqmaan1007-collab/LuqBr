@@ -13,6 +13,7 @@ const PROFILE = path.join(os.homedir(), 'luqbr-profile');
 const MAX_UPLOAD = 250 * 1024 * 1024;
 const VIEWPORT = { width: 412, height: 915 };
 const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
+const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
 fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
 if (TOKEN.length < 16) { console.error('LUQBR_ACCESS_PASSWORD must be at least 16 characters.'); process.exit(1); }
@@ -173,6 +174,7 @@ const server = http.createServer(async (req, res) => {
       return json(res,404,{error:'Unknown API route'});
     }
     if (url.pathname === '/health') return json(res,200,{ok:true,service:'LuqBr mobile Chromium stream',stream:'/stream'});
+    if (url.pathname === '/' || url.pathname === '/mobile') { res.writeHead(200, {'content-type':'text/html; charset=utf-8','cache-control':'no-store'}); return res.end(MOBILE_HTML); }
     return json(res,404,{error:'Not found'});
   } catch(e) { console.error(e); return json(res,400,{error:e.message || 'Runtime error'}); }
 });
