@@ -113,7 +113,7 @@ function installZip(data) {
 }
 async function handleInput(msg) {
   if (!browserPage || !context) return;
-  if (msg.type === 'navigate') { if (!/^https?:\\/\\//i.test(String(msg.url || ''))) throw new Error('Only http and https URLs are supported'); await browserPage.goto(msg.url, { waitUntil: 'domcontentloaded' }); return; }
+  if (msg.type === 'navigate') { if (!/^https?:\/\//i.test(String(msg.url || ''))) throw new Error('Only http and https URLs are supported'); await browserPage.goto(msg.url, { waitUntil: 'domcontentloaded' }); return; }
   if (msg.type === 'back') { await browserPage.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
   if (msg.type === 'forward') { await browserPage.goForward({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
   if (msg.type === 'reload') { await browserPage.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
