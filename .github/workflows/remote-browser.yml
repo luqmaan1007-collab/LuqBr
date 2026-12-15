@@ -21,12 +21,12 @@ jobs:
 
       - name: Validate session secrets
         env:
-          NGROK_AUTHTOKEN: \${{ secrets.NGROK_AUTHTOKEN }}
-          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
         run: |
           test -n "$NGROK_AUTHTOKEN" || { echo "::error::Add repository secret NGROK_AUTHTOKEN"; exit 1; }
           test -n "$LUQBR_ACCESS_PASSWORD" || { echo "::error::Add repository secret LUQBR_ACCESS_PASSWORD"; exit 1; }
-          test "\${#LUQBR_ACCESS_PASSWORD}" -ge 16 || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters"; exit 1; }
+          test "${#LUQBR_ACCESS_PASSWORD}" -ge 16 || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters"; exit 1; }
 
       - name: Install desktop and VNC components
         run: |
@@ -35,7 +35,7 @@ jobs:
           mkdir -p "$HOME/.vnc"
           x11vnc -storepasswd "$LUQBR_ACCESS_PASSWORD" "$HOME/.vnc/passwd"
         env:
-          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -63,7 +63,7 @@ jobs:
         working-directory: runtime
         env:
           DISPLAY: :99
-          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
           PORT: 8090
         run: |
           nohup npm start > /tmp/luqbr-runtime.log 2>&1 &
@@ -76,8 +76,8 @@ jobs:
 
       - name: Start authenticated ngrok tunnel
         env:
-          NGROK_AUTHTOKEN: \${{ secrets.NGROK_AUTHTOKEN }}
-          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
         run: |
           curl -fsSL https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip -o /tmp/ngrok.zip
           unzip -oq /tmp/ngrok.zip -d /tmp/ngrok
