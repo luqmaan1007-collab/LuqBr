@@ -176,14 +176,18 @@ async function startWebRtcCall(peerId, callId) {
   peerConnections.set(callId, pc);
   videoSource = new wrtc.nonstandard.RTCVideoSource();
   const track = videoSource.createTrack();
-  pc.addTrack(track);
+  // Attach an explicit MediaStream so the browser receives a populated event.streams[0].
+  const mediaStream = new wrtc.MediaStream([track]);
+  pc.addTrack(track, mediaStream);
   startCapture();
   pc.onicecandidate = event => { if (event.candidate) sendSynq(peerId, { callId, candidate: event.candidate.toJSON() }); };
   pc.ondatachannel = event => {
     const channel = event.channel;
     channel.onmessage = async e => { try { await handleInput(JSON.parse(String(e.data))); } catch(err) { console.error('Data channel input:', err.message); } };
   };
-  pc.onconnectionstatechange = () => console.log('WebRTC state', callId, pc.connectionState);
+  pc.onconnectionstatechange = () => console.log('[WebRTC]', callId, 'connection=', pc.connectionState, 'ice=', pc.iceConnectionState, 'signaling=', pc.signalingState);
+  pc.oniceconnectionstatechange = () => console.log('[WebRTC]', callId, 'ICE=', pc.iceConnectionState);
+  pc.onicecandidateerror = e => console.error('[WebRTC] ICE candidate error', e.errorCode, e.errorText, e.url || '');
   activeCalls.set(callId, { peerId, pc, track });
 }
 async function stopWebRtcCall(callId) {
