@@ -11,7 +11,7 @@ const TOKEN = process.env.LUQBR_ACCESS_PASSWORD || '';
 const EXT_DIR = path.join(os.homedir(), 'luqbr-extensions');
 const PROFILE = path.join(os.homedir(), 'luqbr-profile');
 const MAX_UPLOAD = 250 * 1024 * 1024;
-const VIEWPORT = { width: 412, height: 915 };
+const VIEWPORT = { width: 720, height: 1600 };
 const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
 fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
@@ -188,10 +188,10 @@ wss.on('connection', ws => {
   const sendFrame = async () => {
     if (busy || ws.readyState !== WebSocket.OPEN || !browserPage || browserPage.isClosed()) return;
     busy = true;
-    try { const frame = await browserPage.screenshot({ type:'jpeg', quality:58, animations:'disabled' }); if (ws.readyState === WebSocket.OPEN) ws.send(frame,{binary:true}); }
+    try { const frame = await browserPage.screenshot({ type:'jpeg', quality:76, animations:'disabled' }); if (ws.readyState === WebSocket.OPEN) ws.send(frame,{binary:true}); }
     catch {} finally { busy = false; }
   };
-  const timer = setInterval(sendFrame, 140);
+  const timer = setInterval(sendFrame, 200);
   sendFrame();
   ws.on('message', async raw => {
     try { const msg = JSON.parse(raw.toString()); await handleInput(msg); }
