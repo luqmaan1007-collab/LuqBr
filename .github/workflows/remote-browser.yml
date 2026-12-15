@@ -1,0 +1,126 @@
+name: LuqBr Remote Browser Session
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqbr-remote-browser
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Interactive Chromium session (up to 6 hours)
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out LuqBr
+        uses: actions/checkout@v4
+
+      - name: Validate session secrets
+        env:
+          NGROK_AUTHTOKEN: \${{ secrets.NGROK_AUTHTOKEN }}
+          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+        run: |
+          test -n "$NGROK_AUTHTOKEN" || { echo "::error::Add repository secret NGROK_AUTHTOKEN"; exit 1; }
+          test -n "$LUQBR_ACCESS_PASSWORD" || { echo "::error::Add repository secret LUQBR_ACCESS_PASSWORD"; exit 1; }
+          test "\${#LUQBR_ACCESS_PASSWORD}" -ge 16 || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters"; exit 1; }
+
+      - name: Install desktop and VNC components
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb fluxbox x11vnc novnc websockify unzip curl
+          mkdir -p "$HOME/.vnc"
+          x11vnc -storepasswd "$LUQBR_ACCESS_PASSWORD" "$HOME/.vnc/passwd"
+        env:
+          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install runtime dependencies and Chromium
+        working-directory: runtime
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Start virtual desktop and VNC bridge
+        run: |
+          Xvfb :99 -screen 0 1365x850x24 -ac +extension GLX +render -noreset > /tmp/xvfb.log 2>&1 &
+          echo $! > /tmp/xvfb.pid
+          export DISPLAY=:99
+          fluxbox > /tmp/fluxbox.log 2>&1 &
+          x11vnc -display :99 -rfbauth "$HOME/.vnc/passwd" -forever -shared -rfbport 5900 -localhost > /tmp/x11vnc.log 2>&1 &
+          websockify 6081 127.0.0.1:5900 > /tmp/websockify.log 2>&1 &
+          sleep 3
+          pgrep -af 'Xvfb|x11vnc|websockify' || (cat /tmp/xvfb.log /tmp/x11vnc.log /tmp/websockify.log; exit 1)
+
+      - name: Start LuqBr remote runtime
+        working-directory: runtime
+        env:
+          DISPLAY: :99
+          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          PORT: 8090
+        run: |
+          nohup npm start > /tmp/luqbr-runtime.log 2>&1 &
+          echo $! > /tmp/luqbr-runtime.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8090/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8090/health
+
+      - name: Start authenticated ngrok tunnel
+        env:
+          NGROK_AUTHTOKEN: \${{ secrets.NGROK_AUTHTOKEN }}
+          LUQBR_ACCESS_PASSWORD: \${{ secrets.LUQBR_ACCESS_PASSWORD }}
+        run: |
+          curl -fsSL https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip -o /tmp/ngrok.zip
+          unzip -oq /tmp/ngrok.zip -d /tmp/ngrok
+          /tmp/ngrok/ngrok config add-authtoken "$NGROK_AUTHTOKEN"
+          /tmp/ngrok/ngrok http 8090 --basic-auth="luqbr:$LUQBR_ACCESS_PASSWORD" --log=stdout > /tmp/ngrok.log 2>&1 &
+          echo $! > /tmp/ngrok.pid
+          for i in $(seq 1 40); do
+            URL=$(curl -fsS http://127.0.0.1:4040/api/tunnels 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const x=JSON.parse(s);const t=x.tunnels.find(t=>t.proto==='https');if(t)console.log(t.public_url)}catch{}})")
+            if [ -n "$URL" ]; then break; fi
+            sleep 2
+          done
+          test -n "$URL" || { cat /tmp/ngrok.log; exit 1; }
+          {
+            echo "## LuqBr remote browser is ready"
+            echo
+            echo "**Runtime URL:** $URL"
+            echo
+            echo "**Username:** luqbr"
+            echo
+            echo "**Password:** Use the value stored in repository secret \`LUQBR_ACCESS_PASSWORD\`."
+            echo
+            echo "Keep the URL and password private. Open the URL in the remote-session field of Chrome Runtime."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Remote browser tunnel ready. URL is available in the workflow summary."
+
+      - name: Keep browser session alive
+        run: |
+          echo "LuqBr session running. Stop the workflow to end the browser session."
+          for i in $(seq 1 340); do
+            if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then
+              echo "::error::Remote browser runtime exited"
+              cat /tmp/luqbr-runtime.log
+              exit 1
+            fi
+            sleep 60
+          done
+
+      - name: Show runtime logs
+        if: always()
+        run: |
+          echo "===== LuqBr runtime ====="
+          cat /tmp/luqbr-runtime.log 2>/dev/null || true
+          echo "===== VNC ====="
+          cat /tmp/x11vnc.log 2>/dev/null || true
+          echo "===== ngrok ====="
+          tail -80 /tmp/ngrok.log 2>/dev/null || true
