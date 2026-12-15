@@ -17,7 +17,7 @@ body.fullscreen #screen{position:fixed;inset:0;width:100vw;height:100dvh;min-hei
 body.fullscreen #exitFullscreen{display:block}
 nav{display:flex;gap:7px;padding:8px 10px;background:#171e29;overflow-x:auto}
 #screen{position:relative;flex:1;min-height:200px;background:#090d13;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;touch-action:none}
-#frame{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none;touch-action:none}
+#remoteVideo{display:block;width:100%;height:100%;object-fit:contain;background:#000;user-select:none;touch-action:none}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#aab8ca;text-align:center;padding:25px;pointer-events:none}
 footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e29;display:flex;gap:8px;align-items:center}
 #status{font-size:12px;color:#aab8ca;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -32,26 +32,46 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
 <body>
 <header><span class="brand">LuqBr</span><input id="address" placeholder="Search or enter website" value="https://www.google.com" autocomplete="off"><button id="go" class="primary">Go</button></header>
 <nav><button id="back">‹</button><button id="forward">›</button><button id="reload">↻</button><button id="newtab">＋ Tab</button><button id="keyboard">⌨</button><button id="extbtn">Extensions</button><button id="fullscreen">⛶</button></nav>
-<main id="screen"><img id="frame" alt="Remote Chromium browser"><div id="empty">Connect to your LuqBr session to start browsing.</div><button id="exitFullscreen" aria-label="Exit fullscreen">⤢</button></main>
+<main id="screen"><video id="remoteVideo" autoplay playsinline muted></video><div id="empty">Connect to your LuqBr session to start browsing.</div><button id="exitFullscreen" aria-label="Exit fullscreen">⤢</button></main>
 <footer><span id="status">Not connected</span><button id="connect" class="primary">Connect</button></footer>
 <textarea id="keyboardInput" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 <section id="login"><div class="panel"><h1>LuqBr mobile browser</h1><p>Connect to the active GitHub Actions browser session. Your phone touchscreen and Android keyboard control Chromium directly.</p><input id="runtime" placeholder="https://your-session.ngrok-free.app" inputmode="url"><input id="password" type="password" placeholder="Session password"><button id="loginBtn" class="primary" style="width:100%;margin-top:8px">Connect to browser</button><p id="loginError"></p></div></section>
 <section id="extensions"><button id="closeExt">← Browser</button><h2>Chrome extensions</h2><p>Upload an extension ZIP. Chromium loads its files into the remote profile.</p><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">Install ZIP</button><p>Or load an unpacked extension folder:</p><input id="folder" type="file" webkitdirectory directory multiple><button id="uploadFolder">Load unpacked folder</button><button id="reloadExt">Reload extensions</button><div id="extlist"></div></section>
 <script>
 (()=> {
- const $=id=>document.getElementById(id);let base='',token='',ws=null,lastFrame=0,connecting=false,remoteW=720,remoteH=1600;
+ const $=id=>document.getElementById(id);let base='',token='',ws=null,pc=null,inputChannel=null,connecting=false,remoteW=720,remoteH=1600,runtimeDeviceId='',deviceId='luqbr:'+crypto.randomUUID();
  const status=t=>$('status').textContent=t;
  const api=async(path,opts={})=>{const r=await fetch(base+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed');return d};
  const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+ function synqPacket(kind,payload){const now=Date.now();return {v:1,id:crypto.randomUUID(),from:deviceId,to:runtimeDeviceId,kind,createdAt:now,expiresAt:now+86400000,hops:0,maxHops:1,payload};}
+ function sendSignal(kind,payload){if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'synq',packet:synqPacket(kind,payload)}));}
+ function send(o){if(inputChannel&&inputChannel.readyState==='open')inputChannel.send(JSON.stringify(o));else if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'input',input:o}));}
+ async function startPeer(){
+  if(pc)pc.close();
+  pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
+  pc.ontrack=e=>{const video=$('remoteVideo');video.srcObject=e.streams[0];video.play().catch(()=>{});$('empty').style.display='none';status('WebRTC connected · Synq signaling');};
+  pc.onicecandidate=e=>{if(e.candidate)sendSignal('call-signal',{callId, candidate:e.candidate.toJSON()})};
+  pc.onconnectionstatechange=()=>status('WebRTC · '+pc.connectionState);
+  inputChannel=pc.createDataChannel('luqbr-input',{ordered:true});
+  inputChannel.onopen=()=>status('WebRTC connected · touch and keyboard ready');
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  sendSignal('call-invite',{callId});
+  sendSignal('call-signal',{callId,offer:pc.localDescription});
+ }
+ let callId='';
  function connect(){
   base=$('runtime').value.trim().replace(/\/$/,'');token=$('password').value;
   if(!/^https?:\/\//i.test(base)||token.length<16){$('loginError').textContent='Enter a valid runtime URL and your session password (at least 16 characters).';return}
   if(ws)ws.close();connecting=true;status('Connecting…');
   ws=new WebSocket(base.replace(/^http/,'ws')+'/stream?token='+encodeURIComponent(token));
-  ws.onopen=()=>{connecting=false;$('login').style.display='none';$('empty').style.display='none';status('Connected · Chromium is running');$('connect').textContent='Connected';$('connect').disabled=true;};
-  ws.binaryType='blob';ws.onmessage=e=>{if(e.data instanceof Blob){const next=URL.createObjectURL(e.data);const old=$('frame').dataset.objectUrl;if(old)URL.revokeObjectURL(old);$('frame').dataset.objectUrl=next;$('frame').src=next;return}let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='state')status(m.message||'Connected');else if(m.type==='input-error')status(m.message||'Browser input error')};
+  ws.onopen=()=>{connecting=false;callId=crypto.randomUUID();ws.send(JSON.stringify({type:'hello',deviceId}));$('login').style.display='none';$('connect').textContent='Connecting';$('connect').disabled=true;};
+  ws.onmessage=async e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.type==='welcome'){runtimeDeviceId=m.runtimeDeviceId;remoteW=m.viewport?.width||720;remoteH=m.viewport?.height||1600;await startPeer();return}
+   if(m.type==='synq'&&m.packet){const p=m.packet.payload||{};if(p.answer&&pc)await pc.setRemoteDescription(p.answer);if(p.candidate&&pc)await pc.addIceCandidate(p.candidate).catch(()=>{});return}
+   if(m.type==='input-error')status(m.message||'Browser input error');
+  };
   ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Connection error')};
-  ws.onclose=()=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Disconnected');$('empty').style.display='grid';};
+  ws.onclose=()=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Disconnected');$('empty').style.display='grid';if(pc){pc.close();pc=null}};
  }
  $('connect').onclick=connect;$('loginBtn').onclick=connect;
  const toggleFullscreen=()=>document.body.classList.toggle('fullscreen');
@@ -60,10 +80,10 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
  const navigate=()=>{let v=$('address').value.trim();if(!/^https?:\/\//i.test(v))v='https://www.google.com/search?q='+encodeURIComponent(v);send({type:'navigate',url:v})};
  $('go').onclick=navigate;$('address').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();navigate()}});
  $('back').onclick=()=>send({type:'back'});$('forward').onclick=()=>send({type:'forward'});$('reload').onclick=()=>send({type:'reload'});$('newtab').onclick=()=>send({type:'newtab'});
- function point(e){const r=$('frame').getBoundingClientRect();return{x:Math.max(0,Math.min(remoteW,(e.clientX-r.left)/r.width*remoteW)),y:Math.max(0,Math.min(remoteH,(e.clientY-r.top)/r.height*remoteH))}}
+ function point(e){const r=$('remoteVideo').getBoundingClientRect();return{x:Math.max(0,Math.min(remoteW,(e.clientX-r.left)/r.width*remoteW)),y:Math.max(0,Math.min(remoteH,(e.clientY-r.top)/r.height*remoteH))}}
  let start=null;
  const norm=p=>({x:p.x/remoteW,y:p.y/remoteH});
- $('screen').addEventListener('pointerdown',e=>{if(e.target!==$('frame'))return;e.preventDefault();$('screen').setPointerCapture(e.pointerId);start=point(e);send({type:'touch',phase:'start',...norm(start)});});
+ $('screen').addEventListener('pointerdown',e=>{if(e.target!==$('remoteVideo'))return;e.preventDefault();$('screen').setPointerCapture(e.pointerId);start=point(e);send({type:'touch',phase:'start',...norm(start)});});
  $('screen').addEventListener('pointermove',e=>{if(!start)return;e.preventDefault();const p=point(e);send({type:'touch',phase:'move',...norm(p)});});
  $('screen').addEventListener('pointerup',e=>{if(!start)return;e.preventDefault();const p=point(e);send({type:'touch',phase:'end',...norm(p)});start=null;});
  $('screen').addEventListener('pointercancel',()=>{if(start){send({type:'touch',phase:'cancel',...norm(start)});start=null}});
