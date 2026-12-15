@@ -162,6 +162,15 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname.startsWith('/api/')) {
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+          'access-control-allow-headers': 'Authorization, Content-Type',
+          'access-control-max-age': '600'
+        });
+        return res.end();
+      }
       if (!authorized(req, url)) return json(res, 401, { error: 'Unauthorized' });
       if (req.method === 'GET' && url.pathname === '/api/state') {
         return json(res, 200, { running: !!context, browser: 'Chromium (Playwright persistent profile)', extensions: extensions(), maxSessionHours: 6 });
