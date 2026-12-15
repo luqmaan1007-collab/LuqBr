@@ -116,10 +116,17 @@ jobs:
           echo "$URL"
           echo "==========================================================="
           echo "::notice title=LuqBr Runtime URL::$URL"
+          echo "LUQBR_RUNTIME_URL=$URL" >> "$GITHUB_ENV"
 
       - name: Keep browser session alive
+        env:
+          LUQBR_RUNTIME_URL: ${{ env.LUQBR_RUNTIME_URL }}
         run: |
           echo "LuqBr mobile browser session running."
+          echo ""
+          echo "================ LUQBR MOBILE BROWSER URL ================"
+          echo "$LUQBR_RUNTIME_URL"
+          echo "==========================================================="
           for i in $(seq 1 340); do
             if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then
               echo "::error::Remote browser runtime exited"
