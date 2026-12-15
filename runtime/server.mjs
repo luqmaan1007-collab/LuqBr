@@ -84,6 +84,7 @@ function findManifest(dir, depth = 5) {
 async function launchBrowser() {
   if (starting) return starting;
   starting = (async () => {
+    const previousUrl = browserPage?.url();
     if (context) { await context.close().catch(() => {}); context = null; }
     const dirs = extensions().filter(x => x.enabled).map(x => path.join(EXT_DIR, x.id));
     const args = ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check'];
@@ -97,7 +98,9 @@ async function launchBrowser() {
     });
     const pages = context.pages();
     browserPage = pages[0] || await context.newPage();
-    if (!browserPage.url() || browserPage.url() === 'about:blank') {
+    if (previousUrl && /^https?:\\/\\//i.test(previousUrl)) {
+      await browserPage.goto(previousUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    } else if (!browserPage.url() || browserPage.url() === 'about:blank') {
       await browserPage.goto('https://www.google.com', { waitUntil: 'domcontentloaded' });
     }
   })();
