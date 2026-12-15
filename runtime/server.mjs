@@ -13,7 +13,6 @@ const PROFILE = path.join(os.homedir(), 'luqbr-profile');
 const MAX_UPLOAD = 250 * 1024 * 1024;
 const VIEWPORT = { width: 412, height: 915 };
 const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
-const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
 fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
 if (TOKEN.length < 16) { console.error('LUQBR_ACCESS_PASSWORD must be at least 16 characters.'); process.exit(1); }
