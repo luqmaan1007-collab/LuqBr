@@ -150,9 +150,10 @@ async function handleInput(msg) {
     await session.detach().catch(() => {});
   }
 }
-function sendSynq(peerId, payload) {
-  const packet = synq.createEnvelope(peerId, 'call-signal', payload);
-  return synq.transport.send(peerId, packet);
+function sendRtc(peerId, payload) {
+  const socket = mobilePeers.get(peerId);
+  if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Mobile signaling socket unavailable');
+  socket.send(JSON.stringify({ type: 'rtc', payload }));
 }
 function startCapture() {
   if (ffmpegProcess && !ffmpegProcess.killed) return;
@@ -180,7 +181,7 @@ async function startWebRtcCall(peerId, callId) {
   const mediaStream = new wrtc.MediaStream([track]);
   pc.addTrack(track, mediaStream);
   startCapture();
-  pc.onicecandidate = event => { if (event.candidate) sendSynq(peerId, { callId, candidate: event.candidate.toJSON() }); };
+  pc.onicecandidate = event => { if (event.candidate) sendRtc(peerId, { callId, candidate: event.candidate.toJSON() }); };
   pc.ondatachannel = event => {
     const channel = event.channel;
     channel.onmessage = async e => { try { await handleInput(JSON.parse(String(e.data))); } catch(err) { console.error('Data channel input:', err.message); } };
@@ -195,30 +196,23 @@ async function stopWebRtcCall(callId) {
   if (call) { call.track.stop(); await call.pc.close().catch(()=>{}); activeCalls.delete(callId); peerConnections.delete(callId); }
   if (!activeCalls.size && ffmpegProcess) { ffmpegProcess.kill('SIGTERM'); ffmpegProcess = null; videoSource = null; }
 }
-async function handleSynqPacket(packet) {
-  await synq.receive(packet, async delivered => {
-    const payload = delivered.payload || {};
-    if (delivered.kind === 'call-invite') {
-      synq.addPeer(delivered.from);
-      await synqCall.connect(delivered.from, payload.callId);
-      return;
-    }
-    if (delivered.kind === 'call-signal') {
-      const call = activeCalls.get(payload.callId);
-      if (!call) throw new Error('Call has not been initialized');
-      if (payload.offer) {
-        await call.pc.setRemoteDescription(new wrtc.RTCSessionDescription(payload.offer));
-        for (const candidate of pendingIce.get(payload.callId) || []) await call.pc.addIceCandidate(new wrtc.RTCIceCandidate(candidate)).catch(()=>{});
-        pendingIce.delete(payload.callId);
-        const answer = await call.pc.createAnswer();
-        await call.pc.setLocalDescription(answer);
-        await sendSynq(delivered.from, { callId: payload.callId, answer: call.pc.localDescription });
-      } else if (payload.candidate) {
-        if (!call.pc.remoteDescription) { const queue = pendingIce.get(payload.callId) || []; queue.push(payload.candidate); pendingIce.set(payload.callId, queue); }
-        else await call.pc.addIceCandidate(new wrtc.RTCIceCandidate(payload.candidate)).catch(()=>{});
-      } else if (payload.hangup) await synqCall.hangup(payload.callId);
-    }
-  });
+async function handleRtcMessage(peerId, payload) {
+  const callId = payload.callId;
+  if (!callId) throw new Error('Missing WebRTC call ID');
+  if (payload.offer) {
+    await startWebRtcCall(peerId, callId);
+    const call = activeCalls.get(callId);
+    await call.pc.setRemoteDescription(new wrtc.RTCSessionDescription(payload.offer));
+    for (const candidate of pendingIce.get(callId) || []) await call.pc.addIceCandidate(new wrtc.RTCIceCandidate(candidate)).catch(err => console.error('[WebRTC] queued ICE:', err.message));
+    pendingIce.delete(callId);
+    const answer = await call.pc.createAnswer();
+    await call.pc.setLocalDescription(answer);
+    sendRtc(peerId, { callId, answer: call.pc.localDescription });
+  } else if (payload.candidate) {
+    const call = activeCalls.get(callId);
+    if (!call || !call.pc.remoteDescription) { const queue = pendingIce.get(callId) || []; queue.push(payload.candidate); pendingIce.set(callId, queue); }
+    else await call.pc.addIceCandidate(new wrtc.RTCIceCandidate(payload.candidate)).catch(err => console.error('[WebRTC] ICE candidate rejected:', err.message));
+  } else if (payload.hangup) await stopWebRtcCall(callId);
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -278,8 +272,8 @@ wss.on('connection', ws => {
         mobilePeers.set(msg.deviceId, ws);
         ws.deviceId = msg.deviceId;
         synq.addPeer(msg.deviceId);
-      } else if (msg.type === 'synq' && msg.packet) {
-        await handleSynqPacket(msg.packet);
+      } else if (msg.type === 'rtc' && msg.payload) {
+        await handleRtcMessage(ws.deviceId, msg.payload);
       } else if (msg.type === 'input') {
         await handleInput(msg.input || {});
       }
