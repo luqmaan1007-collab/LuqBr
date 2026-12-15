@@ -2,6 +2,8 @@ name: LuqBr Remote Browser Session
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
