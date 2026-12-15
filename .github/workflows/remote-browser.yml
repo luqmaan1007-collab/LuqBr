@@ -69,6 +69,7 @@ jobs:
           PORT: 8090
         run: |
           node --check server.mjs
+          node webrtc-smoke.mjs
           nohup npm start > /tmp/luqbr-runtime.log 2>&1 &
           echo $! > /tmp/luqbr-runtime.pid
           READY=0
