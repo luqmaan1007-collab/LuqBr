@@ -26,7 +26,9 @@ jobs:
         run: |
           test -n "$NGROK_AUTHTOKEN" || { echo "::error::Add repository secret NGROK_AUTHTOKEN"; exit 1; }
           test -n "$LUQBR_ACCESS_PASSWORD" || { echo "::error::Add repository secret LUQBR_ACCESS_PASSWORD"; exit 1; }
-          test "${#LUQBR_ACCESS_PASSWORD}" -ge 16 || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters"; exit 1; }
+          PASSWORD_LENGTH=$(printf '%s' "$LUQBR_ACCESS_PASSWORD" | wc -c | tr -d '[:space:]')
+          case "$PASSWORD_LENGTH" in ''|*[!0-9]*) echo "::error::Could not validate LUQBR_ACCESS_PASSWORD"; exit 1 ;; esac
+          [ "$PASSWORD_LENGTH" -ge 16 ] || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters (currently $PASSWORD_LENGTH)"; exit 1; }
 
       - name: Install desktop and VNC components
         run: |
