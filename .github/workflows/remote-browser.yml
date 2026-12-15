@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   browser:
-    name: Interactive Chromium session (up to 6 hours)
+    name: Mobile Chromium stream (up to 6 hours)
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -30,17 +30,17 @@ jobs:
           case "$PASSWORD_LENGTH" in ''|*[!0-9]*) echo "::error::Could not validate LUQBR_ACCESS_PASSWORD"; exit 1 ;; esac
           [ "$PASSWORD_LENGTH" -ge 16 ] || { echo "::error::LUQBR_ACCESS_PASSWORD must be at least 16 characters (currently $PASSWORD_LENGTH)"; exit 1; }
 
-      - name: Install virtual display
+      - name: Install virtual display and utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb x11-utils unzip curl
-        env:
-          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          sudo apt-get install -y xvfb x11-utils fluxbox unzip curl
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: runtime/package.json
 
       - name: Install runtime dependencies and Chromium
         working-directory: runtime
@@ -48,16 +48,18 @@ jobs:
           npm install
           npx playwright install --with-deps chromium
 
-      - name: Start virtual display for Chromium
+      - name: Start virtual display
         run: |
-          Xvfb :99 -screen 0 1365x1000x24 -ac -noreset > /tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1365x850x24 -ac -noreset > /tmp/xvfb.log 2>&1 &
           echo $! > /tmp/xvfb.pid
           export DISPLAY=:99
-          for i in $(seq 1 20); do
+          for i in $(seq 1 25); do
             if xdpyinfo -display :99 >/dev/null 2>&1; then break; fi
             sleep 1
           done
           xdpyinfo -display :99 >/dev/null 2>&1 || { cat /tmp/xvfb.log; echo "::error::Xvfb did not start"; exit 1; }
+          fluxbox > /tmp/fluxbox.log 2>&1 &
+          sleep 1
 
       - name: Start LuqBr remote runtime
         working-directory: runtime
@@ -66,12 +68,11 @@ jobs:
           LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
           PORT: 8090
         run: |
-          npm install
           node --check server.mjs
           nohup npm start > /tmp/luqbr-runtime.log 2>&1 &
           echo $! > /tmp/luqbr-runtime.pid
           READY=0
-          for i in $(seq 1 30); do
+          for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8090/health >/dev/null 2>&1; then READY=1; break; fi
             if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then break; fi
             sleep 2
@@ -93,26 +94,27 @@ jobs:
           /tmp/ngrok/ngrok config add-authtoken "$NGROK_AUTHTOKEN"
           /tmp/ngrok/ngrok http 8090 --log=stdout > /tmp/ngrok.log 2>&1 &
           echo $! > /tmp/ngrok.pid
+          URL=""
           for i in $(seq 1 40); do
             URL=$(curl -fsS http://127.0.0.1:4040/api/tunnels 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const x=JSON.parse(s);const t=x.tunnels.find(t=>t.proto==='https');if(t)console.log(t.public_url)}catch{}})")
             if [ -n "$URL" ]; then break; fi
             sleep 2
           done
-          test -n "$URL" || { cat /tmp/ngrok.log; exit 1; }
+          test -n "$URL" || { cat /tmp/ngrok.log; echo "::error::Could not obtain ngrok HTTPS URL"; exit 1; }
           {
-            echo "## LuqBr remote browser is ready"
+            echo "## LuqBr mobile browser is ready"
             echo
             echo "**Runtime URL:** $URL"
             echo
-            echo "**Password:** Use the value stored in repository secret \`LUQBR_ACCESS_PASSWORD\`."
+            echo "**Password:** Use the value stored in repository secret `LUQBR_ACCESS_PASSWORD`."
             echo
-            echo "Open the runtime URL on your phone. The mobile browser UI uses touchscreen and keyboard input; no VNC viewer is needed."
+            echo "Paste the URL and password into LuqBr on your phone. The app connects to the mobile stream endpoint automatically."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Remote browser tunnel ready. URL is available in the workflow summary."
+          echo "LuqBr tunnel ready."
 
       - name: Keep browser session alive
         run: |
-          echo "LuqBr session running. Stop the workflow to end the browser session."
+          echo "LuqBr mobile browser session running."
           for i in $(seq 1 340); do
             if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then
               echo "::error::Remote browser runtime exited"
