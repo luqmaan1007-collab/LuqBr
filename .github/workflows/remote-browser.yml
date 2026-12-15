@@ -54,7 +54,7 @@ jobs:
           echo $! > /tmp/xvfb.pid
           export DISPLAY=:99
           fluxbox > /tmp/fluxbox.log 2>&1 &
-          x11vnc -display :99 -rfbauth "$HOME/.vnc/passwd" -forever -shared -rfbport 5900 -localhost > /tmp/x11vnc.log 2>&1 &
+          x11vnc -display :99 -nopw -forever -shared -rfbport 5900 -localhost > /tmp/x11vnc.log 2>&1 &
           websockify 6081 127.0.0.1:5900 > /tmp/websockify.log 2>&1 &
           sleep 3
           pgrep -af 'Xvfb|x11vnc|websockify' || (cat /tmp/xvfb.log /tmp/x11vnc.log /tmp/websockify.log; exit 1)
@@ -82,7 +82,7 @@ jobs:
           curl -fsSL https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.zip -o /tmp/ngrok.zip
           unzip -oq /tmp/ngrok.zip -d /tmp/ngrok
           /tmp/ngrok/ngrok config add-authtoken "$NGROK_AUTHTOKEN"
-          /tmp/ngrok/ngrok http 8090 --basic-auth="luqbr:$LUQBR_ACCESS_PASSWORD" --log=stdout > /tmp/ngrok.log 2>&1 &
+          /tmp/ngrok/ngrok http 8090 --log=stdout > /tmp/ngrok.log 2>&1 &
           echo $! > /tmp/ngrok.pid
           for i in $(seq 1 40); do
             URL=$(curl -fsS http://127.0.0.1:4040/api/tunnels 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const x=JSON.parse(s);const t=x.tunnels.find(t=>t.proto==='https');if(t)console.log(t.public_url)}catch{}})")
