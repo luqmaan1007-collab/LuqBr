@@ -111,6 +111,11 @@ jobs:
             echo "Paste the URL and password into LuqBr on your phone. The app connects to the mobile stream endpoint automatically."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "LuqBr tunnel ready."
+          echo ""
+          echo "================ LUQBR MOBILE BROWSER URL ================"
+          echo "$URL"
+          echo "==========================================================="
+          echo "::notice title=LuqBr Runtime URL::$URL"
 
       - name: Keep browser session alive
         run: |
