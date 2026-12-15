@@ -33,7 +33,7 @@ jobs:
       - name: Install virtual display and utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb x11-utils fluxbox unzip curl
+          sudo apt-get install -y xvfb x11-utils fluxbox unzip curl ffmpeg
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -50,7 +50,7 @@ jobs:
 
       - name: Start virtual display
         run: |
-          Xvfb :99 -screen 0 1365x850x24 -ac -noreset > /tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 720x1600x24 -ac -noreset > /tmp/xvfb.log 2>&1 &
           echo $! > /tmp/xvfb.pid
           export DISPLAY=:99
           for i in $(seq 1 25); do
@@ -108,7 +108,7 @@ jobs:
             echo
             echo "**Password:** Use the value stored in repository secret `LUQBR_ACCESS_PASSWORD`."
             echo
-            echo "Paste the URL and password into LuqBr on your phone. The app connects to the mobile stream endpoint automatically."
+            echo "Paste the URL and password into LuqBr on your phone. The app connects to the WebRTC media stream with Synq signaling. Video is peer-to-peer; ngrok carries signaling only."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "LuqBr tunnel ready."
           echo ""
