@@ -45,7 +45,7 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
   if(ws)ws.close();connecting=true;status('Connecting…');
   ws=new WebSocket(base.replace(/^http/,'ws')+'/stream?token='+encodeURIComponent(token));
   ws.onopen=()=>{connecting=false;$('login').style.display='none';$('empty').style.display='none';status('Connected · Chromium is running');$('connect').textContent='Connected';$('connect').disabled=true;};
-  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='frame'){remoteW=m.width||remoteW;remoteH=m.height||remoteH;$('frame').src='data:image/jpeg;base64,'+m.data;send({type:'ack',sessionId:m.sessionId});}else if(m.type==='state'){status(m.message||'Connected');}else if(m.type==='error'){status(m.message||'Browser error')}};
+  ws.binaryType='blob';ws.onmessage=e=>{if(e.data instanceof Blob){const next=URL.createObjectURL(e.data);const old=$('frame').dataset.objectUrl;if(old)URL.revokeObjectURL(old);$('frame').dataset.objectUrl=next;$('frame').src=next;return}let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='state')status(m.message||'Connected');else if(m.type==='input-error')status(m.message||'Browser input error')};
   ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Connection error')};
   ws.onclose=()=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Disconnected');$('empty').style.display='grid';};
  }
