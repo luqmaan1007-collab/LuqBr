@@ -13,7 +13,7 @@ concurrency:
 jobs:
   browser:
     name: Interactive Chromium session (up to 6 hours)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - name: Check out LuqBr
