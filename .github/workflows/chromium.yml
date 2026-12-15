@@ -1,0 +1,65 @@
+name: LuqBr Chromium Runner
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqbr-chromium-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium:
+    name: Install and verify Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out LuqBr
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --save-dev playwright
+          npx playwright install --with-deps chromium
+
+      - name: Verify Chromium and capture a test page
+        run: |
+          mkdir -p output
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          import fs from 'node:fs';
+
+          const browser = await chromium.launch({ headless: true });
+          const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+          await page.setContent('<!doctype html><title>LuqBr Chromium OK</title><main><h1>LuqBr</h1><p>Remote Chromium is running.</p></main>');
+          await page.screenshot({ path: 'output/luqbr-chromium.png', fullPage: true });
+          const info = {
+            browser: browser.version(),
+            userAgent: await page.locator('body').evaluate(() => navigator.userAgent),
+            title: await page.title(),
+            generatedAt: new Date().toISOString()
+          };
+          fs.writeFileSync('output/browser-info.json', JSON.stringify(info, null, 2));
+          console.log(JSON.stringify(info, null, 2));
+          await browser.close();
+          NODE
+
+      - name: Upload Chromium verification artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: luqbr-chromium-verification
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
