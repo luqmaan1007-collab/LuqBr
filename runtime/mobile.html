@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10141b"><title>LuqBr Mobile</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#10141b;color:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;background:#10141b;min-height:100dvh;display:flex;flex-direction:column}
+header{padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:#171e29;display:flex;gap:8px;align-items:center}
+.brand{font-weight:800;color:#70e1b5;letter-spacing:.3px}
+#address{min-width:0;flex:1;background:#0d121a;border:1px solid #344255;border-radius:12px;padding:11px;color:white;font-size:15px}
+button{border:0;border-radius:10px;background:#263548;color:white;padding:10px 12px;font-size:14px;font-weight:650;touch-action:manipulation}
+button.primary{background:#087f5b}button:disabled{opacity:.45}
+nav{display:flex;gap:7px;padding:8px 10px;background:#171e29;overflow-x:auto}
+#screen{position:relative;flex:1;min-height:200px;background:#090d13;display:flex;align-items:flex-start;justify-content:center;overflow:hidden;touch-action:none}
+#frame{display:block;width:100%;height:100%;object-fit:fill;user-select:none;-webkit-user-drag:none;touch-action:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#aab8ca;text-align:center;padding:25px;pointer-events:none}
+footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e29;display:flex;gap:8px;align-items:center}
+#status{font-size:12px;color:#aab8ca;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#keyboardInput{position:fixed;left:0;bottom:0;width:100%;height:2px;opacity:.02;border:0;padding:0;z-index:-1}
+#login{position:fixed;inset:0;background:#10141b;z-index:5;display:grid;place-items:center;padding:22px}
+.panel{width:min(440px,100%);background:#192230;border:1px solid #334258;border-radius:18px;padding:22px}
+.panel h1{margin:0 0 8px}.panel p{color:#aab8ca;font-size:14px;line-height:1.45}
+.panel input{width:100%;margin:7px 0;background:#0d121a;border:1px solid #344255;border-radius:10px;padding:13px;color:white;font-size:15px}
+#extensions{position:fixed;inset:0;background:#10141b;z-index:4;display:none;overflow:auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top))}
+.ext{background:#192230;border:1px solid #334258;border-radius:12px;padding:12px;margin:9px 0;font-size:13px}
+</style></head>
+<body>
+<header><span class="brand">LuqBr</span><input id="address" placeholder="Search or enter website" value="https://www.google.com" autocomplete="off"><button id="go" class="primary">Go</button></header>
+<nav><button id="back">‹</button><button id="forward">›</button><button id="reload">↻</button><button id="newtab">＋ Tab</button><button id="keyboard">⌨</button><button id="extbtn">Extensions</button></nav>
+<main id="screen"><img id="frame" alt="Remote Chromium browser"><div id="empty">Connect to your LuqBr session to start browsing.</div></main>
+<footer><span id="status">Not connected</span><button id="connect" class="primary">Connect</button></footer>
+<textarea id="keyboardInput" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<section id="login"><div class="panel"><h1>LuqBr mobile browser</h1><p>Connect to the active GitHub Actions browser session. Your phone touchscreen and Android keyboard control Chromium directly.</p><input id="runtime" placeholder="https://your-session.ngrok-free.app" inputmode="url"><input id="password" type="password" placeholder="Session password"><button id="loginBtn" class="primary" style="width:100%;margin-top:8px">Connect to browser</button><p id="loginError"></p></div></section>
+<section id="extensions"><button id="closeExt">← Browser</button><h2>Chrome extensions</h2><p>Upload an extension ZIP. Chromium loads its files into the remote profile.</p><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">Install ZIP</button><button id="reloadExt">Reload extensions</button><div id="extlist"></div></section>
+<script>
+(()=> {
+ const $=id=>document.getElementById(id);let base='',token='',ws=null,lastFrame=0,connecting=false,remoteW=412,remoteH=915;
+ const status=t=>$('status').textContent=t;
+ const api=async(path,opts={})=>{const r=await fetch(base+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed');return d};
+ const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
+ function connect(){
+  base=$('runtime').value.trim().replace(/\/$/,'');token=$('password').value;
+  if(!/^https?:\/\//i.test(base)||token.length<16){$('loginError').textContent='Enter a valid runtime URL and your session password (at least 16 characters).';return}
+  if(ws)ws.close();connecting=true;status('Connecting…');
+  ws=new WebSocket(base.replace(/^http/,'ws')+'/stream?token='+encodeURIComponent(token));
+  ws.onopen=()=>{connecting=false;$('login').style.display='none';$('empty').style.display='none';status('Connected · Chromium is running');$('connect').textContent='Connected';$('connect').disabled=true;};
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='frame'){remoteW=m.width||remoteW;remoteH=m.height||remoteH;$('frame').src='data:image/jpeg;base64,'+m.data;send({type:'ack',sessionId:m.sessionId});}else if(m.type==='state'){status(m.message||'Connected');}else if(m.type==='error'){status(m.message||'Browser error')}};
+  ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Connection error')};
+  ws.onclose=()=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Disconnected');$('empty').style.display='grid';};
+ }
+ $('connect').onclick=connect;$('loginBtn').onclick=connect;
+ const navigate=()=>{let v=$('address').value.trim();if(!/^https?:\/\//i.test(v))v='https://www.google.com/search?q='+encodeURIComponent(v);send({type:'navigate',url:v})};
+ $('go').onclick=navigate;$('address').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();navigate()}});
+ $('back').onclick=()=>send({type:'back'});$('forward').onclick=()=>send({type:'forward'});$('reload').onclick=()=>send({type:'reload'});$('newtab').onclick=()=>send({type:'newtab'});
+ function point(e){const r=$('frame').getBoundingClientRect();return{x:Math.max(0,Math.min(remoteW,(e.clientX-r.left)/r.width*remoteW)),y:Math.max(0,Math.min(remoteH,(e.clientY-r.top)/r.height*remoteH))}}
+ let start=null;
+ $('screen').addEventListener('pointerdown',e=>{if(e.target!==$('frame'))return;e.preventDefault();$('screen').setPointerCapture(e.pointerId);start=point(e);send({type:'touchstart',...start});});
+ $('screen').addEventListener('pointerup',e=>{if(!start)return;e.preventDefault();const p=point(e);send({type:'touchend',...p});start=null;});
+ $('screen').addEventListener('pointercancel',()=>{if(start){send({type:'touchend',...start});start=null}});
+ $('screen').addEventListener('wheel',e=>{e.preventDefault();const p=point(e);send({type:'scroll',...p,deltaX:e.deltaX,deltaY:e.deltaY})},{passive:false});
+ $('keyboard').onclick=()=>{$('keyboardInput').focus();status('Android keyboard ready · tap a webpage field first')};
+ $('keyboardInput').addEventListener('input',e=>{const v=e.target.value;if(v){send({type:'text',text:v});e.target.value=''}});
+ $('keyboardInput').addEventListener('keydown',e=>{if(['Backspace','Enter','Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Delete'].includes(e.key)){e.preventDefault();send({type:'key',key:e.key})}});
+ $('extbtn').onclick=async()=>{$('extensions').style.display='block';try{const d=await api('/api/state');$('extlist').innerHTML=d.extensions.map(x=>'<div class="ext"><b>'+esc(x.name)+'</b> · '+esc(x.version)+'<br><small>'+esc(x.description||'')+'</small><br><small>Matches: '+esc((x.content_script_matches||[]).join(', ')||'No content scripts')+'</small><br><button data-remove="'+esc(x.id)+'">Remove</button></div>').join('')||'<p>No extensions installed.</p>';document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=async()=>{await api('/api/extensions/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:b.dataset.remove})});$('reloadExt').click()})}catch(e){$('extlist').textContent=e.message}};
+ $('closeExt').onclick=()=>$('extensions').style.display='none';
+ $('upload').onclick=async()=>{const f=$('zip').files[0];if(!f)return alert('Choose a ZIP first');try{await api('/api/extensions/zip',{method:'POST',body:f});alert('Extension installed. Tap Reload extensions.')}catch(e){alert(e.message)}};
+ $('reloadExt').onclick=async()=>{try{await api('/api/extensions/reload',{method:'POST'});$('extbtn').click()}catch(e){alert(e.message)}};
+ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+})();
+</script></body></html>
