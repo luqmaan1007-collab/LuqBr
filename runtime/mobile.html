@@ -48,9 +48,13 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
  async function startPeer(){
   if(pc)pc.close();pendingRemoteIce=[];
   pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
-  pc.ontrack=e=>{const video=$('remoteVideo');video.srcObject=e.streams[0];video.play().catch(()=>{});$('empty').style.display='none';status('WebRTC connected · Synq signaling');};
+  pc.ontrack=e=>{const video=$('remoteVideo');const stream=e.streams?.[0]||new MediaStream([e.track]);video.srcObject=stream;video.play().then(()=>{$('empty').style.display='none';status('Video stream received · Synq signaling');}).catch(err=>status('Video received; playback blocked: '+err.message));};
   pc.onicecandidate=e=>{if(e.candidate)sendSignal('call-signal',{callId, candidate:e.candidate.toJSON()})};
-  pc.onconnectionstatechange=()=>status('WebRTC · '+pc.connectionState);
+  pc.onconnectionstatechange=()=>status('WebRTC · '+pc.connectionState+' / ICE '+pc.iceConnectionState);
+  pc.oniceconnectionstatechange=()=>status('ICE · '+pc.iceConnectionState);
+  pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')status('ICE candidates gathered · '+pc.iceConnectionState)};
+  pc.onsignalingstatechange=()=>console.log('[LuqBr] signaling',pc.signalingState);
+  pc.onicecandidateerror=e=>status('ICE error '+e.errorCode+': '+(e.errorText||'candidate gathering failed'));
   inputChannel=pc.createDataChannel('luqbr-input',{ordered:true});
   inputChannel.onopen=()=>status('WebRTC connected · touch and keyboard ready');
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
@@ -69,8 +73,8 @@ footer{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#171e
    if(m.type==='synq'&&m.packet){const p=m.packet.payload||{};if(p.answer&&pc){await pc.setRemoteDescription(p.answer);for(const candidate of pendingRemoteIce)await pc.addIceCandidate(candidate).catch(()=>{});pendingRemoteIce=[];}if(p.candidate&&pc){if(!pc.remoteDescription)pendingRemoteIce.push(p.candidate);else await pc.addIceCandidate(p.candidate).catch(()=>{});}return}
    if(m.type==='input-error')status(m.message||'Browser input error');
   };
-  ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Connection error')};
-  ws.onclose=()=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Disconnected');$('empty').style.display='grid';if(pc){pc.close();pc=null}};
+  ws.onerror=()=>{$('loginError').textContent='Could not connect. Check the runtime URL and password.';status('Signaling WebSocket error')};
+  ws.onclose=e=>{$('connect').disabled=false;$('connect').textContent='Reconnect';status('Signaling disconnected · code '+e.code);$('empty').style.display='grid';if(pc){pc.close();pc=null}};
  }
  $('connect').onclick=connect;$('loginBtn').onclick=connect;
  const toggleFullscreen=()=>document.body.classList.toggle('fullscreen');
