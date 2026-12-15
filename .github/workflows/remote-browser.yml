@@ -33,7 +33,7 @@ jobs:
       - name: Install desktop and VNC components
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb fluxbox x11vnc novnc websockify unzip curl
+          sudo apt-get install -y xvfb x11-utils fluxbox x11vnc novnc websockify unzip curl
           mkdir -p "$HOME/.vnc"
           x11vnc -storepasswd "$LUQBR_ACCESS_PASSWORD" "$HOME/.vnc/passwd"
         env:
@@ -52,14 +52,20 @@ jobs:
 
       - name: Start virtual desktop and VNC bridge
         run: |
-          Xvfb :99 -screen 0 1365x850x24 -ac +extension GLX +render -noreset > /tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1365x850x24 -ac -noreset > /tmp/xvfb.log 2>&1 &
           echo $! > /tmp/xvfb.pid
           export DISPLAY=:99
+          for i in $(seq 1 20); do
+            if xdpyinfo -display :99 >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          xdpyinfo -display :99 >/dev/null 2>&1 || { cat /tmp/xvfb.log; echo "::error::Xvfb did not start"; exit 1; }
           fluxbox > /tmp/fluxbox.log 2>&1 &
           x11vnc -display :99 -nopw -forever -shared -rfbport 5900 -localhost > /tmp/x11vnc.log 2>&1 &
           websockify 6081 127.0.0.1:5900 > /tmp/websockify.log 2>&1 &
-          sleep 3
-          pgrep -af 'Xvfb|x11vnc|websockify' || (cat /tmp/xvfb.log /tmp/x11vnc.log /tmp/websockify.log; exit 1)
+          sleep 2
+          kill -0 "$(pgrep -x x11vnc | head -n1)" || { cat /tmp/x11vnc.log; exit 1; }
+          kill -0 "$(pgrep -x websockify | head -n1)" || { cat /tmp/websockify.log; exit 1; }
 
       - name: Start LuqBr remote runtime
         working-directory: runtime
@@ -68,12 +74,20 @@ jobs:
           LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
           PORT: 8090
         run: |
+          node --check server.mjs
           nohup npm start > /tmp/luqbr-runtime.log 2>&1 &
           echo $! > /tmp/luqbr-runtime.pid
+          READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8090/health >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:8090/health >/dev/null 2>&1; then READY=1; break; fi
+            if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then break; fi
             sleep 2
           done
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::LuqBr runtime did not open port 8090"
+            cat /tmp/luqbr-runtime.log
+            exit 1
+          fi
           curl -fsS http://127.0.0.1:8090/health
 
       - name: Start authenticated ngrok tunnel
