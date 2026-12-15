@@ -1,0 +1,10 @@
+import wrtc from '@roamhq/wrtc';
+import { Synq, SynqCall, createDeviceId } from '@luqmaan772/synq-core';
+const transport = { id: 'smoke-test', async send() {} };
+const synq = new Synq({ deviceId: createDeviceId(), transport });
+const call = new SynqCall({ async start() {}, async stop() {} });
+const source = new wrtc.nonstandard.RTCVideoSource();
+const track = source.createTrack();
+if (!synq.deviceId || typeof call.connect !== 'function' || !track) throw new Error('Synq/WebRTC smoke test failed');
+track.stop();
+console.log('Synq core and native WebRTC video source loaded successfully.');
