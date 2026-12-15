@@ -10,6 +10,6 @@
     "playwright": "1.58.2",
     "ws": "8.18.3",
     "@roamhq/wrtc": "0.10.0",
-    "@luqmaan772/synq-core": "4.11.3"
+    "@luqmaan772/synq-core": "4.11.1"
   }
 }
