@@ -11,7 +11,8 @@ const TOKEN = process.env.LUQBR_ACCESS_PASSWORD || '';
 const EXT_DIR = path.join(os.homedir(), 'luqbr-extensions');
 const PROFILE = path.join(os.homedir(), 'luqbr-profile');
 const MAX_UPLOAD = 250 * 1024 * 1024;
-const VIEWPORT = { width: 1365, height: 850 };
+const VIEWPORT = { width: 412, height: 915 };
+const MOBILE_HTML = fs.readFileSync(new URL('./mobile.html', import.meta.url), 'utf8');
 fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
 if (TOKEN.length < 16) { console.error('LUQBR_ACCESS_PASSWORD must be at least 16 characters.'); process.exit(1); }
@@ -73,7 +74,7 @@ async function launchBrowser() {
     const args = ['--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking'];
     if (dirs.length) args.push('--disable-extensions-except=' + dirs.join(','), '--load-extension=' + dirs.join(','));
     context = await chromium.launchPersistentContext(PROFILE, {
-      channel: 'chromium', headless: false, viewport: VIEWPORT, deviceScaleFactor: 1,
+      channel: 'chromium', headless: false, viewport: VIEWPORT, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
       args, ignoreDefaultArgs: ['--disable-extensions']
     });
     const pages = context.pages();
@@ -111,6 +112,11 @@ function installZip(data) {
 }
 async function handleInput(msg) {
   if (!browserPage || !context) return;
+  if (msg.type === 'navigate') { if (!/^https?:\\/\\//i.test(String(msg.url || ''))) throw new Error('Only http and https URLs are supported'); await browserPage.goto(msg.url, { waitUntil: 'domcontentloaded' }); return; }
+  if (msg.type === 'back') { await browserPage.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
+  if (msg.type === 'forward') { await browserPage.goForward({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
+  if (msg.type === 'reload') { await browserPage.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
+  if (msg.type === 'newtab') { browserPage = await context.newPage(); await browserPage.goto('https://www.google.com', { waitUntil: 'domcontentloaded' }); return; }
   const p = browserPage;
   const x = Math.max(0, Math.min(VIEWPORT.width, Number(msg.x || 0) * VIEWPORT.width));
   const y = Math.max(0, Math.min(VIEWPORT.height, Number(msg.y || 0) * VIEWPORT.height));
