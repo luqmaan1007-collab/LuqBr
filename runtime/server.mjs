@@ -125,6 +125,29 @@ function installZip(data) {
 }
 async function handleInput(msg) {
   if (!browserPage || !context) return;
+  if (msg.desktop) {
+    const keyMap = { Space: 'space', Control: 'ctrl', Shift: 'shift', Escape: 'Escape', Tab: 'Tab', Backspace: 'BackSpace', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
+    const key = keyMap[String(msg.key || '')] || String(msg.key || '');
+    if (['keydown', 'keyup'].includes(msg.type) && /^(space|ctrl|shift|Escape|Tab|BackSpace|Up|Down|Left|Right|[A-Za-z0-9])$/.test(key)) {
+      await new Promise((resolve, reject) => {
+        const child = spawn('xdotool', [msg.type, key], { stdio: 'ignore' });
+        child.once('error', reject); child.once('exit', code => code === 0 ? resolve() : reject(new Error('xdotool key input failed: ' + code)));
+      });
+    } else if (msg.type === 'mousebutton') {
+      const button = msg.button === 'right' ? '3' : msg.button === 'middle' ? '2' : '1';
+      await new Promise((resolve, reject) => {
+        const child = spawn('xdotool', [msg.phase === 'down' ? 'mousedown' : 'mouseup', button], { stdio: 'ignore' });
+        child.once('error', reject); child.once('exit', code => code === 0 ? resolve() : reject(new Error('xdotool mouse input failed: ' + code)));
+      });
+    } else if (msg.type === 'wheel') {
+      const button = Number(msg.dy || 0) < 0 ? '4' : '5';
+      await new Promise((resolve, reject) => {
+        const child = spawn('xdotool', ['click', '--repeat', String(Math.min(8, Math.max(1, Math.ceil(Math.abs(Number(msg.dy || 0)) / 100)))), button], { stdio: 'ignore' });
+        child.once('error', reject); child.once('exit', code => code === 0 ? resolve() : reject(new Error('xdotool wheel input failed: ' + code)));
+      });
+    }
+    return;
+  }
   if (msg.type === 'navigate') { if (!/^https?:\/\//i.test(String(msg.url || ''))) throw new Error('Only http and https URLs are supported'); await browserPage.goto(msg.url, { waitUntil: 'domcontentloaded' }); return; }
   if (msg.type === 'back') { await browserPage.goBack({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
   if (msg.type === 'forward') { await browserPage.goForward({ waitUntil: 'domcontentloaded' }).catch(() => {}); return; }
@@ -141,11 +164,11 @@ async function handleInput(msg) {
   else if (msg.type === 'text') await p.keyboard.insertText(String(msg.text || '').slice(0, 4000));
   else if (msg.type === 'key') {
     const key = String(msg.key || '').slice(0, 40);
-    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Control','Shift','Alt']);
+    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Space','Control','Shift','Alt']);
     if (allowed.has(key) || /^[a-zA-Z0-9]$/.test(key)) await p.keyboard.press(key === ' ' ? 'Space' : key);
   } else if (msg.type === 'keydown' || msg.type === 'keyup') {
     const key = String(msg.key || '').slice(0, 40);
-    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Control','Shift','Alt','ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight']);
+    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Space','Control','Shift','Alt','ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight']);
     if (allowed.has(key) || /^[a-zA-Z0-9]$/.test(key)) await p.keyboard[msg.type === 'keydown' ? 'down' : 'up'](key === ' ' ? 'Space' : key);
   } else if (msg.type === 'mousebutton') {
     const button = ['left','right','middle'].includes(msg.button) ? msg.button : 'left';
