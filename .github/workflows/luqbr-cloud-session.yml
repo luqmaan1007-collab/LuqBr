@@ -1,0 +1,96 @@
+name: LuqBr Cloud Desktop Session
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_minutes:
+        description: "Session length (maximum 360 minutes)"
+        required: true
+        default: "360"
+        type: choice
+        options: ["60", "120", "180", "240", "300", "360"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Install desktop, VNC and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify \
+            ffmpeg unzip curl wget ca-certificates fonts-liberation \
+            libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libcups2 libdrm2 \
+            libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
+            libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 libxshmfence1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install LuqBr runtime dependencies
+        run: |
+          npm install --prefix runtime --no-save playwright ws @roamhq/wrtc @luqmaan772/synq-core
+          npx --yes playwright install chromium
+      - name: Start desktop and VNC
+        run: |
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1600x900x24 -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          sleep 2
+          dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
+          x11vnc -display :99 -forever -shared -nopw -rfbport 5900 -listen 127.0.0.1 >/tmp/x11vnc.log 2>&1 &
+          websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
+          sleep 3
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+      - name: Start LuqBr browser runtime
+        env:
+          PORT: 8090
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
+          DISPLAY: :99
+        run: |
+          PASS="${LUQBR_ACCESS_PASSWORD:-$(openssl rand -hex 20)}"
+          echo "::add-mask::$PASS"
+          echo "LUQBR_ACCESS_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          cd runtime
+          nohup node server.mjs >/tmp/luqbr-runtime.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8090/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8090/health
+          echo "LUQBR_PASS=$PASS" >> "$GITHUB_ENV"
+      - name: Install Cloudflare Quick Tunnel
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          sudo install /tmp/cloudflared /usr/local/bin/cloudflared
+      - name: Publish temporary session endpoints
+        env:
+          PASS: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
+        run: |
+          cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8090 >/tmp/luqbr-app-tunnel.log 2>&1 &
+          cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/luqbr-vnc-tunnel.log 2>&1 &
+          for i in $(seq 1 60); do
+            APP_URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/luqbr-app-tunnel.log | head -1 || true)
+            VNC_URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/luqbr-vnc-tunnel.log | head -1 || true)
+            if [ -n "$APP_URL" ] && [ -n "$VNC_URL" ]; then break; fi
+            sleep 2
+          done
+          echo "LuqBr runtime URL: $APP_URL"
+          echo "LuqBr VNC URL: $VNC_URL"
+          echo "Session password: ${LUQBR_ACCESS_PASSWORD:-${{ secrets.LUQBR_ACCESS_PASSWORD }}}"
+          echo "Open the runtime URL on your phone, connect with the session password, then use VNC fallback with the VNC URL."
+          echo "This runner has no guaranteed gaming GPU. Native game compatibility is not certified."
+      - name: Keep session alive
+        run: |
+          MINUTES="${{ inputs.session_minutes }}"
+          case "$MINUTES" in 60|120|180|240|300|360) ;; *) MINUTES=360 ;; esac
+          for i in $(seq 1 "$MINUTES"); do
+            if ! kill -0 "$(pgrep -f 'node server.mjs' | head -1)" 2>/dev/null; then
+              echo "LuqBr runtime stopped."
+              exit 1
+            fi
+            sleep 60
+          done
