@@ -127,7 +127,7 @@ async function handleInput(msg) {
   if (!browserPage || !context) return;
   if (msg.desktop) {
     const keyMap = { Space: 'space', Control: 'ctrl', Shift: 'shift', Escape: 'Escape', Tab: 'Tab', Backspace: 'BackSpace', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
-    const key = keyMap[String(msg.key || '')] || String(msg.key || '');
+    const rawKey=String(msg.key||''); const key=keyMap[rawKey] || (/^[A-Z]$/.test(rawKey)?rawKey.toLowerCase():rawKey);
     if (['keydown', 'keyup'].includes(msg.type) && /^(space|ctrl|shift|Escape|Tab|BackSpace|Up|Down|Left|Right|[A-Za-z0-9])$/.test(key)) {
       await new Promise((resolve, reject) => {
         const child = spawn('xdotool', [msg.type, key], { stdio: 'ignore' });
@@ -274,9 +274,10 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/game/launch') {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
         const game = String(body.game || '').toLowerCase();
-        if (!['roblox', 'fortnite', 'cs2'].includes(game)) return json(res, 400, { error: 'Choose Roblox, Fortnite, or CS2.' });
+        if (!['roblox', 'cs2', 'chess'].includes(game)) return json(res, 400, { error: 'Choose Roblox, CS2, or Chess.com.' });
         try {
-          const output = execFileSync('bash', [new URL('../scripts/launch-game.sh', import.meta.url).pathname, game], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] });
+          if (game === 'chess') { if (!context) await launchBrowser(); browserPage = context.pages()[0] || await context.newPage(); await browserPage.goto('https://www.chess.com', { waitUntil: 'domcontentloaded' }); return json(res, 200, { ok:true, game, message:'Chess.com opened in the remote browser.' }); }
+          const output = execFileSync('bash', [new URL('../scripts/launch-game.sh', import.meta.url).pathname, game], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
           return json(res, 200, { ok: true, game, message: output.trim() || 'Launch command started.' });
         } catch (error) {
           const message = [error.stdout, error.stderr, error.message].filter(Boolean).join('\n').trim();
