@@ -37,7 +37,6 @@ jobs:
             libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libcups2 libdrm2 \
             libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
             libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 libxshmfence1
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y steam-installer || echo 'Steam package unavailable on this runner; CS2 will require a compatible Steam host.'
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -55,7 +54,7 @@ jobs:
           Xvfb :99 -screen 0 1280x720x24 -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
           sleep 2
           dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
-          x11vnc -display :99 -forever -shared -passwd "$VNC_PASS" -rfbport 5900 -listen 127.0.0.1 -noxdamage -wait 5 -defer 5 -threads -enc tight -compresslevel 5 -quality 6 >/tmp/x11vnc.log 2>&1 &
+          x11vnc -display :99 -forever -shared -passwd "$VNC_PASS" -rfbport 5900 -listen 127.0.0.1 -noxdamage -wait 5 -defer 5 -threads -encodings tight,zrle -compresslevel 5 -quality 6 >/tmp/x11vnc.log 2>&1 &
           websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
           sleep 3
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
