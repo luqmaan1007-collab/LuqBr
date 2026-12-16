@@ -271,6 +271,19 @@ const server = http.createServer(async (req, res) => {
         const list = extensions(); if (list.some(x => !x.enabled)) return json(res,400,{error:'Some extensions have missing files',extensions:list});
         await launchBrowser(); return json(res,200,{ok:true,extensions:extensions()});
       }
+      if (req.method === 'POST' && url.pathname === '/api/desktop/mode') {
+        const body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8') || '{}');
+        const mode = String(body.mode || '').toLowerCase();
+        if (!['linux', 'windows', 'macos'].includes(mode)) return json(res, 400, { error: 'Choose Linux, Windows-compatible, or macOS-style desktop.' });
+        try {
+          const output = execFileSync('bash', [new URL('../scripts/set-desktop-mode.sh', import.meta.url).pathname, mode], { encoding: 'utf8', timeout: 150000, stdio: ['ignore', 'pipe', 'pipe'] });
+          const labels = { linux: 'Linux desktop', windows: 'Windows-compatible Wine desktop', macos: 'macOS-inspired Linux desktop' };
+          return json(res, 200, { ok: true, mode, message: output.trim() || labels[mode] + ' selected.' });
+        } catch (error) {
+          const message = [error.stdout, error.stderr, error.message].filter(Boolean).join('\\n').trim();
+          return json(res, 409, { error: message || 'This desktop mode is unavailable on the current runner.' });
+        }
+      }
       if (req.method === 'POST' && url.pathname === '/api/game/launch') {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
         const game = String(body.game || '').toLowerCase();
