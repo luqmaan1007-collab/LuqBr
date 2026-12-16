@@ -38,6 +38,11 @@ jobs:
             libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libcups2 libdrm2 \
             libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
             libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 libxshmfence1
+          wget -q https://dl.google.com/linux/linux_signing_key.pub -O /tmp/google-linux-signing-key.pub
+          sudo gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg /tmp/google-linux-signing-key.pub
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
