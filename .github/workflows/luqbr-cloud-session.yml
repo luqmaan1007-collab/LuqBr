@@ -71,14 +71,24 @@ jobs:
         continue-on-error: true
         run: |
           set -e
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1)"
-          if [ -z "$SDKMANAGER" ]; then
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/cmdline-tools" ]; then
             echo "Android SDK command-line tools unavailable; keeping Sober desktop mode."
+            exit 0
+          fi
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager unavailable; keeping Sober desktop mode."
+            exit 0
+          fi
+          AVDMANAGER="$(dirname "$SDKMANAGER")/avdmanager"
+          if [ ! -x "$AVDMANAGER" ]; then
+            echo "Android AVD manager unavailable; keeping Sober desktop mode."
             exit 0
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis_playstore;x86_64"
-          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n LuqBrAndroid -k "system-images;android-35;google_apis_playstore;x86_64" --device "pixel_2" --force
+          echo "no" | "$AVDMANAGER" create avd -n LuqBrAndroid -k "system-images;android-35;google_apis_playstore;x86_64" --device "pixel_2" --force
           if [ -e /dev/kvm ]; then
             echo "KVM acceleration is available."
           else
