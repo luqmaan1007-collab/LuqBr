@@ -7,7 +7,8 @@ The mobile menu includes Roblox and Chess.com. Fortnite is intentionally not inc
 | App | What LuqBr does | Requirements / limitations |
 |---|---|---|
 | Roblox | The workflow attempts to install the community Sober Flatpak runtime; Launch starts Sober. | Sober is an Android-based Roblox compatibility app, not an OS or full Android emulator. Graphics acceleration is not guaranteed. Sign in with your own Roblox account. |
-| Google Chrome | Launches the separately installed Google Chrome desktop app. | Installed in the workflow; GPU acceleration is not guaranteed. |\n| Chess.com | Opens https://www.chess.com in the remote Chromium browser. | Requires an internet connection; sign in on Chess.com if desired. |
+| Google Chrome | Launches the separately installed Google Chrome desktop app. | Installed in the workflow; GPU acceleration is not guaranteed. |
+| Chess.com | Opens https://www.chess.com in the remote Chromium browser. | Requires an internet connection; sign in on Chess.com if desired. |
 
 ## Streaming and controls
 
