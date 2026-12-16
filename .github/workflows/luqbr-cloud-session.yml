@@ -169,34 +169,10 @@ jobs:
           APP_OK=0
           VNC_OK=0
           for i in $(seq 1 30); do
-            if curl -sS -o /tmp/luqbr-app-public-check.txt -w '%{http_code}' --connect-timeout 8 --max-time 12 "$APP_URL/health" 2>/tmp/luqbr-app-curl.err | grep -Eq '^[1-5][0-9][0-9]
-      - name: Keep session alive
-        run: |
-          MINUTES="${{ inputs.session_minutes }}"
-          case "$MINUTES" in 60|120|180|240|300|360) ;; *) MINUTES=360 ;; esac
-          for i in $(seq 1 "$MINUTES"); do
-            PID=$(pgrep -f '[n]ode server.mjs' | head -1 || true)
-            if [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null; then
-              echo "LuqBr runtime stopped."
-              exit 1
-            fi
-            sleep 60
-          done
-; then APP_OK=1; fi
-            if curl -sS -o /tmp/luqbr-vnc-public-check.txt -w '%{http_code}' --connect-timeout 8 --max-time 12 "$VNC_URL/" 2>/tmp/luqbr-vnc-curl.err | grep -Eq '^[1-5][0-9][0-9]
-      - name: Keep session alive
-        run: |
-          MINUTES="${{ inputs.session_minutes }}"
-          case "$MINUTES" in 60|120|180|240|300|360) ;; *) MINUTES=360 ;; esac
-          for i in $(seq 1 "$MINUTES"); do
-            PID=$(pgrep -f '[n]ode server.mjs' | head -1 || true)
-            if [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null; then
-              echo "LuqBr runtime stopped."
-              exit 1
-            fi
-            sleep 60
-          done
-; then VNC_OK=1; fi
+            APP_CODE=$(curl -sS -o /tmp/luqbr-app-public-check.txt -w "%{http_code}" --connect-timeout 8 --max-time 12 "$APP_URL/health" 2>/tmp/luqbr-app-curl.err || true)
+            VNC_CODE=$(curl -sS -o /tmp/luqbr-vnc-public-check.txt -w "%{http_code}" --connect-timeout 8 --max-time 12 "$VNC_URL/" 2>/tmp/luqbr-vnc-curl.err || true)
+            case "$APP_CODE" in [1-5][0-9][0-9]) APP_OK=1 ;; esac
+            case "$VNC_CODE" in [1-5][0-9][0-9]) VNC_OK=1 ;; esac
             if [ "$APP_OK" = 1 ] && [ "$VNC_OK" = 1 ]; then break; fi
             sleep 5
           done
