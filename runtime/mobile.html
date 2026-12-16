@@ -142,6 +142,7 @@ body.gaming #controls{display:block}
  $('rtcFallback').onclick=async()=>{if(!ws||ws.readyState!==1){status('Connect to the runtime first');return;}try{if(!callId)callId=crypto.randomUUID();await startPeer();status('Starting optional WebRTC fallback…');}catch(e){status('WebRTC fallback failed: '+e.message);}};
  document.addEventListener('keydown',e=>{if(gameMode&&['W','A','S','D',' ','Shift','Control','E','Q','R','F','1','2','3','4','5'].includes(e.key.length===1?e.key.toUpperCase():e.key)){e.preventDefault();send({type:'keydown',key:e.key===' '?'Space':e.key.toUpperCase()})}});
  document.addEventListener('keyup',e=>{if(gameMode&&['W','A','S','D',' ','Shift','Control','E','Q','R','F','1','2','3','4','5'].includes(e.key.length===1?e.key.toUpperCase():e.key)){e.preventDefault();send({type:'keyup',key:e.key===' '?'Space':e.key.toUpperCase()})}});
-\n function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 })();
 </script></body></html>
