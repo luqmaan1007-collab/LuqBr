@@ -30,7 +30,7 @@ fs.mkdirSync(EXT_DIR, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
 if (TOKEN.length < 16) { console.error('LUQBR_ACCESS_PASSWORD must be at least 16 characters.'); process.exit(1); }
 
-let context = null, browserPage = null, starting = null;
+let context = null, browserPage = null, starting = null, browserStartupError = null;
 const streams = new Set();
 
 function authorized(req, url) {
@@ -87,7 +87,7 @@ async function launchBrowser() {
     const args = ['--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--disable-background-networking','--window-size=720,1600','--start-maximized'];
     if (dirs.length) args.push('--disable-extensions-except=' + dirs.join(','), '--load-extension=' + dirs.join(','));
     context = await chromium.launchPersistentContext(PROFILE, {
-      channel: 'chromium', headless: false, viewport: VIEWPORT, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+      headless: false, viewport: VIEWPORT, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
       args, ignoreDefaultArgs: ['--disable-extensions']
     });
     const pages = context.pages();
@@ -291,7 +291,7 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res,404,{error:'Unknown API route'});
     }
-    if (url.pathname === '/health') return json(res,200,{ok:true,service:'LuqBr WebRTC + Synq browser',signaling:'/stream',media:'WebRTC'});
+    if (url.pathname === '/health') return json(res,200,{ok:true,service:'LuqBr desktop runtime',browserReady:!!context,browserError:browserStartupError,signaling:'/stream',media:'VNC primary; WebRTC optional'});
     if (url.pathname === '/' || url.pathname === '/mobile') { res.writeHead(200, {'content-type':'text/html; charset=utf-8','cache-control':'no-store'}); return res.end(MOBILE_HTML); }
     return json(res,404,{error:'Not found'});
   } catch(e) { console.error(e); return json(res,400,{error:e.message || 'Runtime error'}); }
@@ -330,6 +330,8 @@ wss.on('connection', ws => {
     }
   });
 });
-await launchBrowser();
-server.listen(PORT,'0.0.0.0',() => console.log('LuqBr WebRTC + Synq runtime listening on '+PORT));
+server.listen(PORT,'0.0.0.0',() => {
+  console.log('LuqBr runtime listening on '+PORT);
+  launchBrowser().then(() => console.log('Chromium desktop ready')).catch(error => console.error('[browser-startup] Chromium could not start:', error?.stack || error));
+});
 process.on('SIGTERM',async()=>{ for (const ws of streams) ws.close(); for (const id of [...activeCalls.keys()]) await synqCall.hangup(id).catch(()=>{}); if(ffmpegProcess) ffmpegProcess.kill('SIGTERM'); if(context) await context.close().catch(()=>{}); server.close(()=>process.exit(0)); });
