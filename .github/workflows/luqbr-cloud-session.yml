@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify \
+            xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify flatpak steam-installer \
             ffmpeg unzip curl wget ca-certificates fonts-liberation xdotool \
             libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libcups2 libdrm2 \
             libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
@@ -51,13 +51,15 @@ jobs:
         run: |
           export DISPLAY=:99
           VNC_PASS="${LUQBR_ACCESS_PASSWORD:0:8}"
-          Xvfb :99 -screen 0 1600x900x24 -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1280x720x24 -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
           sleep 2
           dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
-          x11vnc -display :99 -forever -shared -passwd "$VNC_PASS" -rfbport 5900 -listen 127.0.0.1 >/tmp/x11vnc.log 2>&1 &
+          x11vnc -display :99 -forever -shared -passwd "$VNC_PASS" -rfbport 5900 -listen 127.0.0.1 -noxdamage -wait 5 -defer 5 -threads -enc tight -compresslevel 5 -quality 6 >/tmp/x11vnc.log 2>&1 &
           websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
           sleep 3
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo || true
+          sudo flatpak install -y --noninteractive flathub org.vinegarhq.Sober || echo 'Sober install unavailable on this runner; Roblox launch will report unsupported.'
       - name: Start LuqBr runtime
         env:
           PORT: 8090
