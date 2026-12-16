@@ -3,28 +3,29 @@ set -euo pipefail
 GAME="${1:-}"
 case "$GAME" in
   cs2)
-    if command -v steam >/dev/null 2>&1; then
-      echo "Steam is installed. CS2 still requires a valid Steam installation, game files and working GPU/Vulkan acceleration."
-      nohup steam steam://rungameid/730 >/tmp/luqbr-cs2.log 2>&1 </dev/null &
-    else
-      echo "CS2 is not installed. This runner does not provide a guaranteed gaming GPU; install and validate on a GPU-equipped Linux host."
+    if ! command -v steam >/dev/null 2>&1; then
+      echo "Steam client is not installed on this runner. The workflow attempts to install Steam; if it is still unavailable, use a GPU-equipped Linux host with Steam."
       exit 2
     fi
+    echo "Opening Counter-Strike 2 in Steam. Sign in to Steam and install CS2 in the Steam client if it is not already installed."
+    nohup steam steam://install/730 >/tmp/luqbr-cs2.log 2>&1 </dev/null &
     ;;
   roblox)
-    if command -v sober >/dev/null 2>&1; then
+    if command -v flatpak >/dev/null 2>&1 && flatpak list --app 2>/dev/null | grep -q 'org.vinegarhq.Sober'; then
+      echo "Launching Roblox through Sober. First launch may require setup and a Roblox sign-in."
+      nohup flatpak run org.vinegarhq.Sober >/tmp/luqbr-roblox.log 2>&1 </dev/null &
+    elif command -v sober >/dev/null 2>&1; then
       nohup sober >/tmp/luqbr-roblox.log 2>&1 </dev/null &
     else
-      echo "Roblox is not installed. Linux compatibility depends on a supported Roblox runtime such as Sober and may change."
+      echo "Sober (the community Roblox Linux runtime) is not installed. This Actions runner may not support its graphics requirements."
       exit 2
     fi
     ;;
-  fortnite)
-    echo "Fortnite is not supported by this Linux Actions image. Anti-cheat and platform restrictions prevent claiming it will launch here."
-    exit 2
+  chess)
+    echo "Chess.com is opened in the LuqBr browser."
     ;;
   *)
-    echo "Usage: $0 {roblox|fortnite|cs2}"
+    echo "Usage: $0 {roblox|cs2|chess}"
     exit 2
     ;;
 esac
