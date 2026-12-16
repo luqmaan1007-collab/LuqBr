@@ -65,12 +65,27 @@ jobs:
           DISPLAY: :99
         run: |
           cd runtime
+          node --check server.mjs
           nohup node server.mjs >/tmp/luqbr-runtime.log 2>&1 &
+          echo $! >/tmp/luqbr-runtime.pid
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8090/health >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:8090/health >/tmp/luqbr-health.json; then
+              cat /tmp/luqbr-health.json
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/luqbr-runtime.pid)" 2>/dev/null; then
+              echo "::error::LuqBr Node process exited during startup."
+              cat /tmp/luqbr-runtime.log
+              exit 1
+            fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8090/health
+          echo "::error::LuqBr did not open port 8090 within 60 seconds."
+          echo "--- Node runtime log ---"
+          cat /tmp/luqbr-runtime.log
+          echo "--- listening ports ---"
+          ss -ltnp || true
+          exit 1
       - name: Install Cloudflare Quick Tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
