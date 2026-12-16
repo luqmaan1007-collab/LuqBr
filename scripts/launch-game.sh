@@ -2,6 +2,15 @@
 set -euo pipefail
 GAME="${1:-}"
 case "$GAME" in
+  chrome)
+    if command -v google-chrome >/dev/null 2>&1; then
+      echo "Launching Google Chrome in the remote desktop."
+      nohup google-chrome --no-sandbox --disable-dev-shm-usage --new-window https://www.google.com >/tmp/luqbr-chrome.log 2>&1 </dev/null &
+    else
+      echo "Google Chrome is not installed. Check the Chrome install step in Actions."
+      exit 2
+    fi
+    ;;
   roblox)
     if command -v flatpak >/dev/null 2>&1 && flatpak list --app 2>/dev/null | grep -q 'org.vinegarhq.Sober'; then
       echo "Launching Roblox through Sober. Complete first-run setup and sign in if prompted."
