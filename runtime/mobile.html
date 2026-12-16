@@ -58,7 +58,7 @@ body.gaming #controls{display:block}
  const status=t=>$('status').textContent=t;
  const api=async(path,opts={})=>{const r=await fetch(base+path,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+token}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Request failed');return d};
  function sendSignal(payload){if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'rtc',payload}));}
- function send(o){if(inputChannel&&inputChannel.readyState==='open')inputChannel.send(JSON.stringify(o));else if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'input',input:o}));}
+ function send(o){const payload={...o,desktop:$('game').value!=='browser'};if(inputChannel&&inputChannel.readyState==='open')inputChannel.send(JSON.stringify(payload));else if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'input',input:payload}));}
  async function startPeer(){
   if(pc)pc.close();pendingRemoteIce=[];
   pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});
