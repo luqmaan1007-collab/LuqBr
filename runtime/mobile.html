@@ -46,11 +46,11 @@ body.gaming #controls{display:block}
 </style></head>
 <body>
 <header><span class="brand">LuqBr</span><input id="address" placeholder="Search or enter website" value="https://www.google.com" autocomplete="off"><button id="go" class="primary">Go</button></header>
-<div id="gamebar"><select id="game"><option value="browser">Browser</option><option value="roblox">Roblox</option><option value="fortnite">Fortnite</option><option value="cs2">CS2</option><option value="custom">Custom</option></select><button id="gameMode">Game controls: Off</button><button id="vncMode">VNC fallback</button></div><nav><button id="back">‹</button><button id="forward">›</button><button id="reload">↻</button><button id="newtab">＋ Tab</button><button id="keyboard">⌨</button><button id="extbtn">Extensions</button><button id="fullscreen">⛶</button></nav>
+<div id="gamebar"><select id="game"><option value="browser">Browser</option><option value="roblox">Roblox</option><option value="fortnite">Fortnite</option><option value="cs2">CS2</option><option value="custom">Custom</option></select><button id="gameMode">Game controls: Off</button><button id="vncMode" class="primary">Open VNC</button><button id="rtcFallback">WebRTC fallback</button></div><nav><button id="back">‹</button><button id="forward">›</button><button id="reload">↻</button><button id="newtab">＋ Tab</button><button id="keyboard">⌨</button><button id="extbtn">Extensions</button><button id="fullscreen">⛶</button></nav>
 <main id="screen"><div id="controls"><div id="stick"><div id="nub"></div></div><div id="actions"></div></div><div id="vncPanel"><iframe id="vncFrame" allow="fullscreen; clipboard-read; clipboard-write"></iframe></div><video id="remoteVideo" autoplay playsinline muted></video><div id="empty">Connect to your LuqBr session to start browsing.</div><button id="exitFullscreen" aria-label="Exit fullscreen">⤢</button></main>
 <footer><span id="status">Not connected</span><button id="connect" class="primary">Connect</button></footer>
 <textarea id="keyboardInput" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-<section id="login"><div class="panel"><h1>LuqBr mobile browser</h1><p>Connect to the active GitHub Actions browser session. Your phone touchscreen and Android keyboard control Chromium directly.</p><input id="runtime" placeholder="https://your-session.ngrok-free.app" inputmode="url"><input id="password" type="password" placeholder="Session password"><button id="loginBtn" class="primary" style="width:100%;margin-top:8px">Connect to browser</button><p id="loginError"></p></div></section>
+<section id="login"><div class="panel"><h1>LuqBr mobile browser</h1><p>Connect to the active GitHub Actions desktop session. VNC is the primary stream; WebRTC is an optional fallback. Paste both URLs from the Actions log.</p><input id="runtime" placeholder="LuqBr runtime URL (HTTPS)" inputmode="url"><input id="vncUrl" placeholder="VNC URL from Actions log (HTTPS)" inputmode="url"><input id="password" type="password" placeholder="Session password"><button id="loginBtn" class="primary" style="width:100%;margin-top:8px">Connect to browser</button><p id="loginError"></p></div></section>
 <section id="extensions"><button id="closeExt">← Browser</button><h2>Chrome extensions</h2><p>Upload an extension ZIP. Chromium loads its files into the remote profile.</p><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">Install ZIP</button><p>Or load an unpacked extension folder:</p><input id="folder" type="file" webkitdirectory directory multiple><button id="uploadFolder">Load unpacked folder</button><button id="reloadExt">Reload extensions</button><div id="extlist"></div></section>
 <script>
 (()=> {
@@ -82,7 +82,7 @@ body.gaming #controls{display:block}
   ws=new WebSocket(base.replace(/^http/,'ws')+'/stream?token='+encodeURIComponent(token));
   ws.onopen=()=>{connecting=false;callId=crypto.randomUUID();ws.send(JSON.stringify({type:'hello',deviceId}));$('login').style.display='none';$('connect').textContent='Connecting';$('connect').disabled=true;};
   ws.onmessage=async e=>{let m;try{m=JSON.parse(e.data)}catch{return}
-   if(m.type==='welcome'){runtimeDeviceId=m.runtimeDeviceId;remoteW=m.viewport?.width||720;remoteH=m.viewport?.height||1600;await startPeer();return}
+   if(m.type==='welcome'){runtimeDeviceId=m.runtimeDeviceId;remoteW=m.viewport?.width||720;remoteH=m.viewport?.height||1600;status('Connected · VNC-first desktop mode');$('connect').textContent='Connected';$('connect').disabled=false;document.body.classList.add('gaming');$('gameMode').textContent='Game controls: On';vncBase=$('vncUrl').value.trim().replace(/\/$/,'');if(vncBase){$('vncFrame').src=vncBase+'/vnc.html?autoconnect=true&resize=scale&show_dot=true';$('vncPanel').style.display='block';$('remoteVideo').style.display='none';}return}
    if(m.type==='rtc'&&m.payload){const p=m.payload;if(p.answer&&pc){await pc.setRemoteDescription(p.answer);for(const candidate of pendingRemoteIce)await pc.addIceCandidate(candidate).catch(err=>console.warn('Queued ICE rejected',err));pendingRemoteIce=[];}if(p.candidate&&pc){if(!pc.remoteDescription)pendingRemoteIce.push(p.candidate);else await pc.addIceCandidate(p.candidate).catch(err=>console.warn('ICE rejected',err));}return}
    if(m.type==='input-error')status(m.message||'Browser input error');
   };
@@ -115,9 +115,9 @@ body.gaming #controls{display:block}
 
  const layouts={
   browser:[['↑','ArrowUp'],['↓','ArrowDown'],['←','ArrowLeft'],['→','ArrowRight']],
-  roblox:[['Jump','Space'],['Interact','E'],['Shift','Shift'],['Menu','Escape']],
-  fortnite:[['Jump','Space'],['Build','Q'],['Pickaxe','1'],['Reload','R'],['Use','E'],['Crouch','Control']],
-  cs2:[['Jump','Space'],['Crouch','Control'],['Reload','R'],['Use','E'],['Fire','mouse-left'],['Aim','mouse-right']]
+  roblox:[['Jump','Space'],['Interact','E'],['Sprint','Shift'],['Menu','Escape'],['Backpack','B']],
+  fortnite:[['Jump','Space'],['Build','Q'],['Pickaxe','1'],['Reload','R'],['Use','E'],['Crouch','Control'],['Sprint','Shift'],['Map','M']],
+  cs2:[['Jump','Space'],['Crouch','Control'],['Reload','R'],['Use','E'],['Fire','mouse-left'],['Aim','mouse-right'],['Walk','Shift'],['Score','Tab']]
  };
  function setGame(name){
   const list=layouts[name]||[['Jump','Space'],['Use','E'],['Reload','R'],['Action','F']];
@@ -129,7 +129,7 @@ body.gaming #controls{display:block}
    b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',e=>{if(e.buttons)up(e)});
   });
  }
- $('game').addEventListener('change',e=>setGame(e.target.value));setGame('browser');
+ $('game').addEventListener('change',e=>{setGame(e.target.value);gameMode=e.target.value!=='browser';document.body.classList.toggle('gaming',gameMode);$('gameMode').textContent='Game controls: '+(gameMode?'On':'Off');});setGame('browser');
  $('gameMode').onclick=()=>{gameMode=!gameMode;document.body.classList.toggle('gaming',gameMode);$('gameMode').textContent='Game controls: '+(gameMode?'On':'Off');};
  const stick=$('stick'),nub=$('nub');
  function stickMove(e){if(stickPointer!==e.pointerId)return;const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=43,len=Math.hypot(dx,dy),scale=len>max?max/len:1;nub.style.transform='translate('+dx*scale+'px,'+dy*scale+'px)';}
@@ -137,7 +137,8 @@ body.gaming #controls{display:block}
  stick.addEventListener('pointerdown',e=>{e.preventDefault();stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);stickMove(e);});
  stick.addEventListener('pointermove',e=>{if(stickPointer!==e.pointerId)return;stickMove(e);const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),threshold=18;const keys={W:dy< -threshold,S:dy>threshold,A:dx< -threshold,D:dx>threshold};for(const [k,on] of Object.entries(keys)){send({type:on?'keydown':'keyup',key:k});}});
  stick.addEventListener('pointerup',stickEnd);stick.addEventListener('pointercancel',stickEnd);
- $('vncMode').onclick=()=>{if(!$('vncPanel').style.display||$('vncPanel').style.display==='none'){vncBase=prompt('VNC web client URL (your port 6080 tunnel):',vncBase||'https://');if(!vncBase)return;vncBase=vncBase.replace(/\/$/,'');$('vncFrame').src=vncBase+'/vnc.html?autoconnect=true&resize=scale&show_dot=true';$('vncPanel').style.display='block';$('remoteVideo').style.display='none';$('controls').style.display='none';status('VNC fallback view');}else{$('vncPanel').style.display='none';$('remoteVideo').style.display='block';if(gameMode)$('controls').style.display='block';}};
+ $('vncMode').onclick=()=>{if(!$('vncPanel').style.display||$('vncPanel').style.display==='none'){vncBase=$('vncUrl').value.trim().replace(/\/$/,'')||vncBase;if(!vncBase){vncBase=prompt('Paste the VNC URL printed in GitHub Actions:','https://');if(!vncBase)return;$('vncUrl').value=vncBase;}vncBase=vncBase.replace(/\/$/,'');$('vncFrame').src=vncBase+'/vnc.html?autoconnect=true&resize=scale&show_dot=true';$('vncPanel').style.display='block';$('remoteVideo').style.display='none';document.body.classList.add('gaming');$('controls').style.display='block';status('VNC desktop · mobile controls active');}else{$('vncPanel').style.display='none';$('remoteVideo').style.display='block';}};
+ $('rtcFallback').onclick=async()=>{if(!ws||ws.readyState!==1){status('Connect to the runtime first');return;}try{if(!callId)callId=crypto.randomUUID();await startPeer();status('Starting optional WebRTC fallback…');}catch(e){status('WebRTC fallback failed: '+e.message);}};
  document.addEventListener('keydown',e=>{if(gameMode&&['W','A','S','D',' ','Shift','Control','E','Q','R','F','1','2','3','4','5'].includes(e.key.length===1?e.key.toUpperCase():e.key)){e.preventDefault();send({type:'keydown',key:e.key===' '?'Space':e.key.toUpperCase()})}});
  document.addEventListener('keyup',e=>{if(gameMode&&['W','A','S','D',' ','Shift','Control','E','Q','R','F','1','2','3','4','5'].includes(e.key.length===1?e.key.toUpperCase():e.key)){e.preventDefault();send({type:'keyup',key:e.key===' '?'Space':e.key.toUpperCase()})}});
 \n function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
