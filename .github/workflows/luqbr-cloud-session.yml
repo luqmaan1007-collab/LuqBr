@@ -43,6 +43,16 @@ jobs:
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list >/dev/null
           sudo apt-get update
           sudo apt-get install -y google-chrome-stable
+      - name: Install optional Windows compatibility and macOS-style desktop
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y wine wine64 winbind cabextract plank papirus-icon-theme arc-theme || echo "Optional Wine/theme packages unavailable; Linux desktop remains available."
+          if command -v wineboot >/dev/null 2>&1; then
+            export WINEPREFIX="$HOME/.local/share/luqbr-wine"
+            export WINEARCH=win64
+            timeout 90s wineboot --init || echo "Wine first-run setup deferred until Windows mode is opened."
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -94,10 +104,10 @@ jobs:
           else
             echo "KVM is unavailable; Android emulator may be very slow."
           fi
-          nohup "$ANDROID_HOME/emulator/emulator" -avd LuqBrAndroid -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -accel auto >/tmp/luqbr-android-emulator.log 2>&1 </dev/null &
+          nohup "$SDK_ROOT/emulator/emulator" -avd LuqBrAndroid -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -accel auto >/tmp/luqbr-android-emulator.log 2>&1 </dev/null &
           echo $! >/tmp/luqbr-android-emulator.pid
           for i in $(seq 1 90); do
-            if "$ANDROID_HOME/platform-tools/adb" -e shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+            if "$SDK_ROOT/platform-tools/adb" -e shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
               echo "Android emulator booted. Open the VNC desktop to use its Android screen and Play Store."
               exit 0
             fi
