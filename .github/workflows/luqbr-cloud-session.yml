@@ -18,12 +18,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Validate session password
+        env:
+          LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
+        run: |
+          if [ "${#LUQBR_ACCESS_PASSWORD}" -lt 16 ]; then
+            echo "::error::Create a repository Actions secret named LUQBR_ACCESS_PASSWORD with at least 16 characters."
+            exit 1
+          fi
+          echo "LUQBR_ACCESS_PASSWORD=$LUQBR_ACCESS_PASSWORD" >> "$GITHUB_ENV"
+          echo "::add-mask::$LUQBR_ACCESS_PASSWORD"
       - name: Install desktop, VNC and runtime dependencies
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify \
-            ffmpeg unzip curl wget ca-certificates fonts-liberation xdotool \\
+            ffmpeg unzip curl wget ca-certificates fonts-liberation xdotool \
             libasound2t64 libatk-bridge2.0-0 libatk1.0-0 libcups2 libdrm2 \
             libgbm1 libgtk-3-0 libnss3 libx11-xcb1 libxcomposite1 \
             libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 libxshmfence1
@@ -35,30 +45,25 @@ jobs:
         run: |
           npm install --prefix runtime --no-save playwright ws @roamhq/wrtc @luqmaan772/synq-core
           npx --yes playwright install chromium
-      - name: Create session password
-        run: |
-      - name: Start desktop and VNC
+      - name: Start desktop and password-protected VNC
         env:
           LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
         run: |
-          PASS="${LUQBR_ACCESS_PASSWORD:-$(grep '^LUQBR_ACCESS_PASSWORD=' "$GITHUB_ENV" | tail -1 | cut -d= -f2-)}"
           export DISPLAY=:99
+          VNC_PASS="${LUQBR_ACCESS_PASSWORD:0:8}"
           Xvfb :99 -screen 0 1600x900x24 -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
           sleep 2
           dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
-          x11vnc -display :99 -forever -shared -passwd "$PASS" -rfbport 5900 -listen 127.0.0.1 >/tmp/x11vnc.log 2>&1 &
+          x11vnc -display :99 -forever -shared -passwd "$VNC_PASS" -rfbport 5900 -listen 127.0.0.1 >/tmp/x11vnc.log 2>&1 &
           websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
           sleep 3
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
-      - name: Start LuqBr browser runtime
+      - name: Start LuqBr runtime
         env:
           PORT: 8090
           LUQBR_ACCESS_PASSWORD: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
           DISPLAY: :99
         run: |
-          PASS="${LUQBR_ACCESS_PASSWORD:-$(openssl rand -hex 20)}"
-          echo "::add-mask::$PASS"
-          echo "LUQBR_ACCESS_PASSWORD=$PASS" >> "$GITHUB_ENV"
           cd runtime
           nohup node server.mjs >/tmp/luqbr-runtime.log 2>&1 &
           for i in $(seq 1 30); do
@@ -66,14 +71,11 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8090/health
-          echo "LUQBR_PASS=$PASS" >> "$GITHUB_ENV"
       - name: Install Cloudflare Quick Tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           sudo install /tmp/cloudflared /usr/local/bin/cloudflared
       - name: Publish temporary session endpoints
-        env:
-          PASS: ${{ secrets.LUQBR_ACCESS_PASSWORD }}
         run: |
           cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8090 >/tmp/luqbr-app-tunnel.log 2>&1 &
           cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 >/tmp/luqbr-vnc-tunnel.log 2>&1 &
@@ -83,17 +85,25 @@ jobs:
             if [ -n "$APP_URL" ] && [ -n "$VNC_URL" ]; then break; fi
             sleep 2
           done
+          if [ -z "$APP_URL" ] || [ -z "$VNC_URL" ]; then
+            echo "::error::Could not create the temporary public session tunnels."
+            tail -40 /tmp/luqbr-app-tunnel.log || true
+            tail -40 /tmp/luqbr-vnc-tunnel.log || true
+            exit 1
+          fi
           echo "LuqBr runtime URL: $APP_URL"
           echo "LuqBr VNC URL: $VNC_URL"
-          echo "Session password: ${{ secrets.LUQBR_ACCESS_PASSWORD }}" 
-          echo "Open the runtime URL on your phone. Enter both URLs and the session password. VNC asks for the same password."
-          echo "This runner has no guaranteed gaming GPU. Native game compatibility is not certified."
+          echo "Runtime password: use your LUQBR_ACCESS_PASSWORD repository secret."
+          echo "VNC password: first 8 characters of LUQBR_ACCESS_PASSWORD."
+          echo "VNC is the primary stream. WebRTC remains an optional fallback."
+          echo "Actions runners do not provide a guaranteed gaming GPU; native games are not certified on this runner."
       - name: Keep session alive
         run: |
           MINUTES="${{ inputs.session_minutes }}"
           case "$MINUTES" in 60|120|180|240|300|360) ;; *) MINUTES=360 ;; esac
           for i in $(seq 1 "$MINUTES"); do
-            if ! kill -0 "$(pgrep -f 'node server.mjs' | head -1)" 2>/dev/null; then
+            PID=$(pgrep -f '[n]ode server.mjs' | head -1 || true)
+            if [ -z "$PID" ] || ! kill -0 "$PID" 2>/dev/null; then
               echo "LuqBr runtime stopped."
               exit 1
             fi
