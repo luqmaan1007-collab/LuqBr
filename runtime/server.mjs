@@ -274,7 +274,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/game/launch') {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
         const game = String(body.game || '').toLowerCase();
-        if (!['roblox', 'cs2', 'chess'].includes(game)) return json(res, 400, { error: 'Choose Roblox, CS2, or Chess.com.' });
+        if (!['roblox', 'chess'].includes(game)) return json(res, 400, { error: 'Choose Roblox or Chess.com.' });
         try {
           if (game === 'chess') { if (!context) await launchBrowser(); browserPage = context.pages()[0] || await context.newPage(); await browserPage.goto('https://www.chess.com', { waitUntil: 'domcontentloaded' }); return json(res, 200, { ok:true, game, message:'Chess.com opened in the remote browser.' }); }
           const output = execFileSync('bash', [new URL('../scripts/launch-game.sh', import.meta.url).pathname, game], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
