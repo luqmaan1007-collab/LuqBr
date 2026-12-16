@@ -32,3 +32,14 @@ GitHub Actions is a temporary prototype host, not a dedicated cloud gaming machi
 LuqBr does not create third-party accounts or store game passwords. Create/sign in to Roblox, Steam, and Chess.com directly with their official services. Progress is retained by those services when cloud saving is supported and enabled. GitHub Actions runners are temporary, so local Sober/Steam/browser data may reset between runs.
 
 The Settings & accounts panel contains official account links and a VNC quality preference. Google Chrome is installed alongside embedded Chromium. Sober remains a desktop app inside the Linux session; this workflow does not boot Android as its operating system.
+
+
+## Desktop environments
+
+The desktop selector supports three modes:
+
+- **Linux desktop:** native XFCE session. The workflow attempts to install Sober (Roblox), Steam (CS2), Google Chrome, and the Chess.com web app.
+- **Windows-compatible (Wine):** opens a Wine virtual desktop window for compatible Windows applications. Wine is a compatibility layer, not a Windows installation or a complete virtual machine. Windows-only apps may not work.
+- **macOS-inspired Linux:** applies an Arc dark theme, Papirus icons, and Plank dock to the Linux desktop. It is not Apple macOS and cannot run macOS-only applications.
+
+The game/app launcher remains available in all modes and launches the installed Linux applications: Roblox through Sober, CS2 through Steam (if installed and supported by the runner), Chrome, and Chess.com in the browser. App installation is attempted at session startup; runner graphics acceleration and game compatibility are not guaranteed. Fortnite is not included.
