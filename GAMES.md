@@ -1,28 +1,27 @@
-# LuqBr game streaming status
+# LuqBr game launchers
 
-LuqBr currently provides a Linux desktop session, VNC/noVNC as the primary remote desktop path, and optional WebRTC video transport. The mobile UI includes touch profiles for Roblox, Fortnite, and Counter-Strike 2 (CS2).
+The mobile menu includes Roblox, Counter-Strike 2 (CS2), and Chess.com. Fortnite is intentionally not included.
 
-## Important distinction
+## Launch behavior
 
-A control profile is not the game itself. Selecting a game changes the on-screen joystick/buttons and sends input to the remote desktop. The game must still be installed, launchable, and compatible with the host.
-
-GitHub-hosted Ubuntu Actions runners provide ordinary virtualized CPU resources, not a guaranteed dedicated gaming GPU. A virtual X display and VNC make the desktop accessible; they do not create GPU acceleration. This workflow is therefore a browser/desktop streaming prototype, not a certified cloud gaming host.
-
-## Game compatibility
-
-| Game | Linux/host status | Current LuqBr support |
+| App | What LuqBr does | Requirements / limitations |
 |---|---|---|
-| Roblox | Linux support is unofficial and depends on a compatible community runtime such as Sober; Roblox updates can break it. | Touch profile included. Launcher starts only if `sober` is already installed. Not tested on Actions. |
-| Fortnite | Fortnite's anti-cheat/platform requirements prevent claiming that it runs on this standard Linux Actions image. | Touch profile included for a future supported host. Launcher deliberately reports unsupported rather than pretending it launched. |
-| CS2 | Has a native Linux version, but needs Steam, installed game files, compatible graphics drivers, and usable GPU/Vulkan acceleration. | Touch profile included. Launcher starts Steam only if installed. Not tested on Actions. |
+| Roblox | The workflow attempts to install the community Sober Flatpak runtime; Launch starts Sober. | Sober is unofficial. It may not run on GitHub Actions because the runner has no guaranteed gaming GPU or Android-compatible graphics stack. First launch may require setup and Roblox sign-in. |
+| Counter-Strike 2 | The workflow attempts to install the Steam client; Launch opens Steam's CS2 install page (App ID 730). | You must sign in to your Steam account and complete the game installation. Actions runners do not provide a guaranteed gaming GPU/Vulkan acceleration, so playable performance is not guaranteed. |
+| Chess.com | Opens https://www.chess.com in the remote Chromium browser. | Requires an internet connection; sign in on Chess.com if desired. |
 
-## To run a session
+## Streaming and controls
 
-1. Add a repository Actions secret named `LUQBR_ACCESS_PASSWORD` with at least 16 characters.
+- noVNC/VNC remains the primary stream. The workflow uses a 1280×720 virtual desktop and Tight encoding tuned for lower bandwidth.
+- The mobile game-control overlay is above the VNC iframe so its joystick and buttons can receive touch input.
+- Controls send keyboard/mouse events to the remote X desktop. Some games may still require their own in-game keybind configuration.
+
+## Start a session
+
+1. Add the repository Actions secret `LUQBR_ACCESS_PASSWORD` with at least 16 characters.
 2. Open **Actions → LuqBr Cloud Desktop Session → Run workflow**.
-3. Choose a session duration (up to 360 minutes).
-4. Copy the runtime URL and VNC URL from the workflow log.
-5. Open the runtime URL on your phone or iPad. Enter both URLs and the secret value.
-6. VNC asks for the first 8 characters of that same secret. Select a game profile to show its mobile controls.
+3. Copy the new Runtime URL and VNC URL from **Publish temporary session endpoints**.
+4. Open the Runtime URL on your phone and enter both URLs and the session password.
+5. The VNC password is the first 8 characters of the session password.
 
-For genuinely playable native games, use a compatible GPU-equipped host (or a supported GPU runner) and install the relevant game and launcher there. Do not treat a longer Actions session as a substitute for GPU hardware. Anti-cheat restrictions cannot be solved simply by switching Ubuntu versions.
+GitHub Actions is a temporary prototype host, not a dedicated cloud gaming machine. For reliable CS2/Roblox gameplay, use a compatible GPU-equipped host.
