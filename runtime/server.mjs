@@ -141,8 +141,15 @@ async function handleInput(msg) {
   else if (msg.type === 'text') await p.keyboard.insertText(String(msg.text || '').slice(0, 4000));
   else if (msg.type === 'key') {
     const key = String(msg.key || '').slice(0, 40);
-    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Control','Shift']);
+    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Control','Shift','Alt']);
     if (allowed.has(key) || /^[a-zA-Z0-9]$/.test(key)) await p.keyboard.press(key === ' ' ? 'Space' : key);
+  } else if (msg.type === 'keydown' || msg.type === 'keyup') {
+    const key = String(msg.key || '').slice(0, 40);
+    const allowed = new Set(['Enter','Tab','Escape','Backspace','Delete','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' ','Control','Shift','Alt','ControlLeft','ControlRight','ShiftLeft','ShiftRight','AltLeft','AltRight']);
+    if (allowed.has(key) || /^[a-zA-Z0-9]$/.test(key)) await p.keyboard[msg.type === 'keydown' ? 'down' : 'up'](key === ' ' ? 'Space' : key);
+  } else if (msg.type === 'mousebutton') {
+    const button = ['left','right','middle'].includes(msg.button) ? msg.button : 'left';
+    if (msg.phase === 'down') await p.mouse.down({button}); else await p.mouse.up({button});
   } else if (msg.type === 'touch') {
     const session = await context.newCDPSession(p);
     const phase = ({start:'touchStart',move:'touchMove',end:'touchEnd',cancel:'touchCancel'})[msg.phase];
