@@ -271,6 +271,18 @@ const server = http.createServer(async (req, res) => {
         const list = extensions(); if (list.some(x => !x.enabled)) return json(res,400,{error:'Some extensions have missing files',extensions:list});
         await launchBrowser(); return json(res,200,{ok:true,extensions:extensions()});
       }
+      if (req.method === 'POST' && url.pathname === '/api/game/launch') {
+        const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8') || '{}');
+        const game = String(body.game || '').toLowerCase();
+        if (!['roblox', 'fortnite', 'cs2'].includes(game)) return json(res, 400, { error: 'Choose Roblox, Fortnite, or CS2.' });
+        try {
+          const output = execFileSync('bash', [new URL('../scripts/launch-game.sh', import.meta.url).pathname, game], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'] });
+          return json(res, 200, { ok: true, game, message: output.trim() || 'Launch command started.' });
+        } catch (error) {
+          const message = [error.stdout, error.stderr, error.message].filter(Boolean).join('\n').trim();
+          return json(res, 409, { error: message || 'This game is not installed or supported on this host.' });
+        }
+      }
       if (req.method === 'POST' && url.pathname === '/api/navigate') {
         const body = JSON.parse((await readBody(req,1024*1024)).toString('utf8') || '{}');
         if (!body.url || !/^https?:\/\//i.test(body.url)) return json(res,400,{error:'Use an http:// or https:// URL'});
