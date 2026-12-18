@@ -107,7 +107,7 @@ jobs:
           echo "Chessly is online through the temporary tunnel."
           echo "The GitHub Actions runner is temporary; the service will stop when this job ends."
           echo "The app dashboard's six-hour timer is a local session tracker, not a server-side clock."
-          sleep 21400
+          sleep 21500
 
       - name: Show server logs if the job fails
         if: failure()
