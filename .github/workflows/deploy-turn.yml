@@ -1,0 +1,88 @@
+name: LuqBr TURN Relay Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "turn/**"
+      - ".github/workflows/deploy-turn.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqbr-turn-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Coturn to VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out LuqBr
+        uses: actions/checkout@v4
+
+      - name: Validate deployment secrets
+        env:
+          TURN_HOST: ${{ secrets.TURN_HOST }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_SSH_KEY: ${{ secrets.TURN_SSH_KEY }}
+          TURN_PUBLIC_IP: ${{ secrets.TURN_PUBLIC_IP }}
+          TURN_REALM: ${{ secrets.TURN_REALM }}
+          TURN_SHARED_SECRET: ${{ secrets.TURN_SHARED_SECRET }}
+        run: |
+          set -eu
+          for name in TURN_HOST TURN_USER TURN_SSH_KEY TURN_PUBLIC_IP TURN_REALM TURN_SHARED_SECRET; do
+            eval "value=\${$name:-}"
+            if [ -z "$value" ]; then
+              echo "::error::Missing required repository secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Configure SSH
+        env:
+          TURN_HOST: ${{ secrets.TURN_HOST }}
+          TURN_SSH_KEY: ${{ secrets.TURN_SSH_KEY }}
+          TURN_SSH_PORT: ${{ secrets.TURN_SSH_PORT }}
+        run: |
+          set -eu
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$TURN_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          PORT="${TURN_SSH_PORT:-22}"
+          ssh-keyscan -p "$PORT" -H "$TURN_HOST" >> ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Copy relay configuration
+        env:
+          TURN_HOST: ${{ secrets.TURN_HOST }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_SSH_PORT: ${{ secrets.TURN_SSH_PORT }}
+        run: |
+          set -eu
+          PORT="${TURN_SSH_PORT:-22}"
+          REMOTE="${TURN_USER}@${TURN_HOST}"
+          ssh -p "$PORT" "$REMOTE" "mkdir -p ~/luqbr-turn"
+          scp -P "$PORT" turn/docker-compose.yml "$REMOTE:~/luqbr-turn/docker-compose.yml"
+
+      - name: Write VPS environment and deploy
+        env:
+          TURN_HOST: ${{ secrets.TURN_HOST }}
+          TURN_USER: ${{ secrets.TURN_USER }}
+          TURN_SSH_PORT: ${{ secrets.TURN_SSH_PORT }}
+          TURN_PUBLIC_IP: ${{ secrets.TURN_PUBLIC_IP }}
+          TURN_REALM: ${{ secrets.TURN_REALM }}
+          TURN_SHARED_SECRET: ${{ secrets.TURN_SHARED_SECRET }}
+        run: |
+          set -eu
+          PORT="${TURN_SSH_PORT:-22}"
+          REMOTE="${TURN_USER}@${TURN_HOST}"
+          printf 'TURN_PUBLIC_IP=%s\nTURN_REALM=%s\nTURN_SHARED_SECRET=%s\n' \
+            "$TURN_PUBLIC_IP" "$TURN_REALM" "$TURN_SHARED_SECRET" |
+            ssh -p "$PORT" "$REMOTE" "umask 077; cat > ~/luqbr-turn/.env"
+          ssh -p "$PORT" "$REMOTE" \
+            "cd ~/luqbr-turn && docker compose pull && docker compose up -d --remove-orphans && docker compose ps"
