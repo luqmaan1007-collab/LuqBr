@@ -1,0 +1,64 @@
+name: Chessly
+run-name: Chessly backend • ${{ github.event_name }} • ${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_ref:
+        description: Branch or tag in luqmaan1007-collab/Chessly
+        required: true
+        default: backend/production-services
+        type: string
+  push:
+    paths:
+      - ".github/workflows/chessly.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chessly-backend-check
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Chessly backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout LuqBr workflow repository
+        uses: actions/checkout@v4
+
+      - name: Checkout Chessly backend
+        uses: actions/checkout@v4
+        with:
+          repository: luqmaan1007-collab/Chessly
+          ref: ${{ inputs.backend_ref || 'backend/production-services' }}
+          path: chessly
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: chessly/server/package.json
+
+      - name: Install backend dependencies
+        working-directory: chessly/server
+        run: npm install --no-audit --no-fund
+
+      - name: Check backend syntax
+        working-directory: chessly/server
+        run: npm run check
+
+      - name: Confirm backend entry points
+        working-directory: chessly/server
+        run: |
+          test -f index.js
+          node -e "const p=require('./package.json'); if (!p.scripts?.start) process.exit(1); console.log('Chessly backend package is ready')"
+
+      - name: Report deployment limitation
+        run: |
+          echo "Chessly backend validation completed."
+          echo "GitHub Actions runners are temporary; this workflow does not host a persistent multiplayer server."
+          echo "Deploy server/ to a persistent host and configure its Firebase service-account secret and CLIENT_ORIGIN.";
