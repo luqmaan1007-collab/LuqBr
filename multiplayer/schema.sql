@@ -33,27 +33,34 @@ create table if not exists public.game_moves (
   primary key (room_id, version)
 );
 
+create or replace function public.is_game_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $fn$
+  select exists (select 1 from public.game_room_players where room_id = p_room_id and user_id = auth.uid());
+$fn$;
+
 alter table public.game_rooms enable row level security;
 alter table public.game_room_players enable row level security;
 alter table public.game_moves enable row level security;
 
 drop policy if exists "room members can read rooms" on public.game_rooms;
-create policy "room members can read rooms" on public.game_rooms
-for select to authenticated using (
-  exists (select 1 from public.game_room_players p where p.room_id = id and p.user_id = auth.uid())
-);
-
+create policy "room members can read rooms" on public.game_rooms for select to authenticated using (public.is_game_room_member(id));
 drop policy if exists "players can read room members" on public.game_room_players;
-create policy "players can read room members" on public.game_room_players
-for select to authenticated using (
-  exists (select 1 from public.game_room_players p where p.room_id = room_id and p.user_id = auth.uid())
-);
-
+create policy "players can read room members" on public.game_room_players for select to authenticated using (public.is_game_room_member(room_id));
 drop policy if exists "players can read moves" on public.game_moves;
-create policy "players can read moves" on public.game_moves
-for select to authenticated using (
-  exists (select 1 from public.game_room_players p where p.room_id = room_id and p.user_id = auth.uid())
-);
+create policy "players can read moves" on public.game_moves for select to authenticated using (public.is_game_room_member(room_id));
+
+do $fn$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'game_rooms') then
+    alter publication supabase_realtime add table public.game_rooms;
+  end if;
+end
+$fn$;
 
 create or replace function public.create_game_room(p_game_type text default 'chess')
 returns jsonb
