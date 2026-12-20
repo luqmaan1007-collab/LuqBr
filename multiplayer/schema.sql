@@ -252,8 +252,7 @@ begin
   if p_enabled then
     insert into public.game_room_broadcast_consents(room_id, user_id)
     values (p_room_id, v_user)
-    on conflict (room_id, user_id) do update
-      set consented_at = now();
+    on conflict (room_id, user_id) do nothing;
   else
     delete from public.game_room_broadcast_consents
     where room_id = p_room_id and user_id = v_user;
