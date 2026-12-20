@@ -116,9 +116,10 @@ jobs:
           fs.writeFileSync('chessly-server.json', JSON.stringify({
             url,
             socketUrl: url,
+            apiUrl: url,
             updatedAt: new Date().toISOString(),
             expiresAt: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString()
-          }, null, 2) + '\\n');
+          }, null, 2) + '\n');
           NODE
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
