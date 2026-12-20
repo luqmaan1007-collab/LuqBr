@@ -30,3 +30,17 @@ For production anti-cheat, validate chess legality on a trusted server/Edge Func
 ## Hosting and costs
 
 No VPS, public IP, SSH username, SSH key, or TURN deployment is required for turn-based chess. Supabase project usage is subject to its current plan limits. Players still need internet access to reach the hosted service.
+
+
+## Consent-gated live broadcasts
+
+The multiplayer schema also provides a read-only live spectator feed. A game is listed only while it is active and **both players have opted in**. Either player can withdraw consent at any time; the room immediately stops qualifying for the public feed. Finished games are never listed.
+
+After running `schema.sql`, the chess client can use these authenticated RPCs:
+
+- `set_game_broadcast_consent({ p_room_id, p_enabled })`: each player may change only their own consent. The RPC returns the number of consenting players and whether the broadcast is public.
+- `list_live_broadcasts({ p_search })`: returns active, fully consented games. Search matches either player's username/display name (from Supabase Auth user metadata) or the fallback player label.
+
+The returned card contains `game_id`, both player labels/ratings, the current `state` JSON, version, and update timestamp. Store the chess position and move history in `game_rooms.state` so spectators can render the current board. Subscribe to Realtime Postgres Changes on `game_rooms`; when a room changes, refresh `list_live_broadcasts`. The table's RLS policy allows authenticated spectators to read only fully consented active broadcast rooms. Private games remain player-only.
+
+The feed exposes the game state only after both players opt in. Do not place secrets, private chat, email addresses, or authentication tokens in `game_rooms.state`.
