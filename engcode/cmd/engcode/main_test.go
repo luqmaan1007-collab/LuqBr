@@ -18,9 +18,9 @@ func TestEmitUsesValidIndentedC(t *testing.T) {
  emit(statements,&out,1)
  got:=out.String()
  for _,want:=range []string{
-  "    printf(\"%s\n\", \"hello\");",
+  "    printf(\"%s\\n\", \"hello\");",
   "    printf(\"%s\", \"name?\");",
-  "    printf(\"%s\n\", answer);",
+  "    printf(\"%s\\n\", answer);",
  } {
   if !strings.Contains(got,want){t.Fatalf("generated C missing %q:\n%s",want,got)}
  }
