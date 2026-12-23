@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: engcode-${{ github.ref }}
@@ -64,7 +66,7 @@ jobs:
         working-directory: engcode/dist/geometry-runner
         run: |
           npm install --no-audit --no-fund
-          npm run build
+          npm run build -- --base=/${{ github.event.repository.name }}/
       - name: Start Vite dev server and smoke-test it
         working-directory: engcode/dist/geometry-runner
         run: |
@@ -86,6 +88,14 @@ jobs:
           grep -q '"obstacles"' /tmp/engcode-game.json
           echo "Vite served the game HTML, JavaScript entry point, and compiled level data."
 
+      - name: Upload public game site
+        uses: actions/upload-artifact@v4
+        with:
+          name: engcode-game-site
+          path: engcode/dist/geometry-runner/dist
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload compiler and native examples
         uses: actions/upload-artifact@v4
         with:
@@ -97,3 +107,25 @@ jobs:
             engcode/dist/geometry-runner/**
           if-no-files-found: error
           retention-days: 14
+
+  deploy-game:
+    name: Publish Neon Geometry Run to GitHub Pages
+    needs: compiler
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download built game site
+        uses: actions/download-artifact@v4
+        with:
+          name: engcode-game-site
+          path: site
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy public game
+        id: deployment
+        uses: actions/deploy-pages@v4
