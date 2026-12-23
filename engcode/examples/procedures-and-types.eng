@@ -1,0 +1,13 @@
+# Reusable ENGCODE procedures and typed record schemas
+function greet
+say "Hello from a reusable ENGCODE procedure."
+finish function
+
+type Player
+field name text
+field score number
+field online boolean
+finish type
+
+call greet
+say "The Player record schema is available to this program."
