@@ -100,19 +100,20 @@ func Run(source string,maxSteps uint64) (CPU,error) {
 			setLogicFlags(&c,v,in.size)
 		case "CLR":
 			if err:=need(1);err!=nil{return c,err};n,ok:=reg(in.args[0],'D');if !ok{return c,fmt.Errorf("line %d: CLR currently supports data registers",in.line)};c.D[n]=0;setLogicFlags(&c,0,in.size)
-		case "ADD","ADDI","SUB","SUBI","AND","OR","EOR","CMP","CMPI":
+		case "ADD","ADDI","ADDQ","SUB","SUBI","SUBQ","AND","OR","EOR","CMP","CMPI":
 			if err:=need(2);err!=nil{return c,err};n,ok:=reg(in.args[1],'D');if !ok{return c,fmt.Errorf("line %d: destination must be D0-D7",in.line)}
 			v,e:=value(in.args[0],&c);if e!=nil{return c,fmt.Errorf("line %d: %w",in.line,e)}
 			old:=c.D[n];var result uint32
 			switch in.op {
-			case "ADD","ADDI":result=old+v;c.C=result<old;c.V=(^(old^v)&(old^result)&0x80000000)!=0
-			case "SUB","SUBI","CMP","CMPI":result=old-v;c.C=old<v;c.V=((old^v)&(old^result)&0x80000000)!=0
+			case "ADD","ADDI","ADDQ":result=old+v;c.C=result<old;c.V=(^(old^v)&(old^result)&0x80000000)!=0
+			case "SUB","SUBI","SUBQ","CMP","CMPI":result=old-v;c.C=old<v;c.V=((old^v)&(old^result)&0x80000000)!=0
 			case "AND":result=old&v
 			case "OR":result=old|v
 			case "EOR":result=old^v
 			}
+			carry,overflow:=c.C,c.V
 			setLogicFlags(&c,result,in.size)
-			if in.op=="CMP"||in.op=="CMPI"{c.C=old<v;c.V=((old^v)&(old^result)&0x80000000)!=0}else{c.D[n]=result}
+			if in.op=="CMP"||in.op=="CMPI"{c.C=carry;c.V=overflow}else{c.C=carry;c.V=overflow;c.D[n]=result}
 		case "TST":
 			if err:=need(1);err!=nil{return c,err};v,e:=value(in.args[0],&c);if e!=nil{return c,fmt.Errorf("line %d: %w",in.line,e)};setLogicFlags(&c,v,in.size)
 		case "BRA","JMP":
