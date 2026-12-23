@@ -246,7 +246,7 @@ func main() {
 		if err:=listLibraries(); err!=nil { fmt.Fprintln(os.Stderr,"ENGCODE:",err); os.Exit(1) }
 		return
 	}
-	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode libs | engcode pkg init|add|install|list | engcode run <file.eng> | engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
+	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode libs | engcode asm68k <file.eng> | engcode pkg init|add|install|list | engcode run <file.eng> | engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
 	if os.Args[1]=="web" { if len(os.Args)<4 || os.Args[2]!="build" { fmt.Fprintln(os.Stderr,"usage: engcode web build <file.eng> [-o directory]");os.Exit(2) }; out:="site"; for i:=4;i<len(os.Args);i++ { if os.Args[i]=="-o" && i+1<len(os.Args) { out=os.Args[i+1];i++ } else { fmt.Fprintln(os.Stderr,"unexpected argument:",os.Args[i]);os.Exit(2) } }; if err:=buildWeb(os.Args[3],out);err!=nil {fmt.Fprintln(os.Stderr,"ENGCODE web:",err);os.Exit(1)};fmt.Println("Built ENGCODE web project:",out);return }
 	switch os.Args[1] {
 	case "run":
