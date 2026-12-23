@@ -62,3 +62,37 @@ finish if
 - CI builds the compiler, checks examples, compiles both example programs, and runs an integration test.
 
 ENGCODE is an initial language release. Its syntax and compiler are versioned together; future syntax additions will be covered by parser and compiler tests.
+
+## Web, 2D and 3D projects
+
+The web target turns an ENGCODE `.eng` project into a Vite web app containing HTML, JavaScript, and the ENGCODE browser runtime. It includes a small 2D rectangle renderer and animated 3D cube primitive. React can be enabled with `use React`.
+
+Example source:
+
+```eng
+use Web
+use Graphics2D
+use Graphics3D
+
+window "My first game"
+canvas 960 540
+background #101820
+
+2d rectangle player 80 120 64 64 #35d7a0
+3d cube crystal 120 -20 #ff9a45
+
+on key "ArrowRight" move player 12
+```
+
+Build and run it:
+
+```sh
+./bin/engcode web build examples/web-game.eng -o my-game
+cd my-game
+npm install
+npm run dev
+```
+
+For a React-hosted project, add `use React` to the ENGCODE source. The generated project includes React and React DOM dependencies and mounts the game as a React component. JavaScript and HTML can be extended in the generated Vite project; `use JavaScript` and `use Web` declare the project libraries.
+
+The current graphics runtime is an early browser implementation: 2D rectangles, simple animated CSS 3D cubes, and keyboard movement. It is not yet a full game engine, WebGL scene system, physics engine, asset pipeline, or native mobile renderer. Native `engcode build` remains a separate C-backed target.
