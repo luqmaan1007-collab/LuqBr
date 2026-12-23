@@ -48,6 +48,8 @@ jobs:
           test -s language/english-lexicon.txt
           ./dist/engcode check examples/hello.eng
           ./dist/engcode check examples/decision.eng
+          ./dist/engcode check examples/module-demo.eng
+          ./dist/engcode run examples/module-demo.eng
           # Geometry Runner is validated by the web compiler in the next step.
       - name: Compile native examples
         working-directory: engcode
