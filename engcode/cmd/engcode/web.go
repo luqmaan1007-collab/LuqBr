@@ -79,7 +79,7 @@ func buildWeb(source,out string) error {
    o:=gameObstacle{Kind:"block"};vals:=[]*float64{&o.X,&o.Y,&o.W,&o.H};for i,v:=range f[1:]{*vals[i],err=strconv.ParseFloat(v,64);if err!=nil||*vals[i]<=0{return fmt.Errorf("line %d: invalid block dimensions",n+1)}};p.Obstacles=append(p.Obstacles,o)
   case strings.HasPrefix(line,"use "):
    lib:=strings.TrimSpace(strings.TrimPrefix(line,"use "))
-   if lib!="Graphics2D"&&lib!="Graphics3D"&&lib!="Web"&&lib!="JavaScript"&&lib!="React"{return fmt.Errorf("line %d: unknown library %q",n+1,lib)}
+   if lib!="Graphics2D"&&lib!="Graphics3D"&&lib!="Web"&&lib!="JavaScript"&&lib!="React"&&lib!="Game"{return fmt.Errorf("line %d: unknown library %q",n+1,lib)}
    if lib=="React"{p.React=true}
   default:return fmt.Errorf("line %d: unknown web instruction %q",n+1,line)
   }
