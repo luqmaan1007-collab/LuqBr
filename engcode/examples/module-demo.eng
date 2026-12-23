@@ -1,0 +1,2 @@
+include "../stdlib/console/welcome.eng"
+say "The application continues after the module."
