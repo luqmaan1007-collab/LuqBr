@@ -124,7 +124,7 @@ func runM68k(source string, out *bufio.Writer) error {
 		switch ins.op {
 		case "NOP":
 		case "STOP": c.Stopped=true
-		case "RTS":\n\t\t\tif c.A[7] > uint32(len(c.Mem)-4) { return fmt.Errorf("line %d: stack underflow on RTS",ins.line) }; c.PC=int(c.readLong(c.A[7])); c.A[7]+=4; if c.PC<0||c.PC>len(code){return fmt.Errorf("line %d: RTS return address is invalid",ins.line)}
+		case "RTS":\n\t\t\tif c.A[7] >= uint32(len(c.Mem)-4) { return fmt.Errorf("line %d: stack underflow on RTS",ins.line) }; c.PC=int(c.readLong(c.A[7])); c.A[7]+=4; if c.PC<0||c.PC>len(code){return fmt.Errorf("line %d: RTS return address is invalid",ins.line)}
 		case "MOVEQ":
 			if err:=need(2);err!=nil{return err};v,e:=val(0);if e!=nil{return fmt.Errorf("line %d: %w",ins.line,e)};if len(a[1])!=2||a[1][0]!='D'{return fmt.Errorf("line %d: MOVEQ destination must be D0-D7",ins.line)};c.D[a[1][1]-'0']=uint32(int32(int8(v)));c.setNZ(c.D[a[1][1]-'0'])
 		case "MOVE","MOVE.L","MOVE.W","MOVE.B":
