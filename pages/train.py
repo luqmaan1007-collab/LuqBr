@@ -1,5 +1,5 @@
 import random, numpy as np, torch, torch.nn as nn, torch.nn.functional as F, onnxruntime as ort
-CTX = 512
+CTX = 384
 class Block(nn.Module):
     def __init__(s, d):
         super().__init__()
@@ -14,10 +14,10 @@ class Block(nn.Module):
         x = x + s.o((w @ v).transpose(1, 2).reshape(B, T, D))
         return x + s.ff(s.b(x))
 class GPT(nn.Module):
-    def __init__(s, d=192):
+    def __init__(s, d=96):
         super().__init__()
         s.tok, s.pos = nn.Embedding(256, d), nn.Embedding(CTX, d)
-        s.body = nn.Sequential(*[Block(d) for _ in range(4)])
+        s.body = nn.Sequential(*[Block(d) for _ in range(3)])
         s.out = nn.Linear(d, 256)
     def forward(s, x):
         return s.out(s.body(s.tok(x) + s.pos(torch.arange(x.shape[1]))))
@@ -34,7 +34,7 @@ def example():
     return f'make a {color} {name}\x01<!doctype html>\n<h1 style="color:{color}">{name}</h1>\n{ui}\n<script>{js}</script>\x00'
 
 net = GPT(); opt = torch.optim.AdamW(net.parameters(), 1e-3)
-for step in range(2500):
+for step in range(1500):
     rows = [list(example().encode()) for _ in range(24)]
     n = max(map(len, rows))
     x = torch.tensor([r + [0]*(n-len(r)) for r in rows])
