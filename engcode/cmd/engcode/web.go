@@ -17,13 +17,21 @@ type webProject struct {
  Shapes []webShape `json:"shapes"`
  Keys []webKey `json:"keys"`
  React bool `json:"react"`
+ Mode string `json:"mode"`
+ Level string `json:"level"`
+ Speed float64 `json:"speed"`
+ Ground float64 `json:"ground"`
+ Jump float64 `json:"jump"`
+ Finish float64 `json:"finish"`
+ Obstacles []gameObstacle `json:"obstacles"`
 }
+type gameObstacle struct { Kind string; X,Y,W,H float64 }
 type webShape struct { Kind string; Name string; Color string; X,Y,W,H float64 }
 type webKey struct { Key string; Action string; Target string; Amount float64 }
 
 func buildWeb(source,out string) error {
  data,err:=os.ReadFile(source);if err!=nil{return err}
- p:=webProject{Title:"ENGCODE Web Game",Width:960,Height:540,Background:"#101820"}
+ p:=webProject{Title:"ENGCODE Web Game",Width:960,Height:540,Background:"#101820",Speed:360,Ground:440,Jump:680,Finish:2400}
  for n,line:=range strings.Split(string(data),"\n") {
   line=strings.TrimSpace(line);if line==""||strings.HasPrefix(line,"#"){continue}
   f:=strings.Fields(line)
@@ -52,6 +60,23 @@ func buildWeb(source,out string) error {
    k:=webKey{Key:strings.Trim(f[2],"\""),Action:f[3],Target:f[4]}
    k.Amount,err=strconv.ParseFloat(f[5],64);if err!=nil{return fmt.Errorf("line %d: invalid movement amount",n+1)}
    p.Keys=append(p.Keys,k)
+  case line=="game rhythm runner": p.Mode="rhythm"
+  case strings.HasPrefix(line,"level "):
+   v,e:=strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line,"level ")));if e!=nil{return fmt.Errorf("line %d: level name must be quoted",n+1)};p.Level=v
+  case strings.HasPrefix(line,"speed "):
+   p.Speed,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"speed ")),64);if err!=nil||p.Speed<100||p.Speed>1000{return fmt.Errorf("line %d: speed must be 100..1000",n+1)}
+  case strings.HasPrefix(line,"ground "):
+   p.Ground,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"ground ")),64);if err!=nil||p.Ground<100||p.Ground>4096{return fmt.Errorf("line %d: invalid ground height",n+1)}
+  case strings.HasPrefix(line,"jump "):
+   p.Jump,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"jump ")),64);if err!=nil||p.Jump<100||p.Jump>1200{return fmt.Errorf("line %d: jump must be 100..1200",n+1)}
+  case strings.HasPrefix(line,"finish "):
+   p.Finish,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"finish ")),64);if err!=nil||p.Finish<500{return fmt.Errorf("line %d: finish distance must be at least 500",n+1)}
+  case strings.HasPrefix(line,"spike "):
+   if len(f)!=3{return fmt.Errorf("line %d: spike X Y",n+1)}
+   o:=gameObstacle{Kind:"spike",W:38,H:38};o.X,err=strconv.ParseFloat(f[1],64);if err!=nil{return fmt.Errorf("line %d: invalid spike X",n+1)};o.Y,err=strconv.ParseFloat(f[2],64);if err!=nil{return fmt.Errorf("line %d: invalid spike Y",n+1)};p.Obstacles=append(p.Obstacles,o)
+  case strings.HasPrefix(line,"block "):
+   if len(f)!=5{return fmt.Errorf("line %d: block X Y WIDTH HEIGHT",n+1)}
+   o:=gameObstacle{Kind:"block"};vals:=[]*float64{&o.X,&o.Y,&o.W,&o.H};for i,v:=range f[1:]{*vals[i],err=strconv.ParseFloat(v,64);if err!=nil||*vals[i]<=0{return fmt.Errorf("line %d: invalid block dimensions",n+1)}};p.Obstacles=append(p.Obstacles,o)
   case strings.HasPrefix(line,"use "):
    lib:=strings.TrimSpace(strings.TrimPrefix(line,"use "))
    if lib!="Graphics2D"&&lib!="Graphics3D"&&lib!="Web"&&lib!="JavaScript"&&lib!="React"{return fmt.Errorf("line %d: unknown library %q",n+1,lib)}
