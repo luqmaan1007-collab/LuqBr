@@ -127,10 +127,8 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 }
 
 func compile(src,out string) error {
-	loaded,err:=loadENGSource(src, map[string]bool{});if err!=nil{return err}
-	loaded,err=expandENGDeclarations(loaded);if err!=nil{return err}
-	p:=parser{lines:strings.Split(loaded,"\n")}
-	ast,err:=p.block("");if err!=nil{return err}
+	module,err:=parseSourceIR(src,TargetNative);if err!=nil{return err}
+	ast,err:=statementsFromIR(module);if err!=nil{return err}
 	var c bytes.Buffer
 	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\nint main(void){\n")
 	emit(ast,&c,1);c.WriteString("    return 0;\n}\n")
@@ -167,11 +165,9 @@ func runStatements(stmts []statement, in *bufio.Reader, out *os.File, answer *st
 }
 
 func runSource(source string) error {
-	loaded, err := loadENGSource(source, map[string]bool{})
+	module, err := parseSourceIR(source,TargetNative)
 	if err != nil { return err }
-	loaded,err=expandENGDeclarations(loaded);if err!=nil{return err}
-	p := parser{lines: strings.Split(loaded, "\n")}
-	ast, err := p.block("")
+	ast, err := statementsFromIR(module)
 	if err != nil { return err }
 	reader := bufio.NewReader(os.Stdin)
 	answer := ""
@@ -224,7 +220,7 @@ func main() {
 	case "check":
 		var err error
 		if len(os.Args)!=3{fmt.Fprintln(os.Stderr,"check requires one .eng file");os.Exit(2)}
-		if sourceBytes, readErr := os.ReadFile(os.Args[2]); readErr == nil && strings.Contains(string(sourceBytes), "game first person horror") { tmp, mkErr := os.MkdirTemp("", "engcode-horror-check-"); if mkErr != nil { fmt.Fprintln(os.Stderr, "ENGCODE:", mkErr); os.Exit(1) }; defer os.RemoveAll(tmp); err = buildHorrorWeb(os.Args[2], filepath.Join(tmp, "site")) } else { loaded, loadErr := loadENGSource(os.Args[2], map[string]bool{}); err = loadErr; if err == nil { loaded,err=expandENGDeclarations(loaded) }; if err == nil { p := parser{lines: strings.Split(loaded, "\n")}; _, err = p.block("") } }
+		if sourceBytes, readErr := os.ReadFile(os.Args[2]); readErr == nil && strings.Contains(string(sourceBytes), "game first person horror") { tmp, mkErr := os.MkdirTemp("", "engcode-horror-check-"); if mkErr != nil { fmt.Fprintln(os.Stderr, "ENGCODE:", mkErr); os.Exit(1) }; defer os.RemoveAll(tmp); err = buildHorrorWeb(os.Args[2], filepath.Join(tmp, "site")) } else { _, err = parseSourceIR(os.Args[2],TargetNative) }
 		if err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
 		fmt.Println("ENGCODE source is valid.")
 	default:fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
