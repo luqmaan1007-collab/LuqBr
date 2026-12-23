@@ -103,12 +103,25 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const css = document.createElement('style');
 css.textContent = "*{box-sizing:border-box}html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;background:#080b10;color:#e8e4dc;font-family:Georgia,serif} #root{position:relative}.game{position:absolute;inset:0}.game canvas{display:block;width:100%;height:100%;touch-action:none} .hud{position:absolute;inset:0;pointer-events:none;padding:18px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 2px 8px #000} .top{display:flex;justify-content:space-between;gap:12px;font:12px system-ui;letter-spacing:2px;text-transform:uppercase}.objective{max-width:320px;color:#d9d2c3} .cross{position:absolute;left:50%;top:50%;width:7px;height:7px;border:1px solid #e8dfc7;border-radius:50%;opacity:.7;transform:translate(-50%,-50%)} .bottom{display:flex;justify-content:space-between;align-items:end;font:12px system-ui;letter-spacing:1px;color:#e5d9bd} .overlay{position:absolute;inset:0;background:radial-gradient(ellipse,#151b22dd,#030508f5);display:grid;place-items:center;padding:24px;text-align:center} .panel{max-width:560px}.eyebrow{font:11px system-ui;letter-spacing:5px;color:#b9a477}.panel h1{font-size:clamp(38px,8vw,76px);font-weight:normal;letter-spacing:5px;margin:16px 0;color:#e9e1d0}.panel p{font:15px/1.7 system-ui;color:#b8b7b2}.panel button{pointer-events:auto;background:#b89a65;color:#111;border:0;padding:14px 28px;font: bold 12px system-ui;letter-spacing:3px;margin-top:18px;cursor:pointer} .touch{position:absolute;bottom:22px;left:20px;display:none;gap:8px;pointer-events:auto}.touch button{width:54px;height:54px;border:1px solid #d5c69b66;background:#10151a99;color:#fff;border-radius:50%;font:16px system-ui;touch-action:none} @media(pointer:coarse){.touch{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px)}.touch button:nth-child(1){grid-column:2}.touch button:nth-child(2){grid-column:1;grid-row:2}.touch button:nth-child(3){grid-column:2;grid-row:2}.touch button:nth-child(4){grid-column:3;grid-row:2}}";
+document.head.appendChild(css);
 
 export function startHorror(p, root) {
  const wrap=document.createElement('div');wrap.className='game';root.append(wrap);
  const scene=new THREE.Scene();scene.background=new THREE.Color(p.fog||'#11151d');scene.fog=new THREE.FogExp2(p.fog||'#11151d',.026);
  const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,180);camera.position.set(p.spawn.x,p.spawn.y,p.spawn.z);
- const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;wrap.append(renderer.domElement);
+ let renderer;
+ try {
+  renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power',failIfMajorPerformanceCaveat:false});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=false;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+  wrap.append(renderer.domElement);
+ } catch(error) {
+  console.error('THE LAST LIGHT could not create a WebGL renderer',error);
+  wrap.innerHTML='<div class="overlay"><div class="panel"><div class="eyebrow">GRAPHICS INITIALISATION</div><h1>3D NOT AVAILABLE</h1><p>This browser could not start WebGL graphics. Update your browser, enable hardware acceleration, and reload the game.</p><p style="font-size:11px;opacity:.65">Renderer error: '+String(error&&error.message||error)+'</p></div></div>';
+  return wrap;
+ }
  scene.add(new THREE.HemisphereLight(0x8995a2,0x15120e,.42));
  const moon=new THREE.DirectionalLight(0x9caecb,.62);moon.position.set(-12,22,8);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);scene.add(moon);
  const torch=new THREE.SpotLight(0xffe6bb,42,23,Math.PI/7,.48,1.3);torch.position.copy(camera.position);torch.target.position.set(0,0,-1);camera.add(torch);camera.add(torch.target);scene.add(camera);
