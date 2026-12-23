@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,93 +19,95 @@ type statement struct {
 
 type parser struct { lines []string; at int }
 
-func (p *parser) block(end string) ([]statement, error) {
-	var out []statement
-	for p.at < len(p.lines) {
-		raw := strings.TrimSpace(p.lines[p.at]); line := p.at+1; p.at++
-		if raw == "" || strings.HasPrefix(raw, "#") { continue }
-		lower := strings.ToLower(raw)
-		if lower == end { return out, nil }
-		switch {
-		case strings.HasPrefix(lower, "say "):
-			arg := strings.TrimSpace(raw[4:])
-			if strings.EqualFold(arg, "the answer") { out=append(out,statement{kind:"answer",line:line}); continue }
-			s,err:=strconv.Unquote(arg); if err!=nil { return nil,fmt.Errorf("line %d: say expects quoted text: %w",line,err) }
-			out=append(out,statement{kind:"say",text:s,line:line})
-		case strings.HasPrefix(lower, "ask "):
-			s,err:=strconv.Unquote(strings.TrimSpace(raw[4:])); if err!=nil { return nil,fmt.Errorf("line %d: ask expects quoted text: %w",line,err) }
-			out=append(out,statement{kind:"ask",text:s,line:line})
-		case strings.HasPrefix(lower, "repeat ") && strings.HasSuffix(lower," times"):
-			n,err:=strconv.Atoi(strings.TrimSpace(raw[len("repeat "):len(raw)-len(" times")]))
-			if err!=nil || n<0 || n>1000000 { return nil,fmt.Errorf("line %d: repeat count must be between 0 and 1000000",line) }
-			body,err:=p.block("finish repeat"); if err!=nil{return nil,err}
-			out=append(out,statement{kind:"repeat",count:n,yes:body,line:line})
-		case strings.HasPrefix(lower,"if the answer is yes"):
-			yes,err:=p.blockEither(); if err!=nil{return nil,err}
-			var no []statement
-			if p.at>0 && strings.EqualFold(strings.TrimSpace(p.lines[p.at-1]),"otherwise") { no,err=p.block("finish if"); if err!=nil{return nil,err} }
-			out=append(out,statement{kind:"if",yes:yes,no:no,line:line})
-		case lower=="otherwise": return nil,fmt.Errorf("line %d: otherwise without an if",line)
-		case lower=="finish repeat" || lower=="finish if": return nil,fmt.Errorf("line %d: unexpected %s",line,raw)
-		default: return nil,fmt.Errorf("line %d: unknown instruction %q",line,raw)
-		}
+func (p *parser) one() (statement, error) {
+	raw:=strings.TrimSpace(p.lines[p.at]); line:=p.at+1; p.at++
+	lower:=strings.ToLower(raw)
+	switch {
+	case strings.HasPrefix(lower,"say "):
+		arg:=strings.TrimSpace(raw[4:])
+		if strings.EqualFold(arg,"the answer"){return statement{kind:"answer",line:line},nil}
+		s,err:=strconv.Unquote(arg);if err!=nil{return statement{},fmt.Errorf("line %d: say expects quoted text: %w",line,err)}
+		return statement{kind:"say",text:s,line:line},nil
+	case strings.HasPrefix(lower,"ask "):
+		s,err:=strconv.Unquote(strings.TrimSpace(raw[4:]));if err!=nil{return statement{},fmt.Errorf("line %d: ask expects quoted text: %w",line,err)}
+		return statement{kind:"ask",text:s,line:line},nil
+	case strings.HasPrefix(lower,"repeat ") && strings.HasSuffix(lower," times"):
+		n,err:=strconv.Atoi(strings.TrimSpace(raw[len("repeat "):len(raw)-len(" times")]))
+		if err!=nil||n<0||n>1000000{return statement{},fmt.Errorf("line %d: repeat count must be between 0 and 1000000",line)}
+		body,err:=p.block("finish repeat");if err!=nil{return statement{},err}
+		return statement{kind:"repeat",count:n,yes:body,line:line},nil
+	case lower=="if the answer is yes":
+		yes,no,err:=p.ifBlock();return statement{kind:"if",yes:yes,no:no,line:line},err
+	default:return statement{},fmt.Errorf("line %d: unknown instruction %q",line,raw)
 	}
-	if end!="" { return nil,fmt.Errorf("missing %s",end) }
-	return out,nil
 }
-func (p *parser) blockEither() ([]statement,error) {
+func (p *parser) block(end string) ([]statement,error) {
 	var out []statement
 	for p.at<len(p.lines) {
 		raw:=strings.TrimSpace(p.lines[p.at])
-		if strings.EqualFold(raw,"otherwise") { p.at++; return out,nil }
-		if strings.EqualFold(raw,"finish if") { p.at++; return out,nil }
-		one:=parser{lines:p.lines[p.at:p.at+1]}
-		part,err:=one.block(""); if err!=nil{return nil,fmt.Errorf("line %d: %w",p.at+1,err)}
-		out=append(out,part...); p.at++
+		if raw==""||strings.HasPrefix(raw,"#"){p.at++;continue}
+		if end!=""&&strings.EqualFold(raw,end){p.at++;return out,nil}
+		if strings.EqualFold(raw,"otherwise")||strings.EqualFold(raw,"finish if")||strings.EqualFold(raw,"finish repeat"){return nil,fmt.Errorf("line %d: unexpected %s",p.at+1,raw)}
+		s,err:=p.one();if err!=nil{return nil,err};out=append(out,s)
 	}
-	return nil,errors.New("missing finish if")
+	if end!=""{return nil,fmt.Errorf("missing %s",end)}
+	return out,nil
 }
-func cquote(s string) string { return strconv.Quote(s) }
-func emit(stmts []statement, b *bytes.Buffer, depth int) {
+func (p *parser) ifBlock() ([]statement,[]statement,error) {
+	var yes,no []statement
+	target:=&yes
+	for p.at<len(p.lines) {
+		raw:=strings.TrimSpace(p.lines[p.at])
+		if strings.EqualFold(raw,"otherwise") {
+			if target==&no{return nil,nil,fmt.Errorf("line %d: duplicate otherwise",p.at+1)}
+			target=&no;p.at++;continue
+		}
+		if strings.EqualFold(raw,"finish if"){p.at++;return yes,no,nil}
+		if raw==""||strings.HasPrefix(raw,"#"){p.at++;continue}
+		s,err:=p.one();if err!=nil{return nil,nil,err};*target=append(*target,s)
+	}
+	return nil,nil,fmt.Errorf("missing finish if")
+}
+func emit(stmts []statement,b *bytes.Buffer,depth int) {
 	indent:=strings.Repeat("    ",depth)
 	for _,s:=range stmts {
 		switch s.kind {
-		case "say": fmt.Fprintf(b,"%nprintf(\"%%s\\n\", %s);\n",indent,cquote(s.text))
-		case "answer": fmt.Fprintf(b,"%nprintf(\"%%s\\n\", answer);\n",indent)
-		case "ask": fmt.Fprintf(b,"%nprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,cquote(s.text))
-		case "repeat": fmt.Fprintf(b,"%sfor (int eng_i_%d=0; eng_i_%d<%d; ++eng_i_%d) {\n",indent,s.line,s.line,s.count,s.line); emit(s.yes,b,depth+1); fmt.Fprintf(b,"%s}\n",indent)
-		case "if": fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent); emit(s.yes,b,depth+1); if len(s.no)>0 {fmt.Fprintf(b,"%s} else {\n",indent);emit(s.no,b,depth+1)};fmt.Fprintf(b,"%s}\n",indent)
+		case "say":fmt.Fprintf(b,"%nprintf(\"%%s\\n\", %s);\n",indent,strconv.Quote(s.text))
+		case "answer":fmt.Fprintf(b,"%nprintf(\"%%s\\n\", answer);\n",indent)
+		case "ask":fmt.Fprintf(b,"%nprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,strconv.Quote(s.text))
+		case "repeat":fmt.Fprintf(b,"%sfor (int eng_i_%d=0; eng_i_%d<%d; ++eng_i_%d) {\n",indent,s.line,s.line,s.count,s.line);emit(s.yes,b,depth+1);fmt.Fprintf(b,"%s}\n",indent)
+		case "if":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent);emit(s.yes,b,depth+1);if len(s.no)>0{fmt.Fprintf(b,"%s} else {\n",indent);emit(s.no,b,depth+1)};fmt.Fprintf(b,"%s}\n",indent)
 		}
 	}
 }
 func compile(src,out string) error {
-	data,err:=os.ReadFile(src); if err!=nil{return err}
+	data,err:=os.ReadFile(src);if err!=nil{return err}
 	p:=parser{lines:strings.Split(string(data),"\n")}
-	ast,err:=p.block(""); if err!=nil{return err}
+	ast,err:=p.block("");if err!=nil{return err}
 	var c bytes.Buffer
-	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n#include <stdlib.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){ while(isspace((unsigned char)*s))s++; return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s'; }\nint main(void){\n")
-	emit(ast,&c,1); c.WriteString("    return 0;\n}\n")
-	dir:=filepath.Dir(out); if err=os.MkdirAll(dir,0755);err!=nil{return err}
-	tmp:=out+".engcode.c"; if err=os.WriteFile(tmp,c.Bytes(),0644);err!=nil{return err}
-	cc:=os.Getenv("CC"); if cc=="" {cc="cc"}
-	cmd:=exec.Command(cc,"-std=c11","-O2","-Wall","-Wextra","-Werror",tmp,"-o",out)
-	cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
+	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\nint main(void){\n")
+	emit(ast,&c,1);c.WriteString("    return 0;\n}\n")
+	if err=os.MkdirAll(filepath.Dir(out),0755);err!=nil{return err}
+	tmp:=out+".engcode.c";if err=os.WriteFile(tmp,c.Bytes(),0644);err!=nil{return err}
+	cc:=os.Getenv("CC");if cc==""{cc="cc"}
+	cmd:=exec.Command(cc,"-std=c11","-O2","-Wall","-Wextra","-Werror",tmp,"-o",out);cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
 	if err=cmd.Run();err!=nil{return fmt.Errorf("native compilation failed: %w",err)}
-	_ = os.Remove(tmp)
-	return nil
+	return os.Remove(tmp)
 }
 func main() {
-	if len(os.Args)<3 { fmt.Fprintln(os.Stderr,"ENGCODE — English-first native programming\nUsage: engcode build <file.eng> [-o program] | engcode check <file.eng>");os.Exit(2) }
+	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first native programming\nUsage: engcode build <file.eng> [-o program] | engcode check <file.eng>");os.Exit(2)}
 	switch os.Args[1] {
 	case "build":
-		fs:=flag.NewFlagSet("build",flag.ExitOnError); out:=fs.String("o","program","output executable"); _=fs.Parse(os.Args[2:])
-		if fs.NArg()!=1 {fmt.Fprintln(os.Stderr,"build requires one .eng file");os.Exit(2)}
-		if err:=compile(fs.Arg(0),*out);err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
-		fmt.Println("Built native executable:",*out)
+		out:="program";source:=""
+		for i:=2;i<len(os.Args);i++{if os.Args[i]=="-o"&&i+1<len(os.Args){out=os.Args[i+1];i++}else if source==""{source=os.Args[i]}else{fmt.Fprintln(os.Stderr,"unexpected argument:",os.Args[i]);os.Exit(2)}}
+		if source==""{fmt.Fprintln(os.Stderr,"build requires one .eng file");os.Exit(2)}
+		if err:=compile(source,out);err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
+		fmt.Println("Built native executable:",out)
 	case "check":
-		data,err:=os.ReadFile(os.Args[2]);if err==nil {p:=parser{lines:strings.Split(string(data),"\n")};_,err=p.block("")}
+		if len(os.Args)!=3{fmt.Fprintln(os.Stderr,"check requires one .eng file");os.Exit(2)}
+		data,err:=os.ReadFile(os.Args[2]);if err==nil{p:=parser{lines:strings.Split(string(data),"\n")};_,err=p.block("")}
 		if err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
 		fmt.Println("ENGCODE source is valid.")
-	default: fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
+	default:fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
 	}
 }
