@@ -136,28 +136,40 @@ export function startHorror(p, root) {
   return wrap;
  }
  window.__lastLightStage='lighting setup';
+ window.__lastLightStage='HemisphereLight constructor';
  scene.add(new THREE.HemisphereLight(0x8995a2,0x15120e,.42));
+ window.__lastLightStage='DirectionalLight constructor';
  const moon=new THREE.DirectionalLight(0x9caecb,.62);moon.position.set(-12,22,8);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);scene.add(moon);
+ window.__lastLightStage='SpotLight constructor';
  const torch=new THREE.SpotLight(0xffe6bb,42,23,Math.PI/7,.48,1.3);torch.position.copy(camera.position);torch.target.position.set(0,0,-1);camera.add(torch);camera.add(torch.target);scene.add(camera);
  window.__lastLightStage='ground and path setup';
+ window.__lastLightStage='ground PlaneGeometry and Mesh constructor';
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),new THREE.MeshStandardMaterial({color:0x242821,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=0;ground.receiveShadow=true;scene.add(ground);
+ window.__lastLightStage='path PlaneGeometry and Mesh constructor';
  const path=new THREE.Mesh(new THREE.PlaneGeometry(4.4,100),new THREE.MeshStandardMaterial({color:0x39362f,roughness:1}));path.rotation.x=-Math.PI/2;path.position.set(0,.012,-20);scene.add(path);
  window.__lastLightStage='graveyard environment setup';
  const wallMat=c=>new THREE.MeshStandardMaterial({color:c||'#353a3a',roughness:.96});
+ window.__lastLightStage='custom wall BoxGeometry and Mesh constructor';
  for(const w of (p.walls||[])){const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.h,w.d),wallMat(w.color));m.position.set(w.x,w.y+w.h/2,w.z);m.castShadow=true;m.receiveShadow=true;scene.add(m)}
+ window.__lastLightStage='graveyard grave geometry';
  function grave(x,z){const g=new THREE.Group();const stone=new THREE.Mesh(new THREE.BoxGeometry(.8,.95,.18),new THREE.MeshStandardMaterial({color:0x51534d,roughness:1}));stone.position.y=.48;stone.castShadow=true;g.add(stone);const cap=new THREE.Mesh(new THREE.BoxGeometry(.82,.18,.2),wallMat('#66665d'));cap.position.y=.98;g.add(cap);g.position.set(x,0,z);scene.add(g)}
  for(let i=0;i<24;i++){const z=-3-(i%12)*3.1;const side=i%2?1:-1;grave(side*(3.4+(i%3)*1.5),z)}
+ window.__lastLightStage='tree geometry';
  function tree(x,z,s=1){const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13*s,.24*s,3.8*s,6),wallMat('#29251f'));trunk.position.y=1.9*s;trunk.castShadow=true;group.add(trunk);for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.035*s,.11*s,2.1*s,5),wallMat('#29251f'));b.position.set((i-1.5)*.24*s,3.15*s,-.1*s);b.rotation.z=(i-1.5)*-.42;b.castShadow=true;group.add(b)}group.position.set(x,0,z);scene.add(group)}
  for(let i=0;i<18;i++){tree((i%2?1:-1)*(8+(i%4)*2),-i*3.1-2,.8+(i%3)*.18)}
  window.__lastLightStage='gate setup';
+ window.__lastLightStage='gate geometry';
  const gate=new THREE.Group();const gateMat=wallMat('#5c5547');for(const x of [-2,2]){const post=new THREE.Mesh(new THREE.BoxGeometry(.35,3.5,.4),gateMat);post.position.set(x,1.75,0);gate.add(post)}const lintel=new THREE.Mesh(new THREE.BoxGeometry(4.4,.35,.45),gateMat);lintel.position.y=3.45;gate.add(lintel);for(let x=-1.5;x<=1.51;x+=.5){const bar=new THREE.Mesh(new THREE.BoxGeometry(.09,2.8,.12),wallMat('#302d2a'));bar.position.set(x,1.4,0);gate.add(bar)}gate.position.set(p.exit.x,0,p.exit.z);scene.add(gate);
  window.__lastLightStage='GLTF model loader setup';
+ window.__lastLightStage='GLTFLoader constructor';
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);const loaded=[];
  for(const a of (p.models||[])){loader.load(a.url,g=>{const model=g.scene;model.position.set(a.x,a.y,a.z);model.scale.setScalar(a.scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(model);loaded.push({name:a.name,model,mixer:g.animations.length?new THREE.AnimationMixer(model):null,clips:g.animations||[]});if(loaded.at(-1).mixer&&g.animations.length)loaded.at(-1).mixer.clipAction(g.animations[0]).play()},undefined,err=>console.warn('Could not load model '+a.name,err))}
  window.__lastLightStage='fragment setup';
+ window.__lastLightStage='shard Group and geometry constructors';
  const shards=[];for(const pos of p.shards){const group=new THREE.Group();const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.22,.1),new THREE.MeshStandardMaterial({color:0xffd98b,emissive:0xffa52d,emissiveIntensity:2.2,roughness:.24}));group.add(crystal);const glow=new THREE.PointLight(0xffb84d,2.1,4);group.add(glow);group.position.set(pos.x,pos.y,pos.z);scene.add(group);shards.push({group,taken:false})}
  window.__lastLightStage='HUD and controls setup';
  let yaw=0,pitch=0,started=false,ended=false,won=false,keys={},touchKeys={},collected=0,last=0,elapsed=0,ghost=null;
+ window.__lastLightStage='HUD DOM creation';
  const hud=document.createElement('div');hud.className='hud';hud.innerHTML='<div class="top"><div class="objective"></div><div class="count">FRAGMENTS 0 / '+shards.length+'</div></div><div class="cross"></div><div class="bottom"><span class="hint">WASD / ARROWS · MOUSE TO LOOK</span><span class="clock">THE GROUNDS ARE QUIET</span></div>';wrap.append(hud);
  const objective=hud.querySelector('.objective');objective.textContent=p.objective;
  const overlay=document.createElement('div');overlay.className='overlay';overlay.innerHTML='<div class="panel"><div class="eyebrow">A QUIET PLACE · A LONG NIGHT</div><h1>'+p.title+'</h1><p>Three lantern fragments are scattered through the graveyard. Find them and reach the old gate. Keep your light close.</p><p>Desktop: WASD to move, mouse to look. Phone: use the touch pad and drag the screen to look.</p><button>ENTER THE GROUNDS</button></div>';wrap.append(overlay);
