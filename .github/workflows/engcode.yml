@@ -56,6 +56,9 @@ jobs:
           test -s dist/web-game/index.html
           test -s dist/web-game/src/engcode.js
           node --check dist/web-game/src/engcode.js
+          cd dist/web-game
+          npm install --no-audit --no-fund
+          npm run build
       - name: Upload compiler and native examples
         uses: actions/upload-artifact@v4
         with:
