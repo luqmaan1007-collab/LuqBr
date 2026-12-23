@@ -18,14 +18,14 @@ footer{text-align:center;color:#71829d;font-size:11px;padding:0 20px 24px}
 </style>
 </head>
 <body>
-<header><div class="brand"><div class="logo">E</div><div>ENGCODE Roblox Studio<small>ENGCODE source → Luau → Roblox place</small></div></div><div class="actions"><button id="sample">Load sample</button><button id="translate" class="primary">Translate to Luau</button><button id="export" disabled>Export .rbxlx</button></div></header>
+<header><div class="brand"><div class="logo">E</div><div>ENGCODE Roblox Studio<small>ENGCODE source → Luau → Roblox place</small></div></div><div class="actions"><button id="sample">Load sample</button><button id="translate" class="primary">Translate to Luau</button><button id="export" disabled>Export .rbxl</button></div></header>
 <main>
 <section class="panel"><div class="panelhead"><span>Source editor</span><span class="tag">.ENG</span></div><div class="editorwrap"><div class="numbers" id="numbers">1</div><textarea id="source" spellcheck="false" aria-label="ENGCODE source" placeholder="Write ENGCODE here..."></textarea></div><div class="hint">Supported: say, repeat N times, if the answer is yes, otherwise, finish if, finish repeat. Comments start with #.</div></section>
 <div class="right"><section class="panel output"><div class="panelhead"><span>Generated Luau</span><span class="tag">SERVER SCRIPT</span></div><pre id="luau"><span class="empty">Your translated Luau will appear here.</span></pre><div class="status" id="status">Ready. Translate a valid ENGCODE program to begin.</div></section>
 <section class="panel"><div class="panelhead"><span>Language notes</span><span class="tag">QUICK START</span></div><div class="guide">The translator uses the documented ENGCODE console grammar. For Roblox, <code>say</code> becomes <code>print</code>, and repeat/conditional blocks become Luau control flow. <code>ask</code> is rejected because Roblox server scripts do not have a console prompt.<pre>say "Hello from ENGCODE!"
 repeat 3 times
     say "Welcome to my Roblox place"
-finish repeat</pre>Export creates an editable Roblox XML place file (<code>.rbxlx</code>) containing a Script under ServerScriptService. It is not a binary <code>.rbxl</code> file.</div></section></div>
+finish repeat</pre>Export creates a binary Roblox place file (<code>.rbxl</code>) with a Script under ServerScriptService. The serializer writes Roblox binary format version 0 chunks; the Luau source remains editable in Studio.</div></section></div>
 </main><footer>Runs locally in your browser. No account, server, or external library required.</footer>
 <script>
 const $=id=>document.getElementById(id);
@@ -59,15 +59,43 @@ function translate(src){
  return "-- Generated from ENGCODE\n-- Place this Script in ServerScriptService.\n\n"+(out.length?out.join("\n"):"-- Empty ENGCODE program.")+"\n";
 }
 function xmlEscape(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
-function makePlace(code){
- return '<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n  <Item class="DataModel" referent="RBX0">\n    <Properties><string name="Name">ENGCODE Roblox Place</string></Properties>\n    <Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string></Properties></Item>\n    <Item class="Players" referent="RBX2"><Properties><string name="Name">Players</string></Properties></Item>\n    <Item class="Lighting" referent="RBX3"><Properties><string name="Name">Lighting</string></Properties></Item>\n    <Item class="ReplicatedStorage" referent="RBX4"><Properties><string name="Name">ReplicatedStorage</string></Properties></Item>\n    <Item class="ServerScriptService" referent="RBX5">\n      <Properties><string name="Name">ServerScriptService</string></Properties>\n      <Item class="Script" referent="RBX6">\n        <Properties><string name="Name">ENGCODE_Server</string><bool name="Disabled">false</bool><ProtectedString name="Source">'+xmlEscape(code)+'</ProtectedString></Properties>\n      </Item>\n    </Item>\n  </Item>\n</roblox>\n';
+function u32le(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
+function u32be(n){return [(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255]}
+function strBytes(s){const b=new TextEncoder().encode(s);return [...u32le(b.length),...b]}
+function cat(...parts){return parts.flat()}
+function interleave(rows){const out=[];for(let col=0;col<4;col++)for(const row of rows)out.push(row[col]);return out}
+function transformedRefs(refs){let previous=0;const rows=refs.map(ref=>{const delta=ref-previous;previous=ref;const zig=delta>=0?delta*2:(-delta*2)-1;return u32be(zig>>>0)});return interleave(rows)}
+function chunk(name,payload){return cat([...new TextEncoder().encode(name.padEnd(4,"\\0").slice(0,4))],u32le(0),u32le(payload.length),[0,0,0,0],payload)}
+function prop(classId,name,type,values){const head=cat(u32le(classId),strBytes(name),[type]);let body=[];if(type===1)body=values.flatMap(strBytes);else if(type===2)body=values.map(v=>v?1:0);return chunk("PROP",cat(head,body))}
+function makeBinaryPlace(code){
+ const classes=[
+  {id:0,name:"Workspace",service:true,refs:[0],props:[["Name",1,["Workspace"]]]},
+  {id:1,name:"Players",service:true,refs:[1],props:[["Name",1,["Players"]]]},
+  {id:2,name:"Lighting",service:true,refs:[2],props:[["Name",1,["Lighting"]]]},
+  {id:3,name:"ReplicatedStorage",service:true,refs:[3],props:[["Name",1,["ReplicatedStorage"]]]},
+  {id:4,name:"ServerScriptService",service:true,refs:[4],props:[["Name",1,["ServerScriptService"]]]},
+  {id:5,name:"Script",service:false,refs:[5],props:[["Name",1,["ENGCODE_Server"]],["Source",1,[code]],["Disabled",2,[false]]]}
+ ];
+ const instances=classes.reduce((n,c)=>n+c.refs.length,0);
+ const header=cat([...new TextEncoder().encode("<roblox!\\x89\\xff\\r\\n\\x1a\\n")], [0,0],u32le(classes.length),u32le(instances),Array(8).fill(0));
+ const chunks=[];
+ for(const cl of classes){
+  const payload=cat(u32le(cl.id),strBytes(cl.name),[cl.service?1:0],u32le(cl.refs.length),transformedRefs(cl.refs),cl.service?cl.refs.map(()=>1):[]);
+  chunks.push(chunk("INST",payload));
+ }
+ for(const cl of classes)for(const [name,type,values] of cl.props)chunks.push(prop(cl.id,name,type,values));
+ // Descendants are parented before their service, followed by the remaining root services.
+ const childRefs=[5,4,0,1,2,3],parentRefs=[4,-1,-1,-1,-1,-1];
+ chunks.push(chunk("PRNT",cat([0],u32le(instances),transformedRefs(childRefs),transformedRefs(parentRefs))));
+ chunks.push(chunk("END", [...new TextEncoder().encode("</roblox>")]));
+ return new Uint8Array(cat(header,chunks));
 }
 function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $("source").value=sample;lines();
 $("source").addEventListener("input",lines);
 $("sample").onclick=()=>{$("source").value=sample;lines();$("status").className="status";$("status").textContent="Sample loaded.";$("export").disabled=true;generated="";$("luau").innerHTML='<span class="empty">Translate the sample to generate Luau.</span>'};
 $("translate").onclick=()=>{try{generated=translate($("source").value);$("luau").textContent=generated;$("status").className="status ok";$("status").textContent="Translation successful. Luau is ready to export.";$("export").disabled=false}catch(e){generated="";$("luau").textContent="";$("status").className="status err";$("status").textContent=e.message;$("export").disabled=true}};
-$("export").onclick=()=>{if(!generated)return;download("ENGCODE_Roblox_Place.rbxlx",makePlace(generated),"application/xml")};
+$("export").onclick=()=>{if(!generated)return;download("ENGCODE_Roblox_Place.rbxl",makeBinaryPlace(generated),"application/octet-stream")};
 $("translate").click();
 </script>
 </body></html>
