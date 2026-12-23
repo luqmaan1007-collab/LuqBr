@@ -308,3 +308,21 @@ engcode build main.eng -o my-program
 ~~~
 
 Try examples/procedures-and-types.eng for the procedure and schema syntax.
+
+
+## 68000-style instruction interpreter (initial subset)
+
+ENGCODE includes an experimental Motorola 68000-inspired instruction interpreter. This is executable instruction semantics, not just syntax highlighting. It currently supports data-register operations and a limited branch/condition set: `MOVE`, `MOVEQ`, `ADD`, `ADDQ`, `SUB`, `SUBQ`, `AND`, `OR`, `EOR`, `CMP`, `TST`, `CLR`, `BRA`, `BEQ`, `BNE`, `BGT`, `BGE`, `BLT`, `BLE`, `BHI`, `BLS`, `BCC`, `BCS`, `BPL`, `BMI`, `JMP`, `NOP`, and `STOP`.
+
+Register operands currently include `D0-D7` and `A0-A7`; arithmetic destinations are limited to data registers. Numeric literals accept decimal, `$hex`, and `%binary`. Labels and semicolon comments are supported.
+
+Build and run:
+
+```sh
+cd engcode
+go test ./...
+go build -o dist/engcode-m68k ./cmd/engcode-m68k
+./dist/engcode-m68k examples/m68k-counter.eng
+```
+
+This is an initial instruction interpreter, not a complete or cycle-accurate Motorola 68000 emulator. It does not yet implement all instructions, all effective-address modes, memory-mapped hardware, interrupts, exception frames, or native 68000 machine-code generation. The normal `engcode run/build` commands remain the separate English-first language runtime and C backend.
