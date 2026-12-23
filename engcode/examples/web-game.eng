@@ -1,0 +1,13 @@
+use Web
+use Graphics2D
+use Graphics3D
+
+window "ENGCODE 2D and 3D Demo"
+canvas 960 540
+background #101820
+
+2d rectangle player 80 120 64 64 #35d7a0
+3d cube crystal 120 -20 #ff9a45
+
+on key "ArrowRight" move player 12
+on key "ArrowLeft" move player -12
