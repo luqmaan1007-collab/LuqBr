@@ -126,12 +126,42 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 	return expanded.String(), nil
 }
 
+func emitIR(module IRModule,b *bytes.Buffer) error {
+	if err:=VerifyIR(module);err!=nil{return err}
+	if len(module.Functions)!=1||module.Functions[0].Name!="main"||len(module.Functions[0].Blocks)!=1{return fmt.Errorf("C backend currently requires one main function and one block")}
+	depth:=0;repeatIDs:=[]int{};nextID:=0
+	for _,ins:=range module.Functions[0].Blocks[0].Instructions {
+		indent:=strings.Repeat("    ",depth)
+		switch ins.Op {
+		case "return":
+			continue
+		case "effect":
+			switch ins.Args[0] {
+			case "say":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", %s);\\n",indent,strconv.Quote(ins.Args[1]))
+			case "ask":fmt.Fprintf(b,"%sprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\\\0'; answer[strcspn(answer,\"\\\\r\\\\n\")]=0;\\n",indent,strconv.Quote(ins.Args[1]))
+			case "answer":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", answer);\\n",indent)
+			case "if-start":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\\n",indent);depth++
+			case "if-else":depth--;indent=strings.Repeat("    ",depth);fmt.Fprintf(b,"%s} else {\\n",indent);depth++
+			case "if-end":depth--;fmt.Fprintf(b,"%s}\\n",strings.Repeat("    ",depth))
+			case "repeat-start":
+				id:=nextID;nextID++;repeatIDs=append(repeatIDs,id);fmt.Fprintf(b,"%sfor (int eng_ir_%d=0; eng_ir_%d<%s; ++eng_ir_%d) {\\n",indent,id,id,ins.Args[1],id);depth++
+			case "repeat-end":
+				if len(repeatIDs)==0{return fmt.Errorf("repeat stack underflow")};repeatIDs=repeatIDs[:len(repeatIDs)-1];depth--;fmt.Fprintf(b,"%s}\\n",strings.Repeat("    ",depth))
+			default:return fmt.Errorf("C backend does not support IR effect %q",ins.Args[0])
+			}
+		default:return fmt.Errorf("C backend does not support IR operation %q",ins.Op)
+		}
+	}
+	if depth!=0||len(repeatIDs)!=0{return fmt.Errorf("unbalanced IR control flow in C backend")}
+	return nil
+}
+
 func compile(src,out string) error {
 	module,err:=parseSourceIR(src,TargetNative);if err!=nil{return err}
-	ast,err:=statementsFromIR(module);if err!=nil{return err}
 	var c bytes.Buffer
-	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\nint main(void){\n")
-	emit(ast,&c,1);c.WriteString("    return 0;\n}\n")
+	c.WriteString("#include <stdio.h>\\n#include <string.h>\\n#include <ctype.h>\\nstatic char answer[4096];\\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\\nint main(void){\\n")
+	if err=emitIR(module,&c);err!=nil{return fmt.Errorf("native IR backend: %w",err)}
+	c.WriteString("    return 0;\\n}\\n")
 	if err=os.MkdirAll(filepath.Dir(out),0755);err!=nil{return err}
 	tmp:=out+".engcode.c";if err=os.WriteFile(tmp,c.Bytes(),0644);err!=nil{return err}
 	cc:=os.Getenv("CC");if cc==""{cc="cc"}
