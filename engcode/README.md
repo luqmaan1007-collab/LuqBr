@@ -207,7 +207,7 @@ go build -o bin/engcode ./cmd/engcode
 The current instruction subset includes data and address registers D0-D7 and
 A0-A7, immediate values, register moves, MOVEQ, LEA, ADD, SUB, AND, OR, EOR,
 CMP, TST, CLR, NEG, NOT, conditional branches, BRA, JMP, JSR, DBRA, NOP and
-STOP. Labels and basic size suffixes are recognized. Execution is bounded to
+STOP. Labels and basic size suffixes are recognized; the current data path is 32-bit and is not yet a full size-aware implementation. Execution is bounded to
 one million instructions and reports the final register state.
 
 This is an instruction interpreter, not yet a cycle-accurate Motorola 68000
