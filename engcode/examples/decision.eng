@@ -1,0 +1,10 @@
+say "Would you like to continue?"
+ask "Answer yes or no: "
+if the answer is yes
+    say "Great. Here are three messages:"
+    repeat 3 times
+        say "ENGCODE is running native code."
+    finish repeat
+otherwise
+    say "Maybe next time."
+finish if
