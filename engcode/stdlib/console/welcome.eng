@@ -1,0 +1,3 @@
+# ENGCODE standard library: console welcome sequence
+say "Welcome to an ENGCODE-native module."
+say "This file is written entirely in ENGCODE."
