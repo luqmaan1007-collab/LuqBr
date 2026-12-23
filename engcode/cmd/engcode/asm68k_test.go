@@ -37,3 +37,20 @@ func TestM68kRejectsUnknownInstruction(t *testing.T) {
 		t.Fatalf("expected unsupported-instruction diagnostic, got %v", err)
 	}
 }
+
+func TestM68kJSRAndRTSReturnToCaller(t *testing.T) {
+	source := `JSR subroutine
+MOVEQ #7,D0
+STOP
+subroutine:
+MOVEQ #99,D0
+RTS
+`
+	var output bytes.Buffer
+	if err := runM68k(source, bufio.NewWriter(&output)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "D0 = 0x00000007 (7)") {
+		t.Fatalf("JSR/RTS did not return to caller:\n%s", output.String())
+	}
+}
