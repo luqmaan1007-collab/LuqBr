@@ -1,0 +1,28 @@
+use Web
+use Game
+use Graphics2D
+
+window "Neon Geometry Run"
+canvas 960 540
+game rhythm runner
+level "First Light"
+background #101735
+speed 370
+gravity 1900
+ground 455
+jump 710
+finish 4200
+
+spike 520 0
+spike 760 0
+block 1080 0 64 68
+spike 1390 0
+spike 1430 0
+block 1760 0 90 90
+spike 2110 0
+spike 2350 0
+block 2640 0 64 78
+spike 2980 0
+spike 3220 0
+spike 3520 0
+block 3850 0 70 70
