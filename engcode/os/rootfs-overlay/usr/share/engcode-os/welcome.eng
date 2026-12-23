@@ -1,0 +1,4 @@
+say "Welcome to ENGCODE OS."
+say "This is the ARM64 developer boot image."
+say "Linux provides hardware drivers and kernel services."
+say "The ENGCODE desktop shell is the next milestone."
