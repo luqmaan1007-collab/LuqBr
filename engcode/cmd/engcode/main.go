@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
@@ -94,10 +95,49 @@ func compile(src,out string) error {
 	if err=cmd.Run();err!=nil{return fmt.Errorf("native compilation failed: %w",err)}
 	return os.Remove(tmp)
 }
+func runStatements(stmts []statement, in *bufio.Reader, out *os.File, answer *string) error {
+	for _, s := range stmts {
+		switch s.kind {
+		case "say":
+			if _, err := fmt.Fprintln(out, s.text); err != nil { return err }
+		case "answer":
+			if _, err := fmt.Fprintln(out, *answer); err != nil { return err }
+		case "ask":
+			if _, err := fmt.Fprint(out, s.text); err != nil { return err }
+			line, err := in.ReadString('\n')
+			if err != nil && len(line) == 0 { return fmt.Errorf("line %d: reading answer: %w", s.line, err) }
+			*answer = strings.TrimRight(line, "\r\n")
+		case "repeat":
+			for i := 0; i < s.count; i++ {
+				if err := runStatements(s.yes, in, out, answer); err != nil { return err }
+			}
+		case "if":
+			if strings.EqualFold(strings.TrimSpace(*answer), "yes") || strings.HasPrefix(strings.ToLower(strings.TrimSpace(*answer)), "yes ") {
+				if err := runStatements(s.yes, in, out, answer); err != nil { return err }
+			} else if err := runStatements(s.no, in, out, answer); err != nil { return err }
+		}
+	}
+	return nil
+}
+
+func runSource(source string) error {
+	data, err := os.ReadFile(source)
+	if err != nil { return err }
+	p := parser{lines: strings.Split(string(data), "\n")}
+	ast, err := p.block("")
+	if err != nil { return err }
+	reader := bufio.NewReader(os.Stdin)
+	answer := ""
+	return runStatements(ast, reader, os.Stdout, &answer)
+}
+
 func main() {
-	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
+	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode run <file.eng> | engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
 	if os.Args[1]=="web" { if len(os.Args)<4 || os.Args[2]!="build" { fmt.Fprintln(os.Stderr,"usage: engcode web build <file.eng> [-o directory]");os.Exit(2) }; out:="site"; for i:=4;i<len(os.Args);i++ { if os.Args[i]=="-o" && i+1<len(os.Args) { out=os.Args[i+1];i++ } else { fmt.Fprintln(os.Stderr,"unexpected argument:",os.Args[i]);os.Exit(2) } }; if err:=buildWeb(os.Args[3],out);err!=nil {fmt.Fprintln(os.Stderr,"ENGCODE web:",err);os.Exit(1)};fmt.Println("Built ENGCODE web project:",out);return }
 	switch os.Args[1] {
+	case "run":
+		if len(os.Args)!=3 { fmt.Fprintln(os.Stderr,"run requires one .eng file"); os.Exit(2) }
+		if err:=runSource(os.Args[2]); err!=nil { fmt.Fprintln(os.Stderr,"ENGCODE runtime:",err); os.Exit(1) }
 	case "build":
 		out:="program";source:=""
 		for i:=2;i<len(os.Args);i++{if os.Args[i]=="-o"&&i+1<len(os.Args){out=os.Args[i+1];i++}else if source==""{source=os.Args[i]}else{fmt.Fprintln(os.Stderr,"unexpected argument:",os.Args[i]);os.Exit(2)}}
