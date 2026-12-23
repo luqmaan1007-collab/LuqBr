@@ -1,53 +1,36 @@
-# AppSmith model pipeline (stage 1)
+# AppSmith model pipeline
 
-## Baseline model
+## CPU-first baseline
 
-Start from `Qwen/Qwen2.5-Coder-7B-Instruct`. Its published model card declares Apache-2.0. Keep the upstream model card and licence with every derived checkpoint. This is a practical baseline, not a claim that it already reaches the Terminal-Bench target.
+The no-rental path uses **Qwen/Qwen2.5-Coder-0.5B-Instruct**, an instruction-tuned 0.49B-parameter coding model. Its Hugging Face model card declares Apache-2.0. The model weights are approximately 988 MB.
 
-- Upstream: https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct
-- Licence: Apache-2.0 (verify the exact revision before each run).
-- Fine-tuning method planned: QLoRA / PEFT + TRL SFT.
-- Export planned: merge adapter, then llama.cpp GGUF conversion and quantization.
-- Languages: web (HTML/CSS/JavaScript/TypeScript), Kotlin/Android, Swift/iOS, Luau/Roblox and Rojo project configuration.
+- Model: https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct
+- Pinned model revision: \`ea99d3edbfc6669b8b24cbaa6a98ec0e857f0155\`
+- Fine-tuning: CPU-only LoRA through Transformers and PEFT.
+- Runner: \`ubuntu-24.04\` GitHub-hosted runner; no GPU labels or rental.
+- Training examples: \`seed_train.jsonl\`, authored for AppSmith and dedicated to CC0-1.0.
+- Output: LoRA adapter and JSON report uploaded as a GitHub Actions artifact for 7 days.
 
-## Hardware and cost planning
+The public GitHub-hosted Linux runner documentation currently lists 4 CPUs and 16 GB RAM for \`ubuntu-24.04\`. CPU training is slower than GPU training; this experiment limits itself to one epoch, batch size 1, gradient accumulation 2, sequence length 384 and LoRA rank 8.
 
-A 7B QLoRA run should be planned around one 80 GB NVIDIA A100 or a comparable supported GPU. Use a larger multi-GPU setup only if profiling shows it is needed. A realistic first experiment is 1–4 days including dataset preparation, training, validation and export; this is a planning range, not a measured runtime.
+## Important limits
 
-Cloud GPU rental prices vary substantially by provider, region, availability and storage. Budget roughly USD 100–500 for an initial controlled experiment, then stop and inspect logs before authorizing larger runs. GitHub-hosted standard runners are CPU runners: the training workflow therefore requires a self-hosted GPU runner labelled `self-hosted,linux,x64,gpu`. Never silently fall back to CPU training.
+This is a starter experiment, not foundation-model training. It adapts an existing model using a small, project-authored dataset. It will not create a frontier-level coding model by itself. The 70% Terminal-Bench score remains an unverified target. Do not claim it until a pinned, independent evaluation has completed and raw logs are available.
 
-## Dataset policy
+No benchmark task, hidden test, benchmark solution, private code, or unreviewed third-party repository is included in the starter dataset. External code may only be added after licence and provenance review using the separate manifest gate.
 
-Only use code with a recorded, reviewed permissive SPDX licence. The current allowlist in `validate_manifest.py` is Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD and Unlicense. Add licences only after legal review.
+## Run
 
-Each JSONL manifest row must identify:
-- repository and immutable commit SHA;
-- repository-relative source path and language;
-- SPDX licence and a licence-evidence URL;
-- raw source URL pinned to that commit;
-- SHA-256 of the downloaded source.
+The workflow starts on changes to the training script, dataset or workflow, and can also be started manually from the Actions tab. The preflight job validates data without downloading model weights. The training job downloads the pinned model revision, performs CPU LoRA fine-tuning, and uploads the adapter and report. No Hugging Face token is required because the selected model is public.
 
-Missing licence metadata, mutable branch URLs, unknown licences, unsupported extensions, oversized files and Terminal-Bench task material are rejected. A public repository is not automatically licensed for reuse. Keep upstream notices and the manifest with the resulting dataset/model. Never include private, leaked, credential-bearing, or unlicensed code.
+## Stage status
 
-Create the manifest yourself from reviewed repositories; do not scrape arbitrary GitHub search results. The validator is a provenance gate, not a legal determination that a repository's licence is valid or covers every file.
+- Stage 1: provenance validator and tests — passed.
+- CPU baseline selection — model card and revision recorded.
+- CPU training implementation — added; execution result must be checked in Actions.
+- Terminal-Bench — not run; score not established.
+- GGUF export, agent runtime, PWA, MCP and platform build workflows — not yet implemented.
 
-## Stage 1 test
+## Original model licence
 
-Run:
-
-```bash
-python -m unittest discover -s appsmith/model -p 'test_*.py' -v
-python appsmith/model/validate_manifest.py --manifest appsmith/model/manifest.jsonl
-```
-
-An empty manifest is valid and produces zero approved records. This is intentional: no unreviewed code is silently added.
-
-## Planned next stages
-
-1. Dataset acquisition and review (this stage establishes the provenance gate).
-2. QLoRA training and held-out non-benchmark validation.
-3. Merge, GGUF export and inference smoke test.
-4. Official Terminal-Bench run with a pinned release, harness, agent settings and raw logs.
-5. Mobile PWA, authenticated backend, sandboxed build agent, MCP tools and platform build workflows.
-
-Do not train on Terminal-Bench tasks, solutions, hidden tests or benchmark-derived synthetic examples. Freeze training data before evaluation.
+The upstream model is distributed under Apache-2.0 as declared by its model card. Preserve upstream licence and notices with any redistributed model or adapter. The AppSmith-authored starter examples are dedicated to CC0-1.0; they contain no copied third-party source files.
