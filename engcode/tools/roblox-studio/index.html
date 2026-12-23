@@ -20,9 +20,9 @@ footer{text-align:center;color:#71829d;font-size:11px;padding:0 20px 24px}
 <body>
 <header><div class="brand"><div class="logo">E</div><div>ENGCODE Roblox Studio<small>ENGCODE source → Luau → Roblox place</small></div></div><div class="actions"><button id="sample">Load sample</button><button id="translate" class="primary">Translate to Luau</button><button id="export" disabled>Export .rbxl</button></div></header>
 <main>
-<section class="panel"><div class="panelhead"><span>Source editor</span><span class="tag">.ENG</span></div><div class="editorwrap"><div class="numbers" id="numbers">1</div><textarea id="source" spellcheck="false" aria-label="ENGCODE source" placeholder="Write ENGCODE here..."></textarea></div><div class="hint">Supported: say, repeat N times, if the answer is yes, otherwise, finish if, finish repeat. Comments start with #.</div></section>
+<section class="panel"><div class="panelhead"><span>Source editor</span><span class="tag">.ENG</span></div><div class="editorwrap"><div class="numbers" id="numbers">1</div><textarea id="source" spellcheck="false" aria-label="ENGCODE source" placeholder="Write ENGCODE here..."></textarea></div><div class="hint">Supported: use Web/Game/Graphics3D, say, repeat N times, if the answer is yes, otherwise, finish if, finish repeat. Comments start with #.</div></section>
 <div class="right"><section class="panel output"><div class="panelhead"><span>Generated Luau</span><span class="tag">SERVER SCRIPT</span></div><pre id="luau"><span class="empty">Your translated Luau will appear here.</span></pre><div class="status" id="status">Ready. Translate a valid ENGCODE program to begin.</div></section>
-<section class="panel"><div class="panelhead"><span>Language notes</span><span class="tag">QUICK START</span></div><div class="guide">The translator uses the documented ENGCODE console grammar. For Roblox, <code>say</code> becomes <code>print</code>, and repeat/conditional blocks become Luau control flow. <code>ask</code> is rejected because Roblox server scripts do not have a console prompt.<pre>say "Hello from ENGCODE!"
+<section class="panel"><div class="panelhead"><span>Language notes</span><span class="tag">QUICK START</span></div><div class="guide">The translator accepts ENGCODE module declarations. use Web adds HttpService, use Game adds Players and Workspace, and use Graphics3D adds Lighting. It also supports the documented console grammar. For Roblox, <code>say</code> becomes <code>print</code>, and repeat/conditional blocks become Luau control flow. <code>ask</code> is rejected because Roblox server scripts do not have a console prompt.<pre>say "Hello from ENGCODE!"
 repeat 3 times
     say "Welcome to my Roblox place"
 finish repeat</pre>Export creates a binary Roblox place file (<code>.rbxl</code>) with a Script under ServerScriptService. The serializer writes Roblox binary format version 0 chunks; the Luau source remains editable in Studio.</div></section></div>
@@ -39,9 +39,12 @@ let generated="";
 function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function lines(){const n=$("source").value.split("\n").length;$("numbers").textContent=Array.from({length:n},(_,i)=>i+1).join("\n")}
 function translate(src){
- const rows=src.replace(/\r/g,"").split("\n"),out=[],stack=[];let answerUsed=false;
+ const rows=src.replace(/\r/g,"").split("\n"),out=[],stack=[],imports=new Set();let answerUsed=false;
  for(let i=0;i<rows.length;i++){
   const raw=rows[i],s=raw.trim(),ln=i+1;if(!s||s.startsWith("#"))continue;
+  const use=s.match(/^use\s+(Web|Game|Graphics3D)$/i);
+  if(use){const mod=use[1].toLowerCase();if(mod==="web")imports.add("local HttpService = game:GetService(\"HttpService\")");if(mod==="game"){imports.add("local Players = game:GetService(\"Players\")");imports.add("local Workspace = game:GetService(\"Workspace\")");}if(mod==="graphics3d")imports.add("local Lighting = game:GetService(\"Lighting\")");continue}
+  if(/^use\s+/i.test(s))throw Error("Line "+ln+": unsupported Roblox ENGCODE module. Supported modules: Web, Game, Graphics3D.");
   const say=s.match(/^say\s+("(?:\\.|[^"\\])*")$/i);
   if(say){let value;try{value=JSON.parse(say[1])}catch{throw Error("Line "+ln+": invalid quoted string")}out.push("print("+JSON.stringify(value)+")");continue}
   if(/^say\s+the answer$/i.test(s)){answerUsed=true;out.push("print(answer)");continue}
@@ -56,7 +59,7 @@ function translate(src){
  }
  if(stack.length){const top=stack.at(-1);throw Error("Line "+top.line+": missing finish "+top.type+".")}
  if(answerUsed)throw Error("The current ENGCODE grammar has no supported Roblox answer input source; remove 'say the answer' or use a future UI/input binding.");
- return "-- Generated from ENGCODE\n-- Place this Script in ServerScriptService.\n\n"+(out.length?out.join("\n"):"-- Empty ENGCODE program.")+"\n";
+ return "-- Generated from ENGCODE\n-- Place this Script in ServerScriptService.\n\n"+(imports.size?[...imports].join("\n")+"\n\n":"")+(out.length?out.join("\n"):"-- Empty ENGCODE program.")+"\n";
 }
 function xmlEscape(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
 function u32le(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
