@@ -31,6 +31,7 @@ type webShape struct { Kind string; Name string; Color string; X,Y,W,H float64 }
 type webKey struct { Key string; Action string; Target string; Amount float64 }
 
 func buildWeb(source,out string) error {
+ if sourceBytes, readErr := os.ReadFile(source); readErr != nil { return readErr } else if strings.Contains(string(sourceBytes), "game first person horror") { return buildHorrorWeb(source,out) }
  data,err:=os.ReadFile(source);if err!=nil{return err}
  p:=webProject{Title:"ENGCODE Web Game",Width:960,Height:540,Background:"#101820",Speed:360,Gravity:1900,Ground:440,Jump:680,Finish:2400}
  for n,line:=range strings.Split(string(data),"\n") {
