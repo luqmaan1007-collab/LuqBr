@@ -212,3 +212,47 @@ Try it:
 ```
 
 The example library at `stdlib/console/welcome.eng` is written entirely in ENGCODE. It is an initial source-module mechanism, not yet a full remote package registry or a function/namespace system. It does not need npm. Web-target JavaScript dependencies remain optional and separate.
+
+
+## Build THE LAST LIGHT — ENGCODE 3D horror game
+
+The repository includes **THE LAST LIGHT**, a first-person 3D graveyard exploration game authored in `.eng`. Search for three lantern fragments, keep the flashlight nearby, and reach the gate while a ghost wanders through the fog. It supports keyboard/mouse and mobile touch movement.
+
+The source uses ENGCODE scene declarations rather than hand-written JavaScript:
+
+```eng
+use Web
+use Game
+use Graphics3D
+
+window "THE LAST LIGHT"
+canvas 1280 720
+game first person horror
+fog #11151d
+speed 4.2
+spawn 0 1.7 9
+model ghost "https://3d.verdagris.com/assets/character-ghost/model.glb" 1.8 0 -19 2.5
+shard -3 1.1 -7
+exit 0 0 -39
+objective "Find all three lantern fragments, then reach the old gate."
+```
+
+Build locally:
+
+```sh
+go build -o bin/engcode ./cmd/engcode
+./bin/engcode check examples/last-light.eng
+./bin/engcode web build examples/last-light.eng -o last-light
+cd last-light
+npm install
+npm run dev
+```
+
+The generated browser runtime uses **Three.js** and GLTFLoader to render GLB models. The included ghost and skeleton are from Kenney's Graveyard Kit and are listed as **CC0-1.0** by the model catalogue. Model URLs are loaded from the asset host at runtime, so the first play requires an internet connection. This is a browser 3D export, not a native Android/iOS executable.
+
+Asset credits and licences:
+- Kenney Graveyard Kit ghost: [model details and CC0 licence](https://3d.verdagris.com/assets/character-ghost)
+- Kenney Graveyard Kit skeleton: [model details and CC0 licence](https://3d.verdagris.com/assets/character-skeleton)
+- Three.js: [project and licence](https://github.com/mrdoob/three.js)
+
+GitHub Actions validates the ENGCODE source, builds the Three.js/Vite project, and deploys the playable game to GitHub Pages on pushes to `main`.
