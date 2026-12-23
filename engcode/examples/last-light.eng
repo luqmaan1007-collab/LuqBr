@@ -7,6 +7,8 @@ use Graphics3D
 window "THE LAST LIGHT"
 canvas 1280 720
 game first person horror
+multiplayer 8
+room "echoes-below"
 fog #11151d
 speed 4.2
 spawn 0 1.7 9
