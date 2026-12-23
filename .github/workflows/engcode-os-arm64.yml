@@ -27,7 +27,14 @@ jobs:
       - name: Install host tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex cpio rsync             file git wget xz-utils unzip python3 perl             grub-common grub-efi-arm64-bin dosfstools mtools xorriso
+          sudo dpkg --add-architecture arm64
+          echo "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main universe" | sudo tee /etc/apt/sources.list.d/arm64-ports.list
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex cpio rsync file git wget xz-utils unzip python3 perl grub-common dosfstools mtools xorriso
+          apt-get download grub-efi-arm64-bin:arm64
+          mkdir -p /tmp/arm64-grub
+          dpkg-deb -x grub-efi-arm64-bin_*_arm64.deb /tmp/arm64-grub
+          test -d /tmp/arm64-grub/usr/lib/grub/arm64-efi
 
       - name: Build ENGCODE ARM64 runtime
         working-directory: engcode
@@ -83,7 +90,7 @@ jobs:
           }
           GRUB
 
-          grub-mkimage --format=arm64-efi             --directory=/usr/lib/grub/arm64-efi             --prefix=/boot/grub             --output="$STAGE/EFI/BOOT/BOOTAA64.EFI"             part_gpt part_msdos fat iso9660 normal linux search search_fs_uuid configfile
+          grub-mkimage --format=arm64-efi             --directory=/tmp/arm64-grub/usr/lib/grub/arm64-efi             --prefix=/boot/grub             --output="$STAGE/EFI/BOOT/BOOTAA64.EFI"             part_gpt part_msdos fat iso9660 normal linux search search_fs_uuid configfile
 
           truncate -s 16M "$STAGE/boot/efi.img"
           mkfs.vfat "$STAGE/boot/efi.img"
