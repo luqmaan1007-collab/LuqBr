@@ -1,0 +1,25 @@
+use Web
+use Game
+use Graphics2D
+
+window "Pulse Runner"
+canvas 960 540
+game rhythm runner
+level "Neon Run"
+background #101735
+speed 370
+ground 455
+jump 710
+finish 3800
+
+spike 520 0
+spike 760 0
+block 1080 0 64 68
+spike 1390 0
+spike 1430 0
+block 1760 0 90 90
+spike 2110 0
+spike 2350 0
+block 2640 0 64 78
+spike 2980 0
+spike 3220 0
