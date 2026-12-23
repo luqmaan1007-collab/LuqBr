@@ -1,0 +1,47 @@
+name: Publish ENGCODE Roblox Studio
+
+on:
+  push:
+    branches:
+      - engcode-os-arm64
+    paths:
+      - "engcode/tools/roblox-studio/**"
+      - ".github/workflows/engcode-roblox-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: engcode-roblox-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out ENGCODE Roblox Studio
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Validate site files
+        run: |
+          test -s engcode/tools/roblox-studio/index.html
+          grep -q 'makeBinaryPlace' engcode/tools/roblox-studio/index.html
+          grep -q 'ENGCODE Roblox Studio' engcode/tools/roblox-studio/index.html
+      - name: Prepare Pages site
+        run: |
+          mkdir -p site
+          cp engcode/tools/roblox-studio/index.html site/index.html
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
