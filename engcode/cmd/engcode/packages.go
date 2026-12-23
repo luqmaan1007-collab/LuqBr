@@ -11,9 +11,9 @@ import (
 )
 
 type packageManifest struct {
-	Name string
-	Version string
-	Dependencies map[string]string
+	Name string `json:"name"`
+	Version string `json:"version"`
+	Dependencies map[string]string `json:"dependencies"`
 }
 
 func readPackageManifest(path string) (packageManifest, error) {
