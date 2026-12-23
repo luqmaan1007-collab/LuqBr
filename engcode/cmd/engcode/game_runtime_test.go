@@ -1,7 +1,7 @@
 package main
 
 import (
-    "errors"
+    "math"
     "testing"
     "time"
 )
@@ -43,11 +43,10 @@ func TestGameRuntimeFrameAndClose(t *testing.T){
 func TestGameRuntimeRejectsInvalidInputs(t *testing.T){
     p:=&testPlatform{renderer:&testRenderer{},audio:&testAudio{}}
     r,_:=NewGameRuntime(p)
-    if _,err:=r.World.Spawn(Vec3{X:0.0/0.0},Vec3{});err==nil{t.Fatal("expected invalid coordinate rejection")}
+    if _,err:=r.World.Spawn(Vec3{X:math.NaN()},Vec3{});err==nil{t.Fatal("expected invalid coordinate rejection")}
     if err:=r.Frame(-time.Second);err==nil{t.Fatal("expected negative frame rejection")}
     p.renderer=nil
     if err:=r.Frame(time.Second/60);err==nil{t.Fatal("expected missing renderer error")}
-    p.input=GameInput{Move:Vec3{X:1.0/0.0}}
+    p.input=GameInput{Move:Vec3{X:math.Inf(1)}}
     if err:=r.Frame(time.Second/60);err==nil{t.Fatal("expected invalid input rejection")}
-    _=errors.New("keep errors imported for compile-time API check")
 }
