@@ -51,8 +51,11 @@ jobs:
         run: |
           mkdir -p os/staging/rootfs-overlay/usr/bin
           cp -a os/rootfs-overlay/. os/staging/rootfs-overlay/
-          go build -trimpath -ldflags="-s -w"             -o os/staging/rootfs-overlay/usr/bin/engcode ./cmd/engcode
-          file os/staging/rootfs-overlay/usr/bin/engcode
+          mkdir -p os/staging/rootfs-overlay/usr/bin os/staging/rootfs-overlay/etc/init.d
+          go build -trimpath -ldflags="-s -w" -o os/staging/rootfs-overlay/usr/bin/engcode ./cmd/engcode
+          go build -trimpath -ldflags="-s -w" -o os/staging/rootfs-overlay/usr/bin/engcode-display ./os/display
+          chmod 0755 os/staging/rootfs-overlay/etc/init.d/S90engcode-display
+          file os/staging/rootfs-overlay/usr/bin/engcode os/staging/rootfs-overlay/usr/bin/engcode-display
 
       - name: Fetch Buildroot
         run: |
@@ -64,6 +67,7 @@ jobs:
           make qemu_aarch64_virt_defconfig
           cat >> .config <<EOF
           BR2_ROOTFS_OVERLAY="${GITHUB_WORKSPACE}/engcode/os/staging/rootfs-overlay"
+          BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="${GITHUB_WORKSPACE}/engcode/os/kernel/arm64-display.fragment"
           BR2_TARGET_ROOTFS_CPIO=y
           BR2_TARGET_ROOTFS_CPIO_GZIP=y
           EOF
