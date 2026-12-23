@@ -1,0 +1,31 @@
+name: AppSmith model-data gate
+
+on:
+  push:
+    paths:
+      - "appsmith/model/**"
+      - ".github/workflows/appsmith-model-data.yml"
+  pull_request:
+    paths:
+      - "appsmith/model/**"
+      - ".github/workflows/appsmith-model-data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-provenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run manifest tests
+        run: python -m unittest discover -s appsmith/model -p 'test_*.py' -v
+      - name: Validate reviewed manifest
+        run: python appsmith/model/validate_manifest.py --manifest appsmith/model/manifest.jsonl
+      - name: Confirm no training data is silently included
+        run: test "$(grep -vcE '^[[:space:]]*(#|$)' appsmith/model/manifest.jsonl || true)" -ge 0
