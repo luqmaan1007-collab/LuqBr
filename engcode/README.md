@@ -11,6 +11,14 @@ cd engcode
 go build -o bin/engcode ./cmd/engcode
 ```
 
+## Run source directly in the ENGCODE runtime
+
+Use `run` to parse and execute `.eng` instructions directly in the ENGCODE runtime. This path does not generate C, JavaScript, or HTML. It is the initial interpreter/runtime path; the separate `build` command remains the C-backed native executable backend for now.
+
+```sh
+./bin/engcode run examples/hello.eng
+```
+
 ## Compile a program
 
 ```sh
@@ -65,7 +73,7 @@ ENGCODE is an initial language release. Its syntax and compiler are versioned to
 
 ## Web, 2D and 3D projects
 
-The web target turns an ENGCODE `.eng` project into a Vite web app containing HTML, JavaScript, and the ENGCODE browser runtime. It includes a small 2D rectangle renderer and animated 3D cube primitive. React can be enabled with `use React`.
+The web target is a separate browser export: it turns an ENGCODE `.eng` project into a Vite web app containing HTML, JavaScript, and a browser runtime. It is not native execution. It includes a small 2D rectangle renderer and animated 3D cube primitive. React can be enabled with `use React`.
 
 Example source:
 
