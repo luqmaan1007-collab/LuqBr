@@ -50,6 +50,7 @@ jobs:
           ./dist/engcode check examples/decision.eng
           ./dist/engcode check examples/module-demo.eng
           ./dist/engcode run examples/module-demo.eng
+          ./dist/engcode check examples/last-light.eng
           # Geometry Runner is validated by the web compiler in the next step.
       - name: Compile native examples
         working-directory: engcode
@@ -67,6 +68,16 @@ jobs:
       - name: Install npm packages and production-build game
         working-directory: engcode/dist/geometry-runner
         run: |
+          npm install --no-audit --no-fund
+          npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: Build THE LAST LIGHT 3D horror game
+        working-directory: engcode
+        run: |
+          ./dist/engcode web build examples/last-light.eng -o dist/last-light
+          test -s dist/last-light/index.html
+          test -s dist/last-light/src/horror.js
+          node --check dist/last-light/src/horror.js
+          cd dist/last-light
           npm install --no-audit --no-fund
           npm run build -- --base=/${{ github.event.repository.name }}/
       - name: Start Vite dev server and smoke-test it
@@ -94,7 +105,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: engcode-game-site
-          path: engcode/dist/geometry-runner/dist
+          path: engcode/dist/last-light/dist
           if-no-files-found: error
           retention-days: 1
 
@@ -107,11 +118,12 @@ jobs:
             engcode/dist/hello
             engcode/dist/decision
             engcode/dist/geometry-runner/**
+            engcode/dist/last-light/**
           if-no-files-found: error
           retention-days: 14
 
   deploy-game:
-    name: Publish Neon Geometry Run to GitHub Pages
+    name: Publish THE LAST LIGHT to GitHub Pages
     needs: compiler
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
