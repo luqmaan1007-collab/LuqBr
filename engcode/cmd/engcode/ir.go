@@ -107,6 +107,8 @@ func VerifyIR(m IRModule) error {
 			values[p.Name] = p.Type
 		}
 		blocks := map[string]bool{}
+		controlDepth := 0
+		branchStack := []bool{}
 		for _, block := range fn.Blocks {
 			if !validENGName(block.Name) || blocks[block.Name] {
 				return fmt.Errorf("function %s has invalid or duplicate block %q", fn.Name, block.Name)
@@ -118,6 +120,34 @@ func VerifyIR(m IRModule) error {
 					return fmt.Errorf("function %s block %s has instruction after terminator", fn.Name, block.Name)
 				}
 				switch ins.Op {
+				case "effect":
+					if ins.Result != "" || ins.Type != IRVoid || len(ins.Args) < 1 {
+						return fmt.Errorf("function %s block %s has invalid effect instruction", fn.Name, block.Name)
+					}
+					switch ins.Args[0] {
+					case "if-start":
+						controlDepth++
+						branchStack = append(branchStack, false)
+					case "if-else":
+						if controlDepth == 0 || branchStack[len(branchStack)-1] { return fmt.Errorf("unmatched or duplicate if-else") }
+						branchStack[len(branchStack)-1] = true
+					case "if-end", "repeat-end":
+						if controlDepth == 0 { return fmt.Errorf("unmatched control-flow end %q", ins.Args[0]) }
+						controlDepth--
+						if ins.Args[0] == "if-end" { branchStack = branchStack[:len(branchStack)-1] } else if branchStack[len(branchStack)-1] { return fmt.Errorf("repeat/if nesting mismatch") }
+					case "repeat-start":
+						controlDepth++
+						branchStack = append(branchStack, true)
+					case "say", "ask":
+						if len(ins.Args) != 2 { return fmt.Errorf("effect %s expects one payload", ins.Args[0]) }
+					case "answer", "if-start", "if-else", "if-end", "repeat-end":
+						if len(ins.Args) != 1 { return fmt.Errorf("effect %s has unexpected payload", ins.Args[0]) }
+					case "repeat-start":
+						if len(ins.Args) != 2 { return fmt.Errorf("repeat-start expects a count") }
+						if _, err := fmt.Sscanf(ins.Args[1], "%d", new(int)); err != nil { return fmt.Errorf("repeat-start has invalid count") }
+					default:
+						return fmt.Errorf("unknown effect %q", ins.Args[0])
+					}
 				case "const":
 					if !validENGName(ins.Result) || !isScalarIRType(ins.Type) || len(ins.Args) != 1 {
 						return fmt.Errorf("function %s block %s has invalid const instruction", fn.Name, block.Name)
@@ -174,6 +204,7 @@ func VerifyIR(m IRModule) error {
 		if len(fn.Blocks) == 0 {
 			return fmt.Errorf("function %s has no basic blocks", fn.Name)
 		}
+		if controlDepth != 0 { return fmt.Errorf("function %s has unclosed control-flow region", fn.Name) }
 	}
 	return nil
 }
