@@ -227,6 +227,17 @@ func listLibraries() error {
 }
 
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "asm68k" {
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: engcode asm68k <program.eng>")
+			os.Exit(2)
+		}
+		if err := runM68kFile(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "ENGCODE 68k runtime:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args)>=2 && os.Args[1]=="pkg" {
 		if err:=packageCommand(os.Args[2:]);err!=nil { fmt.Fprintln(os.Stderr,"ENGCODE packages:",err);os.Exit(1) }
 		return
