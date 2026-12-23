@@ -45,7 +45,7 @@ jobs:
         run: |
           ./dist/engcode check examples/hello.eng
           ./dist/engcode check examples/decision.eng
-          ./dist/engcode check examples/pulse-runner.eng
+          ./dist/engcode check examples/geometry-runner.eng
       - name: Compile native examples
         working-directory: engcode
         run: |
@@ -55,7 +55,7 @@ jobs:
       - name: Compile ENGCODE rhythm platformer
         working-directory: engcode
         run: |
-          ./dist/engcode web build examples/pulse-runner.eng -o dist/pulse-runner
+          ./dist/engcode web build examples/pulse-runner.eng -o dist/geometry-runner
           test -s dist/pulse-runner/index.html
           test -s dist/pulse-runner/src/engcode.js
           node --check dist/pulse-runner/src/engcode.js
@@ -77,7 +77,7 @@ jobs:
             sleep 1
           done
           test -s /tmp/engcode-dev-page.html
-          grep -q 'Pulse Runner' /tmp/engcode-dev-page.html
+          grep -q 'Neon Geometry Run' /tmp/engcode-dev-page.html
           echo "Vite development server served the ENGCODE game successfully."
 
       - name: Upload compiler and native examples
@@ -88,6 +88,6 @@ jobs:
             engcode/dist/engcode
             engcode/dist/hello
             engcode/dist/decision
-            engcode/dist/pulse-runner/**
+            engcode/dist/geometry-runner/**
           if-no-files-found: error
           retention-days: 14
