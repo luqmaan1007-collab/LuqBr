@@ -1,0 +1,4 @@
+# ENGCODE OS login welcome program.
+if [ -x /usr/bin/engcode ] && [ -r /usr/share/engcode-os/welcome.eng ]; then
+    /usr/bin/engcode run /usr/share/engcode-os/welcome.eng
+fi
