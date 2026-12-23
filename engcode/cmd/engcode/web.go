@@ -79,7 +79,7 @@ func buildWeb(source,out string) error {
    o:=gameObstacle{Kind:"spike",W:38,H:38};o.X,err=strconv.ParseFloat(f[1],64);if err!=nil{return fmt.Errorf("line %d: invalid spike X",n+1)};o.Y,err=strconv.ParseFloat(f[2],64);if err!=nil{return fmt.Errorf("line %d: invalid spike Y",n+1)};p.Obstacles=append(p.Obstacles,o)
   case strings.HasPrefix(line,"block "):
    if len(f)!=5{return fmt.Errorf("line %d: block X Y WIDTH HEIGHT",n+1)}
-   o:=gameObstacle{Kind:"block"};vals:=[]*float64{&o.X,&o.Y,&o.W,&o.H};for i,v:=range f[1:]{*vals[i],err=strconv.ParseFloat(v,64);if err!=nil||*vals[i]<=0{return fmt.Errorf("line %d: invalid block dimensions",n+1)}};p.Obstacles=append(p.Obstacles,o)
+   o:=gameObstacle{Kind:"block"};vals:=[]*float64{&o.X,&o.Y,&o.W,&o.H};for i,v:=range f[1:]{*vals[i],err=strconv.ParseFloat(v,64);if err!=nil||(i>=2&&*vals[i]<=0){return fmt.Errorf("line %d: invalid block dimensions",n+1)}};p.Obstacles=append(p.Obstacles,o)
   case strings.HasPrefix(line,"use "):
    lib:=strings.TrimSpace(strings.TrimPrefix(line,"use "))
    if lib!="Graphics2D"&&lib!="Graphics3D"&&lib!="Web"&&lib!="JavaScript"&&lib!="React"&&lib!="Game"{return fmt.Errorf("line %d: unknown library %q",n+1,lib)}
