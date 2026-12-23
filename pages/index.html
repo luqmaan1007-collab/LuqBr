@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AppSmith</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;max-width:640px;margin:auto;padding:16px}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:4px 0}
+pre{white-space:pre-wrap;border:1px solid #8886;padding:10px}iframe{width:100%;height:420px;background:#fff}</style>
+<h1>AppSmith</h1><p>Knows: counter, todo list, dice roller. Colors: red, blue, green, purple, orange, black.</p>
+<input id="p" value="make a blue counter"><button id="b" disabled>Loading model…</button>
+<pre id="o"></pre><iframe id="f" sandbox="allow-scripts" title="Preview"></iframe>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script>
+const CTX=512;
+ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+ort.InferenceSession.create("model.onnx").then(s=>{
+ b.disabled=false;b.textContent="Generate";
+ b.onclick=async()=>{
+  b.disabled=true;o.textContent="";
+  const ids=[...new TextEncoder().encode(p.value.trim().toLowerCase().slice(0,60)+"\x01")],start=ids.length;
+  while(ids.length<CTX){
+   const x=new BigInt64Array(CTX);ids.forEach((v,i)=>x[i]=BigInt(v));
+   const y=(await s.run({x:new ort.Tensor("int64",x,[1,CTX])})).y.data;
+   let best=0;const at=(ids.length-1)*256;
+   for(let t=1;t<256;t++)if(y[at+t]>y[at+best])best=t;
+   if(!best)break;
+   ids.push(best);o.textContent=new TextDecoder().decode(new Uint8Array(ids.slice(start)));
+   await new Promise(r=>setTimeout(r));
+  }
+  f.srcdoc=o.textContent;b.disabled=false;
+ };
+}).catch(e=>o.textContent="Could not load model: "+e.message);
+</script>

@@ -1,0 +1,22 @@
+name: pages
+on:
+  push:
+    branches: [appsmith-ai]
+    paths: ["pages/**", ".github/workflows/pages.yml"]
+permissions: {contents: read, pages: write, id-token: write}
+jobs:
+  train-and-publish:
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install numpy onnx onnxruntime
+      - run: python pages/train.py
+      - run: mkdir site && cp pages/index.html pages/model.onnx site/
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site}
+      - id: d
+        uses: actions/deploy-pages@v4
