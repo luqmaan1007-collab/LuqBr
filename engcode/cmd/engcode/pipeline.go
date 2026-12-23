@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -17,7 +18,8 @@ func parseSourceIR(path string, target IRTarget) (IRModule, error) {
 	p := parser{lines: strings.Split(loaded, "\n")}
 	ast, err := p.block("")
 	if err != nil { return IRModule{}, err }
-	module := IRModule{Name: strings.TrimSuffix(path, ".eng"), Target: target}
+	moduleName := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	module := IRModule{Name: moduleName, Target: target}
 	fn := IRFunction{Name: "main", Returns: IRVoid}
 	block := IRBlock{Name: "entry"}
 	if err := lowerStatementsToIR(ast, &block.Instructions); err != nil { return IRModule{}, err }
