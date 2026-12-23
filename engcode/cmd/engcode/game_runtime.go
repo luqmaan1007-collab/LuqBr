@@ -4,6 +4,7 @@ import (
     "errors"
     "fmt"
     "math"
+	"reflect"
     "time"
 )
 
@@ -110,7 +111,7 @@ func (r *GameRuntime) Frame(delta time.Duration) error {
         delta-=r.FixedStep
     }
     renderer:=r.Platform.Render()
-    if renderer==nil{return errors.New("platform has no renderer")}
+    if renderer==nil || (reflect.ValueOf(renderer).Kind()==reflect.Ptr && reflect.ValueOf(renderer).IsNil()) {return errors.New("platform has no renderer")}
     if err:=renderer.BeginFrame();err!=nil{return fmt.Errorf("begin frame: %w",err)}
     for _,entity:=range r.World.Entities {if entity.Active {if err:=renderer.DrawEntity(entity);err!=nil{return fmt.Errorf("draw entity %d: %w",entity.ID,err)}}}
     if err:=renderer.EndFrame();err!=nil{return fmt.Errorf("end frame: %w",err)}
