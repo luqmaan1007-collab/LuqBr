@@ -96,3 +96,43 @@ npm run dev
 For a React-hosted project, add `use React` to the ENGCODE source. The generated project includes React and React DOM dependencies and mounts the game as a React component. JavaScript and HTML can be extended in the generated Vite project; `use JavaScript` and `use Web` declare the project libraries.
 
 The current graphics runtime is an early browser implementation: 2D rectangles, simple animated CSS 3D cubes, and keyboard movement. It is not yet a full game engine, WebGL scene system, physics engine, asset pipeline, or native mobile renderer. Native `engcode build` remains a separate C-backed target.
+
+## Build a playable ENGCODE rhythm game
+
+The repository includes **Pulse Runner**, an original side-scrolling rhythm-platformer sample written in ENGCODE. It uses a canvas renderer, keyboard/touch jumping, scrolling obstacles, collision detection, a progress bar, restart flow, and a finish condition.
+
+```eng
+use Web
+use Game
+use Graphics2D
+
+window "Pulse Runner"
+canvas 960 540
+game rhythm runner
+level "Neon Run"
+background #101735
+speed 370
+ground 455
+jump 710
+finish 3800
+
+spike 520 0
+spike 760 0
+block 1080 0 64 68
+```
+
+- Tap the game or press **Space**, **Up**, or **W** to jump.
+- Avoid spikes and blocks.
+- Reach the end of the level to win; collisions let you restart.
+
+Compile and run locally:
+
+```sh
+go build -o bin/engcode ./cmd/engcode
+./bin/engcode web build examples/pulse-runner.eng -o pulse-runner
+cd pulse-runner
+npm install
+npm run dev
+```
+
+GitHub Actions performs the same steps on every relevant push: builds the Go compiler, validates the game source, generates the Vite project, runs `npm install`, runs `npm run build`, starts `npm run dev`, and checks that the dev server serves the game page. The job stops the temporary server afterward and uploads the generated project as an artifact.
