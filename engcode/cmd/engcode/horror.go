@@ -165,8 +165,15 @@ export function startHorror(p, root) {
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);const loaded=[];
  for(const a of (p.models||[])){loader.load(a.url,g=>{const model=g.scene;model.position.set(a.x,a.y,a.z);model.scale.setScalar(a.scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(model);loaded.push({name:a.name,model,mixer:g.animations.length?new THREE.AnimationMixer(model):null,clips:g.animations||[]});if(loaded.at(-1).mixer&&g.animations.length)loaded.at(-1).mixer.clipAction(g.animations[0]).play()},undefined,err=>console.warn('Could not load model '+a.name,err))}
  window.__lastLightStage='fragment setup';
- window.__lastLightStage='shard Group and geometry constructors';
- const shards=[];for(const pos of p.shards){const group=new THREE.Group();const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.22,.1),new THREE.MeshStandardMaterial({color:0xffd98b,emissive:0xffa52d,emissiveIntensity:2.2,roughness:.24}));group.add(crystal);const glow=new THREE.PointLight(0xffb84d,2.1,4);group.add(glow);group.position.set(pos.x,pos.y,pos.z);scene.add(group);shards.push({group,taken:false})}
+ window.__lastLightStage='shard setup';
+ const shards=[];for(const pos of p.shards){
+  window.__lastLightStage='shard: Group constructor';const group=new THREE.Group();
+  window.__lastLightStage='shard: OctahedronGeometry constructor';const crystalGeometry=new THREE.OctahedronGeometry(.22,0);
+  window.__lastLightStage='shard: crystal material constructor';const crystalMaterial=new THREE.MeshStandardMaterial({color:0xffd98b,emissive:0xffa52d,emissiveIntensity:2.2,roughness:.24});
+  window.__lastLightStage='shard: crystal Mesh constructor';const crystal=new THREE.Mesh(crystalGeometry,crystalMaterial);group.add(crystal);
+  window.__lastLightStage='shard: PointLight constructor';const glow=new THREE.PointLight(0xffb84d,2.1,4);group.add(glow);
+  window.__lastLightStage='shard: position assignment';group.position.set(pos.x,pos.y,pos.z);scene.add(group);shards.push({group,taken:false})
+ }
  window.__lastLightStage='HUD and controls setup';
  let yaw=0,pitch=0,started=false,ended=false,won=false,keys={},touchKeys={},collected=0,last=0,elapsed=0,ghost=null;
  window.__lastLightStage='HUD DOM creation';
