@@ -1,0 +1,5 @@
+# ENGCODE OS first-boot welcome application
+say "Welcome to ENGCODE OS."
+say "ARM64 developer image: kernel and minimal userspace milestone."
+say "The Liquid Glass desktop and application runtime are under development."
+say "Run ENGCODE programs with the ENGCODE runtime."
