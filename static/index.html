@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AppSmith</title>
+<style>:root{color-scheme:light dark}body{font:16px system-ui;max-width:640px;margin:auto;padding:16px}
+input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0}
+pre{white-space:pre-wrap;border:1px solid #8886;padding:10px;min-height:80px}iframe{width:100%;height:500px;background:#fff}</style>
+<h1>AppSmith</h1>
+<input id="k" type="password" placeholder="App token">
+<select id="t"><option>web</option><option>android</option><option>ios</option><option>roblox</option></select>
+<textarea id="p" placeholder="make a blue counter"></textarea><button id="go">Start agent</button>
+<pre id="log"></pre><iframe id="f" hidden sandbox="allow-scripts" title="Preview"></iframe>
+<input id="cmd" placeholder="Command to run in the project"><button id="rc">Run command</button>
+<button id="cb">Build in the cloud</button>
+<script>
+let id;const H=()=>({"X-Token":k.value,"Content-Type":"application/json"});
+const say=s=>log.textContent+=s;
+const api=async(u,o={})=>{const r=await fetch(u,{...o,headers:H()}),j=await r.json();if(!r.ok)throw Error(j.detail);return j};
+go.onclick=async()=>{
+ go.disabled=true;log.textContent="";f.hidden=true;id=null;
+ try{
+  const r=await fetch("/agent",{method:"POST",headers:H(),body:JSON.stringify({prompt:p.value,target:t.value})});
+  if(!r.ok)throw Error("Request refused. Check the token.");
+  const rd=r.body.pipeThrough(new TextDecoderStream()).getReader();
+  for(let x;!(x=await rd.read()).done;)say(x.value);
+  id=log.textContent.match(/ID (\S+)/)?.[1];
+  if(id&&t.value!=="roblox"){f.src="/preview/"+id+"/index.html";f.hidden=false}
+ }catch(e){say(e.message)}
+ go.disabled=false;
+};
+rc.onclick=async()=>{if(!id)return say("Build a project first.\n");try{say("$ "+cmd.value+"\n"+(await api("/run/"+id,{method:"POST",body:JSON.stringify({cmd:cmd.value})})).output+"\n")}catch(e){say(e.message+"\n")}};
+cb.onclick=async()=>{if(!id)return say("Build a project first.\n");const pid=id;try{
+ await api("/cloud/"+pid+"?method=build",{method:"POST"});
+ for(;;){await new Promise(r=>setTimeout(r,15000));const s=await api("/cloud/"+pid);say("Cloud: "+s.status+" "+(s.url||"")+"\n");if(["success","failure","cancelled","timed_out"].includes(s.status))break}
+}catch(e){say(e.message+"\n")}};
+</script>

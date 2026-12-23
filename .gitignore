@@ -1,0 +1,4 @@
+workspace/
+.venv/
+model.pt
+__pycache__/

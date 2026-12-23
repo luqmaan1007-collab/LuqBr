@@ -1,0 +1,82 @@
+name: build
+run-name: ${{ github.event.head_commit.message }}
+on:
+  push:
+    branches: [appsmith-ai]
+    paths: ["builds/*/.ready"]
+permissions: {contents: read, pages: write, id-token: write}
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs: {id: "${{ steps.m.outputs.id }}", target: "${{ steps.m.outputs.target }}"}
+    steps:
+      - id: m
+        env: {MSG: "${{ github.event.head_commit.message }}"}
+        run: |
+          [[ "$MSG" =~ ^build\ ((web|android|ios|roblox)-[0-9]+)$ ]] || exit 1
+          echo "id=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "target=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+  web:
+    needs: meta
+    if: needs.meta.outputs.target == 'web'
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: "builds/${{ needs.meta.outputs.id }}/www"}
+      - id: d
+        uses: actions/deploy-pages@v4
+  mobile:
+    needs: meta
+    if: needs.meta.outputs.target == 'android' || needs.meta.outputs.target == 'ios'
+    runs-on: ${{ needs.meta.outputs.target == 'ios' && 'macos-15' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21}
+      - name: Create native project
+        working-directory: builds/${{ needs.meta.outputs.id }}
+        env: {T: "${{ needs.meta.outputs.target }}"}
+        run: |
+          npm init -y
+          npm i @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/$T@7.4.3
+          npx cap init AppSmith com.example.appsmith --web-dir www
+          npx cap add $T
+          npx cap sync $T
+      - name: APK
+        if: needs.meta.outputs.target == 'android'
+        working-directory: builds/${{ needs.meta.outputs.id }}/android
+        run: ./gradlew assembleDebug
+      - name: Unsigned IPA
+        if: needs.meta.outputs.target == 'ios'
+        working-directory: builds/${{ needs.meta.outputs.id }}
+        run: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload && cp -r out/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r app.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.meta.outputs.id }}
+          path: |
+            builds/${{ needs.meta.outputs.id }}/android/app/build/outputs/apk/debug/*.apk
+            builds/${{ needs.meta.outputs.id }}/app.ipa
+          if-no-files-found: error
+  roblox:
+    needs: meta
+    if: needs.meta.outputs.target == 'roblox'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build rbxl
+        working-directory: builds/${{ needs.meta.outputs.id }}
+        run: |
+          curl -fsSL -o /tmp/r.zip https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-7.5.1-linux-x86_64.zip
+          unzip /tmp/r.zip -d /tmp/rojo && chmod +x /tmp/rojo/rojo
+          mkdir -p src/server src/client src/shared
+          echo '{"name":"Game","tree":{"$className":"DataModel","ServerScriptService":{"$path":"src/server"},"ReplicatedStorage":{"$path":"src/shared"},"StarterPlayer":{"$className":"StarterPlayer","StarterPlayerScripts":{"$path":"src/client"}}}}' > default.project.json
+          /tmp/rojo/rojo build -o game.rbxl
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ needs.meta.outputs.id }}", path: "builds/${{ needs.meta.outputs.id }}/game.rbxl"}

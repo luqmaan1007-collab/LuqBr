@@ -1,0 +1,17 @@
+name: train
+on:
+  push:
+    branches: [appsmith-ai]
+    paths: ["train/**", ".github/workflows/train.yml"]
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python train/model.py train
+      - uses: actions/upload-artifact@v4
+        with: {name: model, path: model.pt}
