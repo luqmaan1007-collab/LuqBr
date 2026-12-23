@@ -1,0 +1,5 @@
+# A complete ENGCODE program
+say "Welcome to ENGCODE."
+ask "What is your name? "
+say "Nice to meet you."
+say the answer
