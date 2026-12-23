@@ -134,7 +134,9 @@ func VerifyIR(m IRModule) error {
 					case "if-end", "repeat-end":
 						if controlDepth == 0 { return fmt.Errorf("unmatched control-flow end %q", ins.Args[0]) }
 						controlDepth--
-						if ins.Args[0] == "if-end" { branchStack = branchStack[:len(branchStack)-1] } else if branchStack[len(branchStack)-1] { return fmt.Errorf("repeat/if nesting mismatch") }
+						if ins.Args[0] == "if-end" && branchStack[len(branchStack)-1] { return fmt.Errorf("if-end closes a repeat region") }
+						if ins.Args[0] == "repeat-end" && !branchStack[len(branchStack)-1] { return fmt.Errorf("repeat-end closes an if region") }
+						branchStack = branchStack[:len(branchStack)-1]
 					case "repeat-start":
 						controlDepth++
 						branchStack = append(branchStack, true)
