@@ -1,0 +1,10 @@
+; ENGCODE 68000-compatible interpreter sample
+; Supported subset: data-register arithmetic, comparisons, branches, STOP.
+        MOVE.L  #10,D0
+        MOVE.L  #0,D1
+count:
+        ADDQ.L  #1,D1
+        SUBQ.L  #1,D0
+        CMP.L   #0,D0
+        BNE     count
+        STOP
