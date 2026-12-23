@@ -79,7 +79,12 @@ jobs:
           done
           test -s /tmp/engcode-dev-page.html
           grep -q 'Neon Geometry Run' /tmp/engcode-dev-page.html
-          echo "Vite development server served the ENGCODE game successfully."
+          curl --silent --fail http://127.0.0.1:4173/src/main.js > /tmp/engcode-main.js
+          curl --silent --fail http://127.0.0.1:4173/src/game.json > /tmp/engcode-game.json
+          grep -q 'startGame' /tmp/engcode-main.js
+          grep -q '"mode": "rhythm"' /tmp/engcode-game.json
+          grep -q '"obstacles"' /tmp/engcode-game.json
+          echo "Vite served the game HTML, JavaScript entry point, and compiled level data."
 
       - name: Upload compiler and native examples
         uses: actions/upload-artifact@v4
