@@ -50,7 +50,17 @@ jobs:
           ./dist/engcode check examples/decision.eng
           ./dist/engcode check examples/module-demo.eng
           ./dist/engcode run examples/module-demo.eng
+          ./dist/engcode check examples/procedures-and-types.eng
+          ./dist/engcode run examples/procedures-and-types.eng
           ./dist/engcode check examples/last-light.eng
+          TMP_ENGCODE_PROJECT="$(mktemp -d)"
+          cd "$TMP_ENGCODE_PROJECT"
+          "$GITHUB_WORKSPACE/engcode/dist/engcode" pkg init ci-package-test
+          "$GITHUB_WORKSPACE/engcode/dist/engcode" pkg add "$GITHUB_WORKSPACE/engcode/stdlib/greetings"
+          printf 'use package "greetings"\ncall welcome\n' > main.eng
+          "$GITHUB_WORKSPACE/engcode/dist/engcode" pkg install
+          "$GITHUB_WORKSPACE/engcode/dist/engcode" check main.eng
+          "$GITHUB_WORKSPACE/engcode/dist/engcode" run main.eng
           # Geometry Runner is validated by the web compiler in the next step.
       - name: Compile native examples
         working-directory: engcode
