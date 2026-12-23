@@ -1,0 +1,38 @@
+name: ENGCODE 68000-style interpreter
+
+on:
+  push:
+    paths:
+      - "engcode/m68k/**"
+      - "engcode/cmd/engcode-m68k/**"
+      - "engcode/examples/m68k-counter.eng"
+      - ".github/workflows/engcode-m68k.yml"
+  pull_request:
+    paths:
+      - "engcode/m68k/**"
+      - "engcode/cmd/engcode-m68k/**"
+      - "engcode/examples/m68k-counter.eng"
+      - ".github/workflows/engcode-m68k.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: engcode/go.mod
+      - name: Run ENGCODE tests
+        working-directory: engcode
+        run: go test ./...
+      - name: Build and run 68000-style program
+        working-directory: engcode
+        run: |
+          mkdir -p dist
+          go build -trimpath -o dist/engcode-m68k ./cmd/engcode-m68k
+          ./dist/engcode-m68k examples/m68k-counter.eng
