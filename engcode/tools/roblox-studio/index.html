@@ -77,7 +77,7 @@ function makeBinaryPlace(code){
   {id:5,name:"Script",service:false,refs:[5],props:[["Name",1,["ENGCODE_Server"]],["Source",1,[code]],["Disabled",2,[false]]]}
  ];
  const instances=classes.reduce((n,c)=>n+c.refs.length,0);
- const header=cat([...new TextEncoder().encode("<roblox!\\x89\\xff\\r\\n\\x1a\\n")], [0,0],u32le(classes.length),u32le(instances),Array(8).fill(0));
+ const header=cat([0x3c,0x72,0x6f,0x62,0x6c,0x6f,0x78,0x21,0x89,0xff,0x0d,0x0a,0x1a,0x0a], [0,0],u32le(classes.length),u32le(instances),Array(8).fill(0));
  const chunks=[];
  for(const cl of classes){
   const payload=cat(u32le(cl.id),strBytes(cl.name),[cl.service?1:0],u32le(cl.refs.length),transformedRefs(cl.refs),cl.service?cl.refs.map(()=>1):[]);
