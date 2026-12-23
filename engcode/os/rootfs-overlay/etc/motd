@@ -1,0 +1,4 @@
+ENGCODE OS — ARM64 developer image
+Kernel: Linux ARM64
+Userland: BusyBox + ENGCODE runtime
+Desktop shell: under development
