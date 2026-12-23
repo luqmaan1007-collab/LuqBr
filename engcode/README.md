@@ -256,3 +256,55 @@ Asset credits and licences:
 - Three.js: [project and licence](https://github.com/mrdoob/three.js)
 
 GitHub Actions validates the ENGCODE source, builds the Three.js/Vite project, and deploys the playable game to GitHub Pages on pushes to `main`.
+
+
+## ENGCODE procedures, record types, and package manager
+
+ENGCODE modules now support reusable parameterless procedures and typed record schemas. Procedures are declared with function / finish function and invoked with call. A procedure may call another procedure; recursive expansion and unknown calls are rejected.
+
+~~~eng
+function greet
+say "Hello from a reusable procedure."
+finish function
+
+type Player
+field name text
+field score number
+field online boolean
+finish type
+
+call greet
+~~~
+
+Record schemas currently support text, number, and boolean fields. The compiler validates schema declarations and duplicate fields. This release defines schemas at compile time; creating and mutating record instances is a later language feature. Procedure calls are expanded by the ENGCODE front end before the native C backend or direct source runtime processes the core statements.
+
+### Use the native package manager
+
+No npm registry is used for ENGCODE packages. Packages are folders containing a package.eng entry file. Initialise a project, vendor a package folder, and import it from source:
+
+~~~sh
+cd my-engcode-project
+engcode pkg init my-project
+engcode pkg add ../engcode/stdlib/greetings
+engcode pkg install
+engcode pkg list
+~~~
+
+Then use the package in a program:
+
+~~~eng
+use package "greetings"
+call welcome
+~~~
+
+The package manager records dependencies in engcode.json and copies package source into .engcode/packages/. The install command verifies that the declared packages are present locally; it does not fetch remote packages. This makes the initial package workflow deterministic and usable offline. A signed remote registry, version resolution, checksums, and package publishing are not implemented yet.
+
+Validate and run:
+
+~~~sh
+engcode check main.eng
+engcode run main.eng
+engcode build main.eng -o my-program
+~~~
+
+Try examples/procedures-and-types.eng for the procedure and schema syntax.
