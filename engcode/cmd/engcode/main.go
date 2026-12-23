@@ -96,8 +96,12 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 	for lineNo, raw := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(raw)
 		if strings.HasPrefix(strings.ToLower(trimmed), "include ") {
-			name, parseErr := strconv.Unquote(strings.TrimSpace(trimmed[len("include "):]))
-			if parseErr != nil || name == "" { return "", fmt.Errorf("%s:%d: include expects a quoted relative module path", path, lineNo+1) }
+			spec := strings.TrimSpace(trimmed[len("include "):])
+			if len(spec) < 2 || spec[0] != '"' || spec[len(spec)-1] != '"' {
+				return "", fmt.Errorf("%s:%d: include expects a quoted relative module path", path, lineNo+1)
+			}
+			name := spec[1:len(spec)-1]
+			if name == "" { return "", fmt.Errorf("%s:%d: include path cannot be empty", path, lineNo+1) }
 			if filepath.IsAbs(name) { return "", fmt.Errorf("%s:%d: absolute module paths are not allowed", path, lineNo+1) }
 			included, includeErr := loadENGSource(filepath.Join(filepath.Dir(absolute), name), stack)
 			if includeErr != nil { return "", fmt.Errorf("%s:%d: %w", path, lineNo+1, includeErr) }
