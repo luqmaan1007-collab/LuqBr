@@ -1,0 +1,105 @@
+name: ENGCODE OS ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, engcode-os-arm64]
+    paths:
+      - "engcode/**"
+      - ".github/workflows/engcode-os-arm64.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engcode-os-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64-uefi-iso:
+    name: Build minimal ARM64 UEFI ISO (100 MiB limit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out LuqBr
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc bison flex cpio rsync             file git wget xz-utils unzip python3 perl             grub-common grub-efi-arm64-bin dosfstools mtools xorriso
+
+      - name: Build ENGCODE ARM64 runtime
+        working-directory: engcode
+        env:
+          GOOS: linux
+          GOARCH: arm64
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p os/staging/rootfs-overlay/usr/bin
+          go build -trimpath -ldflags="-s -w"             -o os/staging/rootfs-overlay/usr/bin/engcode ./cmd/engcode
+          file os/staging/rootfs-overlay/usr/bin/engcode
+
+      - name: Fetch Buildroot
+        run: |
+          git clone --depth 1 https://github.com/buildroot/buildroot.git buildroot
+
+      - name: Configure minimal ARM64 Linux system
+        working-directory: buildroot
+        run: |
+          make qemu_aarch64_virt_defconfig
+          cat >> .config <<EOF
+          BR2_ROOTFS_OVERLAY="${GITHUB_WORKSPACE}/engcode/os/staging/rootfs-overlay"
+          BR2_TARGET_ROOTFS_CPIO=y
+          BR2_TARGET_ROOTFS_CPIO_GZIP=y
+          EOF
+          make olddefconfig
+          grep -E 'BR2_aarch64=y|BR2_LINUX_KERNEL=y|BR2_TARGET_ROOTFS_CPIO=y' .config
+
+      - name: Build Linux kernel and minimal root filesystem
+        working-directory: buildroot
+        run: |
+          make -j"$(nproc)"
+          test -s output/images/Image
+          test -s output/images/rootfs.cpio.gz
+
+      - name: Assemble ARM64 UEFI ISO
+        run: |
+          set -eux
+          STAGE="$GITHUB_WORKSPACE/engcode/os/staging/iso"
+          DIST="$GITHUB_WORKSPACE/engcode/os/dist"
+          mkdir -p "$STAGE/EFI/BOOT" "$STAGE/boot/grub" "$DIST"
+          cp buildroot/output/images/Image "$STAGE/boot/Image"
+          cp buildroot/output/images/rootfs.cpio.gz "$STAGE/boot/rootfs.cpio.gz"
+
+          cat > "$STAGE/boot/grub/grub.cfg" <<'GRUB'
+          set timeout=3
+          set default=0
+          search --no-floppy --file --set=root /boot/Image
+          menuentry "ENGCODE OS (ARM64)" {
+              linux /boot/Image console=ttyAMA0,115200 earlycon=pl011,mmio32,0x9000000
+              initrd /boot/rootfs.cpio.gz
+          }
+          GRUB
+
+          grub-mkimage --format=arm64-efi             --directory=/usr/lib/grub/arm64-efi             --prefix=/boot/grub             --output="$STAGE/EFI/BOOT/BOOTAA64.EFI"             part_gpt part_msdos fat iso9660 normal linux search search_fs_uuid configfile
+
+          truncate -s 16M "$STAGE/boot/efi.img"
+          mkfs.vfat "$STAGE/boot/efi.img"
+          mmd -i "$STAGE/boot/efi.img" ::/EFI
+          mmd -i "$STAGE/boot/efi.img" ::/EFI/BOOT
+          mcopy -i "$STAGE/boot/efi.img" "$STAGE/EFI/BOOT/BOOTAA64.EFI" ::/EFI/BOOT/
+
+          xorriso -as mkisofs             -R -J -V ENGCODE_OS_ARM64             -o "$DIST/engcode-os-arm64.iso"             -eltorito-alt-boot -e boot/efi.img -no-emul-boot             -isohybrid-gpt-basdat "$STAGE"
+
+          SIZE="$(stat -c '%s' "$DIST/engcode-os-arm64.iso")"
+          echo "ISO size: $SIZE bytes"
+          test "$SIZE" -le 104857600
+
+      - name: Upload ARM64 ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: engcode-os-arm64-iso
+          path: engcode/os/dist/engcode-os-arm64.iso
+          if-no-files-found: error
+          retention-days: 14
