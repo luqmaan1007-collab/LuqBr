@@ -19,10 +19,12 @@ func parseSourceIR(path string, target IRTarget) (IRModule, error) {
 	ast, err := p.block("")
 	if err != nil { return IRModule{}, err }
 	moduleName := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	module := IRModule{Name: moduleName, Target: target}
-	fn := IRFunction{Name: "main", Returns: IRVoid}
-	block := IRBlock{Name: "entry"}
-	if err := lowerStatementsToIR(ast, &block.Instructions); err != nil { return IRModule{}, err }
+    typed, err := BuildTypedAST(moduleName, target, ast)
+    if err != nil { return IRModule{}, fmt.Errorf("ENGCODE semantic analysis: %w", err) }
+    module := IRModule{Name: typed.Name, Target: typed.Target}
+    fn := IRFunction{Name: "main", Returns: IRVoid}
+    block := IRBlock{Name: "entry"}
+    if err := lowerTypedAST(typed.Nodes, &block.Instructions); err != nil { return IRModule{}, err }
 	block.Instructions = append(block.Instructions, IRInstruction{Op:"return"})
 	fn.Blocks = []IRBlock{block}
 	module.Functions = []IRFunction{fn}
@@ -100,4 +102,35 @@ func statementsFromIR(module IRModule) ([]statement,error) {
 	if err!=nil{return nil,err}
 	if end!="return" || at!=len(ins){return nil,fmt.Errorf("IR entry block has no final return")}
 	return out,nil
+}
+
+ 
+// lowerTypedAST is the only parser-to-IR route used by the compilation
+// pipeline. It consumes semantic nodes, not raw parser statements.
+func lowerTypedAST(nodes []TypedNode, out *[]IRInstruction) error {
+    for _, n := range nodes {
+        switch n.Kind {
+        case "say":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"say", n.Text}})
+        case "ask":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"ask", n.Text}})
+        case "answer":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"answer"}})
+        case "repeat":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"repeat-start", strconv.Itoa(n.Count)}})
+            if err := lowerTypedAST(n.Then, out); err != nil { return err }
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"repeat-end"}})
+        case "if":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"if-start"}})
+            if err := lowerTypedAST(n.Then, out); err != nil { return err }
+            if len(n.Else) > 0 {
+                *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"if-else"}})
+                if err := lowerTypedAST(n.Else, out); err != nil { return err }
+            }
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"if-end"}})
+        default:
+            return fmt.Errorf("cannot lower typed AST node %q", n.Kind)
+        }
+    }
+    return nil
 }
