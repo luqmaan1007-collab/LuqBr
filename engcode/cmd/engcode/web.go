@@ -20,6 +20,7 @@ type webProject struct {
  Mode string `json:"mode"`
  Level string `json:"level"`
  Speed float64 `json:"speed"`
+ Gravity float64 `json:"gravity"`
  Ground float64 `json:"ground"`
  Jump float64 `json:"jump"`
  Finish float64 `json:"finish"`
@@ -31,7 +32,7 @@ type webKey struct { Key string; Action string; Target string; Amount float64 }
 
 func buildWeb(source,out string) error {
  data,err:=os.ReadFile(source);if err!=nil{return err}
- p:=webProject{Title:"ENGCODE Web Game",Width:960,Height:540,Background:"#101820",Speed:360,Ground:440,Jump:680,Finish:2400}
+ p:=webProject{Title:"ENGCODE Web Game",Width:960,Height:540,Background:"#101820",Speed:360,Gravity:1900,Ground:440,Jump:680,Finish:2400}
  for n,line:=range strings.Split(string(data),"\n") {
   line=strings.TrimSpace(line);if line==""||strings.HasPrefix(line,"#"){continue}
   f:=strings.Fields(line)
@@ -65,6 +66,8 @@ func buildWeb(source,out string) error {
    v,e:=strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line,"level ")));if e!=nil{return fmt.Errorf("line %d: level name must be quoted",n+1)};p.Level=v
   case strings.HasPrefix(line,"speed "):
    p.Speed,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"speed ")),64);if err!=nil||p.Speed<100||p.Speed>1000{return fmt.Errorf("line %d: speed must be 100..1000",n+1)}
+  case strings.HasPrefix(line,"gravity "):
+   p.Gravity,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"gravity ")),64);if err!=nil||p.Gravity<200||p.Gravity>5000{return fmt.Errorf("line %d: gravity must be 200..5000",n+1)}
   case strings.HasPrefix(line,"ground "):
    p.Ground,err=strconv.ParseFloat(strings.TrimSpace(strings.TrimPrefix(line,"ground ")),64);if err!=nil||p.Ground<100||p.Ground>4096{return fmt.Errorf("line %d: invalid ground height",n+1)}
   case strings.HasPrefix(line,"jump "):
