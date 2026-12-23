@@ -193,3 +193,22 @@ Run `./bin/engcode libs` to list the supported/candidate library catalog. Catalo
 The existing web compiler is a browser export target. It generates a Vite project and browser-side code; it is not native execution.
 
 GitHub Actions also cross-builds the Go-hosted ENGCODE CLI/runtime for Linux ARM64 and Android ARM64. Those artifacts are **runtime distributions**, not ARM64 machine-code builds of each `.eng` game. The current `engcode build` still uses a C toolchain. A direct ARM64 code generator, native 2D/3D APIs, Android app packaging, and iOS/Xcode integration remain future implementation work. iOS app signing and final packaging require macOS with Xcode.
+
+## ENGCODE-native modules (no npm required)
+
+ENGCODE has a source-module loader for reusable `.eng` files. Use `include "relative/path.eng"` at the top of a program. The loader expands the included ENGCODE source before parsing, so both `engcode run` and `engcode build` consume the original ENGCODE module files. Nested includes are supported and include cycles are rejected.
+
+```eng
+include "../stdlib/console/welcome.eng"
+say "The application continues after the module."
+```
+
+Try it:
+
+```sh
+./bin/engcode check examples/module-demo.eng
+./bin/engcode run examples/module-demo.eng
+./bin/engcode build examples/module-demo.eng -o module-demo
+```
+
+The example library at `stdlib/console/welcome.eng` is written entirely in ENGCODE. It is an initial source-module mechanism, not yet a full remote package registry or a function/namespace system. It does not need npm. Web-target JavaScript dependencies remain optional and separate.
