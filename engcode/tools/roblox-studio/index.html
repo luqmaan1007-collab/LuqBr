@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ENGCODE Roblox Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#24334c;--muted:#91a1bb;--text:#edf4ff;--cyan:#61e5d4;--blue:#729cff;--red:#ff7f91}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#1a2c4b 0,transparent 42%),var(--bg);color:var(--text);font:14px Inter,ui-sans-serif,system-ui,sans-serif;min-height:100vh}
+header{height:68px;padding:0 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:#0b1220cc;position:sticky;top:0;z-index:3;backdrop-filter:blur(16px)}
+.brand{display:flex;gap:12px;align-items:center;font-weight:800;letter-spacing:.3px}.logo{width:35px;height:35px;border-radius:11px;background:linear-gradient(135deg,#62e7d4,#6389ff);display:grid;place-items:center;color:#071321;font-weight:950;font-size:17px}.brand small{display:block;color:var(--muted);font-weight:500;letter-spacing:0;font-size:11px;margin-top:2px}
+.actions{display:flex;gap:9px;flex-wrap:wrap}button{border:1px solid var(--line);background:#18243a;color:var(--text);border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer}button:hover{border-color:#5a7cb0;background:#20314e}button.primary{background:linear-gradient(135deg,#4bd7c5,#729cff);color:#071321;border:0}button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1500px;margin:auto;padding:22px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:18px}.panel{background:linear-gradient(155deg,#131e31,#0e1727);border:1px solid var(--line);border-radius:15px;overflow:hidden;min-width:0}.panelhead{height:49px;padding:0 15px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);font-weight:750}.tag{font-size:10px;letter-spacing:1px;color:var(--cyan);background:#14323a;border:1px solid #20515a;padding:5px 8px;border-radius:20px}.editorwrap{display:grid;grid-template-columns:42px 1fr;min-height:510px;background:#0b1220}.numbers{padding:16px 8px;text-align:right;color:#536783;line-height:1.7;font:13px/1.7 ui-monospace,monospace;white-space:pre;user-select:none;border-right:1px solid #1c2940}textarea,pre{font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace}textarea{resize:vertical;width:100%;min-height:510px;padding:16px;background:transparent;color:#dce9ff;border:0;outline:0;tab-size:4;white-space:pre;overflow:auto}textarea::selection{background:#315c8d}.hint{padding:11px 15px;color:var(--muted);font-size:11px;border-top:1px solid var(--line)}
+.right{display:flex;flex-direction:column;gap:18px}.output{min-height:330px}.output pre{margin:0;padding:16px;min-height:290px;max-height:520px;overflow:auto;white-space:pre;color:#b8f4dc}.empty{color:#657995}.status{padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}.status.ok{color:var(--cyan)}.status.err{color:var(--red)}
+.guide{padding:14px 16px;color:#b4c3d9;line-height:1.6}.guide code{color:#85e7d7;background:#0a1322;padding:2px 5px;border-radius:4px}.guide pre{white-space:pre-wrap;background:#0a1322;border:1px solid #1b2a43;border-radius:8px;padding:12px;color:#dce9ff;font-size:12px}
+footer{text-align:center;color:#71829d;font-size:11px;padding:0 20px 24px}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:12px}.editorwrap,textarea{min-height:390px}header{padding:0 12px}.brand small{display:none}.actions button{padding:8px 10px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="logo">E</div><div>ENGCODE Roblox Studio<small>ENGCODE source → Luau → Roblox place</small></div></div><div class="actions"><button id="sample">Load sample</button><button id="translate" class="primary">Translate to Luau</button><button id="export" disabled>Export .rbxlx</button></div></header>
+<main>
+<section class="panel"><div class="panelhead"><span>Source editor</span><span class="tag">.ENG</span></div><div class="editorwrap"><div class="numbers" id="numbers">1</div><textarea id="source" spellcheck="false" aria-label="ENGCODE source" placeholder="Write ENGCODE here..."></textarea></div><div class="hint">Supported: say, repeat N times, if the answer is yes, otherwise, finish if, finish repeat. Comments start with #.</div></section>
+<div class="right"><section class="panel output"><div class="panelhead"><span>Generated Luau</span><span class="tag">SERVER SCRIPT</span></div><pre id="luau"><span class="empty">Your translated Luau will appear here.</span></pre><div class="status" id="status">Ready. Translate a valid ENGCODE program to begin.</div></section>
+<section class="panel"><div class="panelhead"><span>Language notes</span><span class="tag">QUICK START</span></div><div class="guide">The translator uses the documented ENGCODE console grammar. For Roblox, <code>say</code> becomes <code>print</code>, and repeat/conditional blocks become Luau control flow. <code>ask</code> is rejected because Roblox server scripts do not have a console prompt.<pre>say "Hello from ENGCODE!"
+repeat 3 times
+    say "Welcome to my Roblox place"
+finish repeat</pre>Export creates an editable Roblox XML place file (<code>.rbxlx</code>) containing a Script under ServerScriptService. It is not a binary <code>.rbxl</code> file.</div></section></div>
+</main><footer>Runs locally in your browser. No account, server, or external library required.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const sample=`# A small ENGCODE Roblox server script
+say "Welcome to my Roblox experience!"
+repeat 3 times
+    say "The server script was generated from ENGCODE."
+finish repeat
+`;
+let generated="";
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function lines(){const n=$("source").value.split("\n").length;$("numbers").textContent=Array.from({length:n},(_,i)=>i+1).join("\n")}
+function translate(src){
+ const rows=src.replace(/\r/g,"").split("\n"),out=[],stack=[];let answerUsed=false;
+ for(let i=0;i<rows.length;i++){
+  const raw=rows[i],s=raw.trim(),ln=i+1;if(!s||s.startsWith("#"))continue;
+  const say=s.match(/^say\s+("(?:\\.|[^"\\])*")$/i);
+  if(say){let value;try{value=JSON.parse(say[1])}catch{throw Error("Line "+ln+": invalid quoted string")}out.push("print("+JSON.stringify(value)+")");continue}
+  if(/^say\s+the answer$/i.test(s)){answerUsed=true;out.push("print(answer)");continue}
+  if(/^ask\s+/i.test(s))throw Error("Line "+ln+": ask is not supported in Roblox scripts (no console input).");
+  const rep=s.match(/^repeat\s+(\d+)\s+times$/i);
+  if(rep){const n=Number(rep[1]);if(n>1000000)throw Error("Line "+ln+": repeat count exceeds 1,000,000.");out.push("for eng_index_"+ln+" = 1, "+n+" do");stack.push({type:"repeat",line:ln});continue}
+  if(/^finish\s+repeat$/i.test(s)){if(!stack.length||stack.at(-1).type!=="repeat")throw Error("Line "+ln+": finish repeat without matching repeat.");stack.pop();out.push("end");continue}
+  if(/^if\s+the\s+answer\s+is\s+yes$/i.test(s)){out.push('if string.lower(tostring(answer or "")):match("^%s*yes") then');stack.push({type:"if",elseSeen:false,line:ln});continue}
+  if(/^otherwise$/i.test(s)){const top=stack.at(-1);if(!top||top.type!=="if"||top.elseSeen)throw Error("Line "+ln+": unexpected or duplicate otherwise.");top.elseSeen=true;out.push("else");continue}
+  if(/^finish\s+if$/i.test(s)){if(!stack.length||stack.at(-1).type!=="if")throw Error("Line "+ln+": finish if without matching if.");stack.pop();out.push("end");continue}
+  throw Error("Line "+ln+": unsupported ENGCODE instruction: "+s);
+ }
+ if(stack.length){const top=stack.at(-1);throw Error("Line "+top.line+": missing finish "+top.type+".")}
+ if(answerUsed)throw Error("The current ENGCODE grammar has no supported Roblox answer input source; remove 'say the answer' or use a future UI/input binding.");
+ return "-- Generated from ENGCODE\n-- Place this Script in ServerScriptService.\n\n"+(out.length?out.join("\n"):"-- Empty ENGCODE program.")+"\n";
+}
+function xmlEscape(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;")}
+function makePlace(code){
+ return '<?xml version="1.0" encoding="utf-8"?>\n<roblox version="4">\n  <Item class="DataModel" referent="RBX0">\n    <Properties><string name="Name">ENGCODE Roblox Place</string></Properties>\n    <Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string></Properties></Item>\n    <Item class="Players" referent="RBX2"><Properties><string name="Name">Players</string></Properties></Item>\n    <Item class="Lighting" referent="RBX3"><Properties><string name="Name">Lighting</string></Properties></Item>\n    <Item class="ReplicatedStorage" referent="RBX4"><Properties><string name="Name">ReplicatedStorage</string></Properties></Item>\n    <Item class="ServerScriptService" referent="RBX5">\n      <Properties><string name="Name">ServerScriptService</string></Properties>\n      <Item class="Script" referent="RBX6">\n        <Properties><string name="Name">ENGCODE_Server</string><bool name="Disabled">false</bool><ProtectedString name="Source">'+xmlEscape(code)+'</ProtectedString></Properties>\n      </Item>\n    </Item>\n  </Item>\n</roblox>\n';
+}
+function download(name,data,type){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+$("source").value=sample;lines();
+$("source").addEventListener("input",lines);
+$("sample").onclick=()=>{$("source").value=sample;lines();$("status").className="status";$("status").textContent="Sample loaded.";$("export").disabled=true;generated="";$("luau").innerHTML='<span class="empty">Translate the sample to generate Luau.</span>'};
+$("translate").onclick=()=>{try{generated=translate($("source").value);$("luau").textContent=generated;$("status").className="status ok";$("status").textContent="Translation successful. Luau is ready to export.";$("export").disabled=false}catch(e){generated="";$("luau").textContent="";$("status").className="status err";$("status").textContent=e.message;$("export").disabled=true}};
+$("export").onclick=()=>{if(!generated)return;download("ENGCODE_Roblox_Place.rbxlx",makePlace(generated),"application/xml")};
+$("translate").click();
+</script>
+</body></html>
