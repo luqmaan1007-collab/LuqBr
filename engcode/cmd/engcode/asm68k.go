@@ -161,7 +161,6 @@ func runM68k(source string, out *bufio.Writer) error {
 				c.writeLong(c.A[7], uint32(c.PC))
 			}
 			c.PC = target
-			if err:=need(1);err!=nil{return err};target,ok:=labels[strings.ToLower(a[0])];if !ok{return fmt.Errorf("line %d: unknown jump label %q",ins.line,a[0])};c.PC=target
 		case "DBRA":
 			if err:=need(2);err!=nil{return err};if len(a[0])!=2||a[0][0]!='D'{return fmt.Errorf("line %d: DBRA expects a data register",ins.line)};n:=a[0][1]-'0';c.D[n]=(c.D[n]&0xffff0000)|((c.D[n]-1)&0xffff);if c.D[n]&0xffff!=0xffff{target,ok:=labels[strings.ToLower(a[1])];if !ok{return fmt.Errorf("line %d: unknown branch label %q",ins.line,a[1])};c.PC=target}
 		default:return fmt.Errorf("line %d: unsupported 68000 instruction %s",ins.line,ins.op)
