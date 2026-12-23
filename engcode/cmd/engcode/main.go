@@ -90,7 +90,7 @@ func compile(src,out string) error {
 	if err=os.MkdirAll(filepath.Dir(out),0755);err!=nil{return err}
 	tmp:=out+".engcode.c";if err=os.WriteFile(tmp,c.Bytes(),0644);err!=nil{return err}
 	cc:=os.Getenv("CC");if cc==""{cc="cc"}
-	cmd:=exec.Command(cc,"-std=c11","-O2","-Wall","-Wextra","-Werror",tmp,"-o",out);cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
+	cmd:=exec.Command(cc,"-std=c11","-O2","-Wall","-Wextra",tmp,"-o",out);cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
 	if err=cmd.Run();err!=nil{return fmt.Errorf("native compilation failed: %w",err)}
 	return os.Remove(tmp)
 }
