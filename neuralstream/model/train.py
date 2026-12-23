@@ -17,6 +17,6 @@ def main():
   starts=torch.randint(0,len(data)-seq-1,(16,));x=torch.stack([data[s:s+seq] for s in starts]);y=torch.stack([data[s+1:s+seq+1] for s in starts]);logits=model(x);loss=nn.functional.cross_entropy(logits.reshape(-1,len(alphabet)),y.reshape(-1));opt.zero_grad();loss.backward();nn.utils.clip_grad_norm_(model.parameters(),1.0);opt.step()
   if (step+1)%max(1,a.steps//5)==0:print("step",step+1,"loss",round(loss.item(),4))
  model.eval();out=Path(a.output);out.parent.mkdir(parents=True,exist_ok=True);sample=torch.zeros((1,8),dtype=torch.long)
- torch.onnx.export(model,sample,str(out),input_names=["token_ids"],output_names=["logits"],dynamic_axes={"token_ids":{0:"batch",1:"sequence"},"logits":{0:"batch",1:"sequence"}},opset_version=17)
+ torch.onnx.export(model,sample,str(out),input_names=["token_ids"],output_names=["logits"],dynamic_axes={"token_ids":{0:"batch",1:"sequence"},"logits":{0:"batch",1:"sequence"}},opset_version=17,dynamo=False)
  (out.parent/"tokenizer.json").write_text(json.dumps({"alphabet":alphabet,"stoi":stoi},ensure_ascii=False,indent=2),encoding="utf-8");print("Exported",out,out.stat().st_size,"bytes")
 if __name__=="__main__":main()
