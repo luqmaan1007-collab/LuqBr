@@ -1,0 +1,4 @@
+# ENGCODE package: greetings
+function welcome
+say "Hello from the installed greetings package."
+finish function
