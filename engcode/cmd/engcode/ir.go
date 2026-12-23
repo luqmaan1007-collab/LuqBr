@@ -2,233 +2,123 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
-// IRType is a target-independent type in ENGCODE's compiler intermediate
-// representation. Pointer widths are deliberately target-dependent and are
-// resolved by the selected backend, not by the source parser.
 type IRType string
-
 const (
-	IRVoid    IRType = "void"
-	IRBool    IRType = "bool"
-	IRI8      IRType = "i8"
-	IRI16     IRType = "i16"
-	IRI32     IRType = "i32"
-	IRI64     IRType = "i64"
-	IRU8      IRType = "u8"
-	IRU16     IRType = "u16"
-	IRU32     IRType = "u32"
-	IRU64     IRType = "u64"
-	IRF32     IRType = "f32"
-	IRF64     IRType = "f64"
-	IRPointer IRType = "pointer"
-	IRText    IRType = "text"
+	IRVoid IRType="void"
+	IRBool IRType="bool"
+	IRI8 IRType="i8"; IRI16 IRType="i16"; IRI32 IRType="i32"; IRI64 IRType="i64"
+	IRU8 IRType="u8"; IRU16 IRType="u16"; IRU32 IRType="u32"; IRU64 IRType="u64"
+	IRF32 IRType="f32"; IRF64 IRType="f64"
+	IRPointer IRType="pointer"; IRText IRType="text"
 )
-
-// IRTarget describes the execution environment, not a different language.
 type IRTarget string
-
 const (
-	TargetNative  IRTarget = "native"
-	TargetSystem  IRTarget = "system"
-	TargetWeb     IRTarget = "web"
-	TargetGame    IRTarget = "game"
-	TargetBackend IRTarget = "backend"
-	TargetAI      IRTarget = "ai"
+	TargetNative IRTarget="native"
+	TargetSystem IRTarget="system"
+	TargetWeb IRTarget="web"
+	TargetGame IRTarget="game"
+	TargetBackend IRTarget="backend"
+	TargetAI IRTarget="ai"
 )
+type IRModule struct { Name string; Target IRTarget; Functions []IRFunction }
+type IRFunction struct { Name string; Parameters []IRParameter; Returns IRType; Blocks []IRBlock }
+type IRParameter struct { Name string; Type IRType }
+type IRBlock struct { Name string; Instructions []IRInstruction }
+type IRInstruction struct { Result string; Op string; Type IRType; Args []string }
 
-type IRModule struct {
-	Name      string
-	Target    IRTarget
-	Functions []IRFunction
+// LowerStatementsToIR lowers the currently implemented ENGCODE statement AST.
+// Structured effects preserve control-flow boundaries until a control-flow
+// graph backend is implemented. No source-to-JavaScript translation occurs.
+func LowerStatementsToIR(name string, target IRTarget, statements []statement) (IRModule,error) {
+	if name=="" { name="program" }
+	block:=IRBlock{Name:"entry"}
+	var lower func([]statement)
+	lower=func(items []statement) {
+		for _,s:=range items {
+			switch s.kind {
+			case "say": block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"say",s.text}})
+			case "ask": block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"ask",s.text}})
+			case "answer": block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"answer"}})
+			case "repeat":
+				block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"repeat-start",strconv.Itoa(s.count)}})
+				lower(s.yes)
+				block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"repeat-end"}})
+			case "if":
+				block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"if-start"}})
+				lower(s.yes)
+				if len(s.no)>0 { block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"if-else"}});lower(s.no) }
+				block.Instructions=append(block.Instructions,IRInstruction{Op:"effect",Type:IRVoid,Args:[]string{"if-end"}})
+			}
+		}
+	}
+	lower(statements)
+	block.Instructions=append(block.Instructions,IRInstruction{Op:"return",Type:IRVoid})
+	module:=IRModule{Name:name,Target:target,Functions:[]IRFunction{{Name:"main",Returns:IRVoid,Blocks:[]IRBlock{block}}}}
+	if err:=VerifyIR(module);err!=nil{return IRModule{},err}
+	return module,nil
 }
 
-type IRFunction struct {
-	Name       string
-	Parameters []IRParameter
-	Returns    IRType
-	Blocks     []IRBlock
-}
-
-type IRParameter struct {
-	Name string
-	Type IRType
-}
-
-type IRBlock struct {
-	Name         string
-	Instructions []IRInstruction
-}
-
-type IRInstruction struct {
-	// Result is empty for instructions which do not produce a value.
-	Result string
-	Op     string
-	Type   IRType
-	Args   []string
-}
-
-// VerifyIR checks structural and type invariants before a backend sees a
-// module. It intentionally does not emit machine code or claim that a target
-// backend exists.
 func VerifyIR(m IRModule) error {
-	if strings.TrimSpace(m.Name) == "" {
-		return fmt.Errorf("IR module name cannot be empty")
-	}
-	switch m.Target {
-	case TargetNative, TargetSystem, TargetWeb, TargetGame, TargetBackend, TargetAI:
-	default:
-		return fmt.Errorf("unsupported IR target %q", m.Target)
-	}
-	functions := map[string]bool{}
-	for _, fn := range m.Functions {
-		if !validENGName(fn.Name) {
-			return fmt.Errorf("invalid IR function name %q", fn.Name)
-		}
-		if functions[fn.Name] {
-			return fmt.Errorf("duplicate IR function %q", fn.Name)
-		}
-		functions[fn.Name] = true
-		if !validIRType(fn.Returns) {
-			return fmt.Errorf("function %s has invalid return type %q", fn.Name, fn.Returns)
-		}
-		values := map[string]IRType{}
-		params := map[string]bool{}
-		for _, p := range fn.Parameters {
-			if !validENGName(p.Name) || !validIRType(p.Type) || p.Type == IRVoid {
-				return fmt.Errorf("function %s has invalid parameter %q", fn.Name, p.Name)
-			}
-			if params[p.Name] {
-				return fmt.Errorf("function %s has duplicate parameter %q", fn.Name, p.Name)
-			}
-			params[p.Name] = true
-			values[p.Name] = p.Type
-		}
-		blocks := map[string]bool{}
-		controlDepth := 0
-		branchStack := []bool{}
-		for _, block := range fn.Blocks {
-			if !validENGName(block.Name) || blocks[block.Name] {
-				return fmt.Errorf("function %s has invalid or duplicate block %q", fn.Name, block.Name)
-			}
-			blocks[block.Name] = true
-			terminated := false
-			for i, ins := range block.Instructions {
-				if terminated {
-					return fmt.Errorf("function %s block %s has instruction after terminator", fn.Name, block.Name)
-				}
+	if strings.TrimSpace(m.Name)=="" { return fmt.Errorf("IR module name cannot be empty") }
+	switch m.Target { case TargetNative,TargetSystem,TargetWeb,TargetGame,TargetBackend,TargetAI: default:return fmt.Errorf("unsupported IR target %q",m.Target) }
+	functions:=map[string]bool{}
+	for _,fn:=range m.Functions {
+		if !validENGName(fn.Name)||functions[fn.Name] { return fmt.Errorf("invalid or duplicate IR function %q",fn.Name) };functions[fn.Name]=true
+		if !validIRType(fn.Returns) { return fmt.Errorf("function %s has invalid return type %q",fn.Name,fn.Returns) }
+		values:=map[string]IRType{};params:=map[string]bool{}
+		for _,p:=range fn.Parameters { if !validENGName(p.Name)||!validIRType(p.Type)||p.Type==IRVoid||params[p.Name] { return fmt.Errorf("function %s has invalid or duplicate parameter %q",fn.Name,p.Name) };params[p.Name]=true;values[p.Name]=p.Type }
+		if len(fn.Blocks)==0{return fmt.Errorf("function %s has no basic blocks",fn.Name)}
+		blocks:=map[string]bool{}
+		for _,b:=range fn.Blocks {
+			if !validENGName(b.Name)||blocks[b.Name] { return fmt.Errorf("function %s has invalid or duplicate block %q",fn.Name,b.Name) };blocks[b.Name]=true
+			if len(b.Instructions)==0{return fmt.Errorf("function %s block %s is empty",fn.Name,b.Name)}
+			terminated:=false;regions:=[]string{}
+			for i,ins:=range b.Instructions {
+				if terminated{return fmt.Errorf("instruction after terminator in %s/%s",fn.Name,b.Name)}
 				switch ins.Op {
 				case "effect":
-					if ins.Result != "" || ins.Type != IRVoid || len(ins.Args) < 1 {
-						return fmt.Errorf("function %s block %s has invalid effect instruction", fn.Name, block.Name)
-					}
+					if ins.Result!=""||ins.Type!=IRVoid||len(ins.Args)==0{return fmt.Errorf("invalid effect in %s/%s",fn.Name,b.Name)}
 					switch ins.Args[0] {
-					case "if-start":
-						controlDepth++
-						branchStack = append(branchStack, false)
-					case "if-else":
-						if controlDepth == 0 || branchStack[len(branchStack)-1] { return fmt.Errorf("unmatched or duplicate if-else") }
-						branchStack[len(branchStack)-1] = true
-					case "if-end", "repeat-end":
-						if controlDepth == 0 { return fmt.Errorf("unmatched control-flow end %q", ins.Args[0]) }
-						controlDepth--
-						if ins.Args[0] == "if-end" && branchStack[len(branchStack)-1] { return fmt.Errorf("if-end closes a repeat region") }
-						if ins.Args[0] == "repeat-end" && !branchStack[len(branchStack)-1] { return fmt.Errorf("repeat-end closes an if region") }
-						branchStack = branchStack[:len(branchStack)-1]
-					case "repeat-start":
-						controlDepth++
-						branchStack = append(branchStack, true)
-					case "say", "ask":
-						if len(ins.Args) != 2 { return fmt.Errorf("effect %s expects one payload", ins.Args[0]) }
-					case "answer", "if-start", "if-else", "if-end", "repeat-end":
-						if len(ins.Args) != 1 { return fmt.Errorf("effect %s has unexpected payload", ins.Args[0]) }
-					case "repeat-start":
-						if len(ins.Args) != 2 { return fmt.Errorf("repeat-start expects a count") }
-						if _, err := fmt.Sscanf(ins.Args[1], "%d", new(int)); err != nil { return fmt.Errorf("repeat-start has invalid count") }
-					default:
-						return fmt.Errorf("unknown effect %q", ins.Args[0])
+					case "say","ask": if len(ins.Args)!=2{return fmt.Errorf("%s expects one text argument",ins.Args[0])}
+					case "answer": if len(ins.Args)!=1{return fmt.Errorf("answer takes no arguments")}
+					case "if-start": if len(ins.Args)!=1{return fmt.Errorf("if-start takes no arguments")};regions=append(regions,"if")
+					case "if-else": if len(ins.Args)!=1||len(regions)==0||regions[len(regions)-1]!="if"{return fmt.Errorf("unmatched if-else")}
+					case "if-end": if len(ins.Args)!=1||len(regions)==0||regions[len(regions)-1]!="if"{return fmt.Errorf("unmatched if-end")};regions=regions[:len(regions)-1]
+					case "repeat-start": if len(ins.Args)!=2||regionsCount(ins.Args[1])<0{return fmt.Errorf("invalid repeat-start")};regions=append(regions,"repeat")
+					case "repeat-end": if len(ins.Args)!=1||len(regions)==0||regions[len(regions)-1]!="repeat"{return fmt.Errorf("unmatched repeat-end")};regions=regions[:len(regions)-1]
+					default:return fmt.Errorf("unknown IR effect %q",ins.Args[0])
 					}
 				case "const":
-					if !validENGName(ins.Result) || !isScalarIRType(ins.Type) || len(ins.Args) != 1 {
-						return fmt.Errorf("function %s block %s has invalid const instruction", fn.Name, block.Name)
-					}
-				case "add", "sub", "mul":
-					if !validENGName(ins.Result) || !isIntegerIRType(ins.Type) || len(ins.Args) != 2 {
-						return fmt.Errorf("function %s block %s has invalid %s instruction", fn.Name, block.Name, ins.Op)
-					}
-					for _, arg := range ins.Args {
-						if values[arg] != ins.Type {
-							return fmt.Errorf("function %s: %s expects %s operand %q", fn.Name, ins.Op, ins.Type, arg)
-						}
-					}
+					if !validENGName(ins.Result)||!isScalarIRType(ins.Type)||len(ins.Args)!=1{return fmt.Errorf("invalid const instruction")}
+				case "add","sub","mul":
+					if !validENGName(ins.Result)||!isIntegerIRType(ins.Type)||len(ins.Args)!=2{return fmt.Errorf("invalid %s instruction",ins.Op)}
+					for _,a:=range ins.Args{if values[a]!=ins.Type{return fmt.Errorf("%s expects %s operand %q",ins.Op,ins.Type,a)}}
 				case "load":
-					if !validENGName(ins.Result) || ins.Type == IRVoid || !validIRType(ins.Type) || len(ins.Args) != 1 || values[ins.Args[0]] != IRPointer {
-						return fmt.Errorf("function %s block %s has invalid load instruction", fn.Name, block.Name)
-					}
+					if !validENGName(ins.Result)||!validIRType(ins.Type)||ins.Type==IRVoid||len(ins.Args)!=1||values[ins.Args[0]]!=IRPointer{return fmt.Errorf("invalid load instruction")}
 				case "store":
-					if len(ins.Args) != 2 || values[ins.Args[0]] != IRPointer || values[ins.Args[1]] == "" {
-						return fmt.Errorf("function %s block %s has invalid store instruction", fn.Name, block.Name)
-					}
+					if len(ins.Args)!=2||values[ins.Args[0]]!=IRPointer||values[ins.Args[1]]==""{return fmt.Errorf("invalid store instruction")}
 				case "call":
-					if !validENGName(ins.Result) || len(ins.Args) < 1 || !validIRType(ins.Type) {
-						return fmt.Errorf("function %s block %s has invalid call instruction", fn.Name, block.Name)
-					}
+					if !validENGName(ins.Result)||len(ins.Args)<1||!validIRType(ins.Type){return fmt.Errorf("invalid call instruction")}
 				case "return":
-					if ins.Result != "" || len(ins.Args) > 1 {
-						return fmt.Errorf("function %s block %s has invalid return instruction", fn.Name, block.Name)
-					}
-					if fn.Returns == IRVoid && len(ins.Args) != 0 {
-						return fmt.Errorf("function %s returns a value from void function", fn.Name)
-					}
-					if fn.Returns != IRVoid && (len(ins.Args) != 1 || values[ins.Args[0]] != fn.Returns) {
-						return fmt.Errorf("function %s return type mismatch: expected %s", fn.Name, fn.Returns)
-					}
-					terminated = true
-				default:
-					return fmt.Errorf("function %s block %s has unknown IR operation %q", fn.Name, block.Name, ins.Op)
+					if ins.Result!=""||len(ins.Args)>1{return fmt.Errorf("invalid return instruction")}
+					if fn.Returns==IRVoid&&len(ins.Args)!=0{return fmt.Errorf("void function returns a value")}
+					if fn.Returns!=IRVoid&&(len(ins.Args)!=1||values[ins.Args[0]]!=fn.Returns){return fmt.Errorf("function %s return type mismatch",fn.Name)}
+					terminated=true
+				default:return fmt.Errorf("unknown IR operation %q",ins.Op)
 				}
-				if ins.Result != "" {
-					if _, exists := values[ins.Result]; exists {
-						return fmt.Errorf("function %s defines SSA value %q more than once", fn.Name, ins.Result)
-					}
-					values[ins.Result] = ins.Type
-				}
-				if i == len(block.Instructions)-1 && !terminated {
-					return fmt.Errorf("function %s block %s is missing a terminator", fn.Name, block.Name)
-				}
+				if ins.Result!="" { if _,ok:=values[ins.Result];ok{return fmt.Errorf("SSA value %q defined twice",ins.Result)};values[ins.Result]=ins.Type }
+				if i==len(b.Instructions)-1&&!terminated{return fmt.Errorf("function %s block %s is missing a terminator",fn.Name,b.Name)}
 			}
-			if len(block.Instructions) == 0 {
-				return fmt.Errorf("function %s block %s is empty", fn.Name, block.Name)
-			}
+			if len(regions)>0{return fmt.Errorf("function %s has unclosed %s region",fn.Name,regions[len(regions)-1])}
 		}
-		if len(fn.Blocks) == 0 {
-			return fmt.Errorf("function %s has no basic blocks", fn.Name)
-		}
-		if controlDepth != 0 { return fmt.Errorf("function %s has unclosed control-flow region", fn.Name) }
 	}
 	return nil
 }
-
-func validIRType(t IRType) bool {
-	switch t {
-	case IRVoid, IRBool, IRI8, IRI16, IRI32, IRI64, IRU8, IRU16, IRU32, IRU64, IRF32, IRF64, IRPointer, IRText:
-		return true
-	default:
-		return false
-	}
-}
-
-func isIntegerIRType(t IRType) bool {
-	switch t {
-	case IRI8, IRI16, IRI32, IRI64, IRU8, IRU16, IRU32, IRU64:
-		return true
-	default:
-		return false
-	}
-}
-
-func isScalarIRType(t IRType) bool {
-	return t != IRVoid && validIRType(t)
-}
+func regionsCount(s string) int { n,e:=strconv.Atoi(s);if e!=nil||n<0||n>1000000{return -1};return n }
+func validIRType(t IRType)bool{switch t{case IRVoid,IRBool,IRI8,IRI16,IRI32,IRI64,IRU8,IRU16,IRU32,IRU64,IRF32,IRF64,IRPointer,IRText:return true};return false}
+func isIntegerIRType(t IRType)bool{switch t{case IRI8,IRI16,IRI32,IRI64,IRU8,IRU16,IRU32,IRU64:return true};return false}
+func isScalarIRType(t IRType)bool{return t!=IRVoid&&validIRType(t)}
