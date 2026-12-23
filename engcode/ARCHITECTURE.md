@@ -60,14 +60,22 @@ These are design goals, not claims that all targets are implemented today.
 ## Current implementation status
 
 - Existing ENGCODE parser/interpreter: early English-first subset.
-- Existing native executable path: C source generation followed by a host C
-  compiler; it is not yet a direct machine-code backend.
-- Existing web/game path: browser project generation with JavaScript/WebGL;
-  it is not native game execution.
-- New compiler foundation: target-independent typed IR data structures and a
-  verifier. The IR is not yet wired into the parser or executable backends.
-- System/kernel, AI, frontend-native, and backend-native backends: not yet
-  implemented.
+- Typed AST semantic-analysis layer now sits between parsed statements and IR
+  lowering for the currently supported statement subset. It is not yet a
+  complete expression/type system.
+- Target-independent IR data structures and verifier are integrated into the
+  parser-to-IR pipeline.
+- Native game runtime core now provides a deterministic fixed-step world,
+  entity lifecycle, finite-vector validation, and platform interfaces for
+  input, rendering and audio. No concrete GPU/window/audio platform adapter
+  is included yet, so this is not yet a playable graphical game runtime.
+- Existing native executable path still emits C and invokes a host C compiler;
+  direct machine-code generation and object-file emission remain unimplemented.
+- Existing web/game path remains browser project generation with JavaScript/WebGL.
+  A WebAssembly backend is not implemented.
+- Android APK, iOS IPA, Windows/macOS game packaging, and OS/kernel backends
+  remain unimplemented. Cross-building the Go-hosted ENGCODE CLI is not a
+  substitute for compiling ENGCODE programs for those targets.
 
 ## Implementation sequence
 
