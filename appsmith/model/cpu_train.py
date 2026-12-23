@@ -2,10 +2,6 @@
 """CPU-only LoRA fine-tuning for the AppSmith starter model."""
 import argparse, hashlib, json, os
 from pathlib import Path
-import torch
-from peft import LoraConfig, TaskType, get_peft_model
-from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
-
 MODEL_ID = "Qwen/Qwen2.5-Coder-0.5B-Instruct"
 MODEL_REVISION = "ea99d3edbfc6669b8b24cbaa6a98ec0e857f0155"
 MAX_LENGTH = 384
@@ -28,7 +24,7 @@ def load_rows(path):
         raise ValueError(f"Need at least 4 examples; found {len(rows)}")
     return rows
 
-class SFTDataset(torch.utils.data.Dataset):
+class SFTDataset:
     def __init__(self, rows, tokenizer):
         self.items = []
         for row in rows:
@@ -55,6 +51,7 @@ class SFTDataset(torch.utils.data.Dataset):
 class PadCollator:
     def __init__(self, pad_id): self.pad_id = pad_id
     def __call__(self, features):
+        import torch
         width = max(len(x["input_ids"]) for x in features)
         result = {"input_ids": [], "attention_mask": [], "labels": []}
         for item in features:
@@ -77,6 +74,10 @@ def main():
     if args.check_only:
         print("Preflight passed; model weights were not downloaded.")
         return
+
+    import torch
+    from peft import LoraConfig, TaskType, get_peft_model
+    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
 
     os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
     torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
