@@ -87,7 +87,7 @@ func buildHorrorWeb(source, out string) error {
 	if err=os.WriteFile(filepath.Join(out,"src","game.json"),cfg,0644);err!=nil{return err}
 	html:="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\"><meta name=\"theme-color\" content=\"#090c12\"><title>"+p.Title+"</title></head><body><main id=\"root\"></main><script type=\"module\" src=\"/src/main.js\"></script></body></html>"
 	if err=os.WriteFile(filepath.Join(out,"index.html"),[]byte(html),0644);err!=nil{return err}
-	app:="import project from './game.json';\nconst root=document.getElementById('root');\nfunction showError(error){\n console.error('THE LAST LIGHT startup failed',error);\n root.innerHTML='<main style=\"min-height:100vh;display:grid;place-items:center;background:#080b10;color:#eee;font:16px system-ui;padding:24px;text-align:center\"><section><h1>THE LAST LIGHT COULD NOT START</h1><p>The game encountered a startup error. Reload the page after checking your connection and browser graphics support.</p><pre style=\"white-space:pre-wrap;color:#ffb6a8;text-align:left;max-width:760px\"></pre></section></main>';\n root.querySelector('pre').textContent=String(error&&error.stack||error);\n}\nvoid (async()=>{\n try { const game=await import('./horror.js'); game.startHorror(project,root); }\n catch(error) { showError(error); }\n})();\nwindow.addEventListener('error',event=>showError(event.error||event.message));\nwindow.addEventListener('unhandledrejection',event=>showError(event.reason));\n";
+	app:="import project from './game.json';\nconst root=document.getElementById('root');\nfunction showError(error){\n console.error('THE LAST LIGHT startup failed at '+(window.__lastLightStage||'unknown stage'),error);\n root.innerHTML='<main style=\"min-height:100vh;display:grid;place-items:center;background:#080b10;color:#eee;font:16px system-ui;padding:24px;text-align:center\"><section><h1>THE LAST LIGHT COULD NOT START</h1><p>The game encountered a startup error. Reload the page after checking your connection and browser graphics support.</p><pre style=\"white-space:pre-wrap;color:#ffb6a8;text-align:left;max-width:760px\"></pre></section></main>';\n root.querySelector('pre').textContent='Startup stage: '+(window.__lastLightStage||'unknown')+'\\n'+String(error&&error.stack||error);\n}\nvoid (async()=>{\n try { const game=await import('./horror.js'); game.startHorror(project,root); }\n catch(error) { showError(error); }\n})();\nwindow.addEventListener('error',event=>showError(event.error||event.message));\nwindow.addEventListener('unhandledrejection',event=>showError(event.reason));\n";
 	if err=os.WriteFile(filepath.Join(out,"src","main.js"),[]byte(app),0644);err!=nil{return err}
 	pkg:="{\"name\":\"engcode-last-light\",\"private\":true,\"type\":\"module\",\"scripts\":{\"dev\":\"vite --host 0.0.0.0\",\"build\":\"vite build\",\"preview\":\"vite preview --host 0.0.0.0\"},\"dependencies\":{\"three\":\"^0.180.0\",\"vite\":\"^6.0.0\"}}"
 	if err=os.WriteFile(filepath.Join(out,"package.json"),[]byte(pkg),0644);err!=nil{return err}
@@ -116,10 +116,13 @@ export function startHorror(p, root) {
  p.spawn=point(p.spawn,{x:0,y:1.7,z:9});
  p.exit=point(p.exit,{x:0,y:0,z:-39});
  p.shards=p.shards.map(v=>point(v,{x:0,y:1.1,z:-8}));
+ window.__lastLightStage='scene creation';
  const wrap=document.createElement('div');wrap.className='game';root.append(wrap);
  const scene=new THREE.Scene();scene.background=new THREE.Color(p.fog||'#11151d');scene.fog=new THREE.FogExp2(p.fog||'#11151d',.026);
+ window.__lastLightStage='camera creation';
  const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,180);camera.position.set(p.spawn.x,p.spawn.y,p.spawn.z);
  let renderer;
+ window.__lastLightStage='WebGL renderer creation';
  try {
   renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power',failIfMajorPerformanceCaveat:false});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));
@@ -132,21 +135,28 @@ export function startHorror(p, root) {
   wrap.innerHTML='<div class="overlay"><div class="panel"><div class="eyebrow">GRAPHICS INITIALISATION</div><h1>3D NOT AVAILABLE</h1><p>This browser could not start WebGL graphics. Update your browser, enable hardware acceleration, and reload the game.</p><p style="font-size:11px;opacity:.65">Renderer error: '+String(error&&error.message||error)+'</p></div></div>';
   return wrap;
  }
+ window.__lastLightStage='lighting setup';
  scene.add(new THREE.HemisphereLight(0x8995a2,0x15120e,.42));
  const moon=new THREE.DirectionalLight(0x9caecb,.62);moon.position.set(-12,22,8);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);scene.add(moon);
  const torch=new THREE.SpotLight(0xffe6bb,42,23,Math.PI/7,.48,1.3);torch.position.copy(camera.position);torch.target.position.set(0,0,-1);camera.add(torch);camera.add(torch.target);scene.add(camera);
+ window.__lastLightStage='ground and path setup';
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),new THREE.MeshStandardMaterial({color:0x242821,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=0;ground.receiveShadow=true;scene.add(ground);
  const path=new THREE.Mesh(new THREE.PlaneGeometry(4.4,100),new THREE.MeshStandardMaterial({color:0x39362f,roughness:1}));path.rotation.x=-Math.PI/2;path.position.set(0,.012,-20);scene.add(path);
+ window.__lastLightStage='graveyard environment setup';
  const wallMat=c=>new THREE.MeshStandardMaterial({color:c||'#353a3a',roughness:.96});
  for(const w of (p.walls||[])){const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.h,w.d),wallMat(w.color));m.position.set(w.x,w.y+w.h/2,w.z);m.castShadow=true;m.receiveShadow=true;scene.add(m)}
  function grave(x,z){const g=new THREE.Group();const stone=new THREE.Mesh(new THREE.BoxGeometry(.8,.95,.18),new THREE.MeshStandardMaterial({color:0x51534d,roughness:1}));stone.position.y=.48;stone.castShadow=true;g.add(stone);const cap=new THREE.Mesh(new THREE.BoxGeometry(.82,.18,.2),wallMat('#66665d'));cap.position.y=.98;g.add(cap);g.position.set(x,0,z);scene.add(g)}
  for(let i=0;i<24;i++){const z=-3-(i%12)*3.1;const side=i%2?1:-1;grave(side*(3.4+(i%3)*1.5),z)}
  function tree(x,z,s=1){const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13*s,.24*s,3.8*s,6),wallMat('#29251f'));trunk.position.y=1.9*s;trunk.castShadow=true;group.add(trunk);for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.035*s,.11*s,2.1*s,5),wallMat('#29251f'));b.position.set((i-1.5)*.24*s,3.15*s,-.1*s);b.rotation.z=(i-1.5)*-.42;b.castShadow=true;group.add(b)}group.position.set(x,0,z);scene.add(group)}
  for(let i=0;i<18;i++){tree((i%2?1:-1)*(8+(i%4)*2),-i*3.1-2,.8+(i%3)*.18)}
+ window.__lastLightStage='gate setup';
  const gate=new THREE.Group();const gateMat=wallMat('#5c5547');for(const x of [-2,2]){const post=new THREE.Mesh(new THREE.BoxGeometry(.35,3.5,.4),gateMat);post.position.set(x,1.75,0);gate.add(post)}const lintel=new THREE.Mesh(new THREE.BoxGeometry(4.4,.35,.45),gateMat);lintel.position.y=3.45;gate.add(lintel);for(let x=-1.5;x<=1.51;x+=.5){const bar=new THREE.Mesh(new THREE.BoxGeometry(.09,2.8,.12),wallMat('#302d2a'));bar.position.set(x,1.4,0);gate.add(bar)}gate.position.set(p.exit.x,0,p.exit.z);scene.add(gate);
+ window.__lastLightStage='GLTF model loader setup';
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);const loaded=[];
  for(const a of (p.models||[])){loader.load(a.url,g=>{const model=g.scene;model.position.set(a.x,a.y,a.z);model.scale.setScalar(a.scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(model);loaded.push({name:a.name,model,mixer:g.animations.length?new THREE.AnimationMixer(model):null,clips:g.animations||[]});if(loaded.at(-1).mixer&&g.animations.length)loaded.at(-1).mixer.clipAction(g.animations[0]).play()},undefined,err=>console.warn('Could not load model '+a.name,err))}
+ window.__lastLightStage='fragment setup';
  const shards=[];for(const pos of p.shards){const group=new THREE.Group();const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.22,.1),new THREE.MeshStandardMaterial({color:0xffd98b,emissive:0xffa52d,emissiveIntensity:2.2,roughness:.24}));group.add(crystal);const glow=new THREE.PointLight(0xffb84d,2.1,4);group.add(glow);group.position.set(pos.x,pos.y,pos.z);scene.add(group);shards.push({group,taken:false})}
+ window.__lastLightStage='HUD and controls setup';
  let yaw=0,pitch=0,started=false,ended=false,won=false,keys={},touchKeys={},collected=0,last=0,elapsed=0,ghost=null;
  const hud=document.createElement('div');hud.className='hud';hud.innerHTML='<div class="top"><div class="objective"></div><div class="count">FRAGMENTS 0 / '+shards.length+'</div></div><div class="cross"></div><div class="bottom"><span class="hint">WASD / ARROWS · MOUSE TO LOOK</span><span class="clock">THE GROUNDS ARE QUIET</span></div>';wrap.append(hud);
  const objective=hud.querySelector('.objective');objective.textContent=p.objective;
@@ -167,8 +177,9 @@ export function startHorror(p, root) {
  }
  for(const item of loaded)if(item.mixer)item.mixer.update(dt);
  renderer.render(scene,camera)}
+ window.__lastLightStage='animation startup';
  requestAnimationFrame(animate);
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+ window.__lastLightStage='ready';
  return wrap;
-}
-`
+}`
