@@ -185,3 +185,11 @@ The CI workflow runs those same build stages on GitHub's Ubuntu runner: Go tests
 ### English syntax dictionary
 
 See `language/english-lexicon.txt`. It documents the supported command vocabulary and synonyms. ENGCODE deliberately uses a grammar rather than attempting to scrape every word in an English dictionary: a raw dictionary contains names, inflections, ambiguous words, and words that do not define executable instructions. The compiler must know what each phrase means in a particular instruction pattern. Vocabulary additions therefore need grammar rules and tests.
+
+## Targets and library catalog
+
+Run `./bin/engcode libs` to list the supported/candidate library catalog. Catalog entries are not proof that a binding is implemented; see [LIBRARIES.md](LIBRARIES.md) for backend status and [TARGETS.md](TARGETS.md) for the compiler roadmap.
+
+The existing web compiler is a browser export target. It generates a Vite project and browser-side code; it is not native execution.
+
+GitHub Actions also cross-builds the Go-hosted ENGCODE CLI/runtime for Linux ARM64 and Android ARM64. Those artifacts are **runtime distributions**, not ARM64 machine-code builds of each `.eng` game. The current `engcode build` still uses a C toolchain. A direct ARM64 code generator, native 2D/3D APIs, Android app packaging, and iOS/Xcode integration remain future implementation work. iOS app signing and final packaging require macOS with Xcode.
