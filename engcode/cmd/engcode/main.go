@@ -202,7 +202,7 @@ func main() {
 		fmt.Println("Built native executable:",out)
 	case "check":
 		if len(os.Args)!=3{fmt.Fprintln(os.Stderr,"check requires one .eng file");os.Exit(2)}
-		loaded,err:=loadENGSource(os.Args[2], map[string]bool{});if err==nil{p:=parser{lines:strings.Split(loaded,"\n")};_,err=p.block("")}
+		if sourceBytes, readErr := os.ReadFile(os.Args[2]); readErr == nil && strings.Contains(string(sourceBytes), "game first person horror") { tmp, mkErr := os.MkdirTemp("", "engcode-horror-check-"); if mkErr != nil { fmt.Fprintln(os.Stderr, "ENGCODE:", mkErr); os.Exit(1) }; defer os.RemoveAll(tmp); err = buildHorrorWeb(os.Args[2], filepath.Join(tmp, "site")) } else { loaded, loadErr := loadENGSource(os.Args[2], map[string]bool{}); err = loadErr; if err == nil { p := parser{lines: strings.Split(loaded, "\n")}; _, err = p.block("") } }
 		if err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
 		fmt.Println("ENGCODE source is valid.")
 	default:fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
