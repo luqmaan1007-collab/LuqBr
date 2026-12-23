@@ -95,6 +95,17 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 	var expanded strings.Builder
 	for lineNo, raw := range strings.Split(string(data), "\n") {
 		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(strings.ToLower(trimmed), "use package ") {
+			spec:=strings.TrimSpace(trimmed[len("use package "):])
+			if len(spec)<2||spec[0]!='"'||spec[len(spec)-1]!='"' { return "",fmt.Errorf("%s:%d: use package expects a quoted package name",path,lineNo+1) }
+			name:=spec[1:len(spec)-1];if !validPackageName(name) { return "",fmt.Errorf("%s:%d: invalid package name %q",path,lineNo+1,name) }
+			root,rootErr:=projectRootFor(absolute);if rootErr!=nil{return "",fmt.Errorf("%s:%d: %w",path,lineNo+1,rootErr)}
+			manifest,manifestErr:=readPackageManifest(filepath.Join(root,"engcode.json"));if manifestErr!=nil{return "",manifestErr}
+			if _,ok:=manifest.Dependencies[name];!ok{return "",fmt.Errorf("%s:%d: package %q is not declared; run 'engcode pkg add'",path,lineNo+1,name)}
+			pkgPath:=filepath.Join(root,".engcode","packages",name,"package.eng")
+			included,includeErr:=loadENGSource(pkgPath,stack);if includeErr!=nil{return "",fmt.Errorf("%s:%d: package %q: %w",path,lineNo+1,name,includeErr)}
+			expanded.WriteString(included);if !strings.HasSuffix(included,"\n"){expanded.WriteByte('\n')};continue
+		}
 		if strings.HasPrefix(strings.ToLower(trimmed), "include ") {
 			spec := strings.TrimSpace(trimmed[len("include "):])
 			if len(spec) < 2 || spec[0] != '"' || spec[len(spec)-1] != '"' {
@@ -117,6 +128,7 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 
 func compile(src,out string) error {
 	loaded,err:=loadENGSource(src, map[string]bool{});if err!=nil{return err}
+	loaded,err=expandENGDeclarations(loaded);if err!=nil{return err}
 	p:=parser{lines:strings.Split(loaded,"\n")}
 	ast,err:=p.block("");if err!=nil{return err}
 	var c bytes.Buffer
@@ -157,6 +169,7 @@ func runStatements(stmts []statement, in *bufio.Reader, out *os.File, answer *st
 func runSource(source string) error {
 	loaded, err := loadENGSource(source, map[string]bool{})
 	if err != nil { return err }
+	loaded,err=expandENGDeclarations(loaded);if err!=nil{return err}
 	p := parser{lines: strings.Split(loaded, "\n")}
 	ast, err := p.block("")
 	if err != nil { return err }
@@ -188,11 +201,15 @@ func listLibraries() error {
 }
 
 func main() {
+	if len(os.Args)>=2 && os.Args[1]=="pkg" {
+		if err:=packageCommand(os.Args[2:]);err!=nil { fmt.Fprintln(os.Stderr,"ENGCODE packages:",err);os.Exit(1) }
+		return
+	}
 	if len(os.Args)==2 && os.Args[1]=="libs" {
 		if err:=listLibraries(); err!=nil { fmt.Fprintln(os.Stderr,"ENGCODE:",err); os.Exit(1) }
 		return
 	}
-	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode libs | engcode run <file.eng> | engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
+	if len(os.Args)<3{fmt.Fprintln(os.Stderr,"ENGCODE — English-first programming\nUsage: engcode libs | engcode pkg init|add|install|list | engcode run <file.eng> | engcode build <file.eng> [-o program] | engcode check <file.eng> | engcode web build <file.eng> [-o directory]");os.Exit(2)}
 	if os.Args[1]=="web" { if len(os.Args)<4 || os.Args[2]!="build" { fmt.Fprintln(os.Stderr,"usage: engcode web build <file.eng> [-o directory]");os.Exit(2) }; out:="site"; for i:=4;i<len(os.Args);i++ { if os.Args[i]=="-o" && i+1<len(os.Args) { out=os.Args[i+1];i++ } else { fmt.Fprintln(os.Stderr,"unexpected argument:",os.Args[i]);os.Exit(2) } }; if err:=buildWeb(os.Args[3],out);err!=nil {fmt.Fprintln(os.Stderr,"ENGCODE web:",err);os.Exit(1)};fmt.Println("Built ENGCODE web project:",out);return }
 	switch os.Args[1] {
 	case "run":
@@ -207,7 +224,7 @@ func main() {
 	case "check":
 		var err error
 		if len(os.Args)!=3{fmt.Fprintln(os.Stderr,"check requires one .eng file");os.Exit(2)}
-		if sourceBytes, readErr := os.ReadFile(os.Args[2]); readErr == nil && strings.Contains(string(sourceBytes), "game first person horror") { tmp, mkErr := os.MkdirTemp("", "engcode-horror-check-"); if mkErr != nil { fmt.Fprintln(os.Stderr, "ENGCODE:", mkErr); os.Exit(1) }; defer os.RemoveAll(tmp); err = buildHorrorWeb(os.Args[2], filepath.Join(tmp, "site")) } else { loaded, loadErr := loadENGSource(os.Args[2], map[string]bool{}); err = loadErr; if err == nil { p := parser{lines: strings.Split(loaded, "\n")}; _, err = p.block("") } }
+		if sourceBytes, readErr := os.ReadFile(os.Args[2]); readErr == nil && strings.Contains(string(sourceBytes), "game first person horror") { tmp, mkErr := os.MkdirTemp("", "engcode-horror-check-"); if mkErr != nil { fmt.Fprintln(os.Stderr, "ENGCODE:", mkErr); os.Exit(1) }; defer os.RemoveAll(tmp); err = buildHorrorWeb(os.Args[2], filepath.Join(tmp, "site")) } else { loaded, loadErr := loadENGSource(os.Args[2], map[string]bool{}); err = loadErr; if err == nil { loaded,err=expandENGDeclarations(loaded) }; if err == nil { p := parser{lines: strings.Split(loaded, "\n")}; _, err = p.block("") } }
 		if err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
 		fmt.Println("ENGCODE source is valid.")
 	default:fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
