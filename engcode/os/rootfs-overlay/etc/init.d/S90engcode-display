@@ -1,0 +1,12 @@
+#!/bin/sh
+case "$1" in
+ start)
+  if [ -c /dev/fb0 ] && [ -x /usr/bin/engcode-display ]; then
+   /usr/bin/engcode-display >/var/log/engcode-display.log 2>&1 &
+   echo $! >/var/run/engcode-display.pid
+  fi;;
+ stop)
+  if [ -r /var/run/engcode-display.pid ]; then kill "$(cat /var/run/engcode-display.pid)" 2>/dev/null || true; rm -f /var/run/engcode-display.pid; fi;;
+ restart) "$0" stop; "$0" start;;
+esac
+exit 0
