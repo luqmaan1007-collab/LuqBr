@@ -1,0 +1,163 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type horrorModel struct {
+	Name string `json:"name"`
+	URL string `json:"url"`
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	Z float64 `json:"z"`
+	Scale float64 `json:"scale"`
+}
+type horrorPoint struct { X float64 `json:"x"`; Y float64 `json:"y"`; Z float64 `json:"z"` }
+type horrorWall struct { X float64 `json:"x"`; Y float64 `json:"y"`; Z float64 `json:"z"`; W float64 `json:"w"`; H float64 `json:"h"`; D float64 `json:"d"`; Color string `json:"color"` }
+type horrorConfig struct {
+	Title string `json:"title"`
+	Width int `json:"width"`
+	Height int `json:"height"`
+	Fog string `json:"fog"`
+	Speed float64 `json:"speed"`
+	Spawn horrorPoint `json:"spawn"`
+	Models []horrorModel `json:"models"`
+	Shards []horrorPoint `json:"shards"`
+	Walls []horrorWall `json:"walls"`
+	Exit horrorPoint `json:"exit"`
+	Objective string `json:"objective"`
+}
+
+func buildHorrorWeb(source, out string) error {
+	data, err := os.ReadFile(source)
+	if err != nil { return err }
+	p := horrorConfig{Title:"THE LAST LIGHT", Width:1280, Height:720, Fog:"#11151d", Speed:4.2, Spawn:horrorPoint{Y:1.7,Z:9}, Exit:horrorPoint{Z:-39}, Objective:"Find all three lantern fragments, then reach the gate."}
+	for lineNo, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") { continue }
+		f := strings.Fields(line)
+		number := func(index int) (float64,error) { if index >= len(f) { return 0,fmt.Errorf("line %d: missing number",lineNo+1) }; v,e:=strconv.ParseFloat(f[index],64); if e!=nil{return 0,fmt.Errorf("line %d: invalid number %q",lineNo+1,f[index])}; return v,nil }
+		switch {
+		case strings.HasPrefix(line,"use "):
+			lib:=strings.TrimSpace(strings.TrimPrefix(line,"use "))
+			if lib!="Web" && lib!="Graphics3D" && lib!="Game" { return fmt.Errorf("line %d: unsupported horror-game library %q",lineNo+1,lib) }
+		case strings.HasPrefix(line,"window "):
+			v,e:=strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line,"window ")));if e!=nil{return fmt.Errorf("line %d: window title must be quoted",lineNo+1)};p.Title=v
+		case strings.HasPrefix(line,"canvas "):
+			if len(f)!=3{return fmt.Errorf("line %d: canvas WIDTH HEIGHT",lineNo+1)}
+			w,e:=strconv.Atoi(f[1]);if e!=nil{return fmt.Errorf("line %d: invalid canvas width",lineNo+1)}
+			h,e:=strconv.Atoi(f[2]);if e!=nil{return fmt.Errorf("line %d: invalid canvas height",lineNo+1)}
+			if w<320||w>4096||h<240||h>4096{return fmt.Errorf("line %d: canvas dimensions out of range",lineNo+1)}
+			p.Width,p.Height=w,h
+		case strings.HasPrefix(line,"game "):
+			if line!="game first person horror"{return fmt.Errorf("line %d: expected game first person horror",lineNo+1)}
+		case strings.HasPrefix(line,"fog "):
+			p.Fog=strings.TrimSpace(strings.TrimPrefix(line,"fog "))
+		case strings.HasPrefix(line,"speed "):
+			v,e:=number(1);if e!=nil||v<1||v>12{return fmt.Errorf("line %d: speed must be 1..12",lineNo+1)};p.Speed=v
+		case strings.HasPrefix(line,"spawn "):
+			if len(f)!=4{return fmt.Errorf("line %d: spawn X Y Z",lineNo+1)}
+			v:=[]*float64{&p.Spawn.X,&p.Spawn.Y,&p.Spawn.Z};for i:=range v{n,e:=number(i+1);if e!=nil{return e};*v[i]=n}
+		case strings.HasPrefix(line,"model "):
+			if len(f)!=7{return fmt.Errorf("line %d: model NAME \"URL\" X Y Z SCALE",lineNo+1)}
+			url,e:=strconv.Unquote(f[2]);if e!=nil||!(strings.HasPrefix(url,"https://")||strings.HasPrefix(url,"./")){return fmt.Errorf("line %d: model URL must be HTTPS or a local relative path",lineNo+1)}
+			m:=horrorModel{Name:f[1],URL:url};vals:=[]*float64{&m.X,&m.Y,&m.Z,&m.Scale};for i:=range vals{n,e:=number(i+3);if e!=nil{return e};*vals[i]=n};if m.Scale<=0||m.Scale>20{return fmt.Errorf("line %d: model scale must be 0..20",lineNo+1)};p.Models=append(p.Models,m)
+		case strings.HasPrefix(line,"shard "):
+			if len(f)!=4{return fmt.Errorf("line %d: shard X Y Z",lineNo+1)}
+			pt:=horrorPoint{};vals:=[]*float64{&pt.X,&pt.Y,&pt.Z};for i:=range vals{n,e:=number(i+1);if e!=nil{return e};*vals[i]=n};p.Shards=append(p.Shards,pt)
+		case strings.HasPrefix(line,"wall "):
+			if len(f)!=8{return fmt.Errorf("line %d: wall X Y Z WIDTH HEIGHT DEPTH COLOR",lineNo+1)}
+			w:=horrorWall{Color:f[7]};vals:=[]*float64{&w.X,&w.Y,&w.Z,&w.W,&w.H,&w.D};for i:=range vals{n,e:=number(i+1);if e!=nil{return e};*vals[i]=n};if w.W<=0||w.H<=0||w.D<=0{return fmt.Errorf("line %d: wall dimensions must be positive",lineNo+1)};p.Walls=append(p.Walls,w)
+		case strings.HasPrefix(line,"exit "):
+			if len(f)!=4{return fmt.Errorf("line %d: exit X Y Z",lineNo+1)}
+			vals:=[]*float64{&p.Exit.X,&p.Exit.Y,&p.Exit.Z};for i:=range vals{n,e:=number(i+1);if e!=nil{return e};*vals[i]=n}
+		case strings.HasPrefix(line,"objective "):
+			v,e:=strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line,"objective ")));if e!=nil{return fmt.Errorf("line %d: objective text must be quoted",lineNo+1)};p.Objective=v
+		default:return fmt.Errorf("line %d: unknown horror-game instruction %q",lineNo+1,line)
+		}
+	}
+	if len(p.Shards)<1{return fmt.Errorf("horror game needs at least one shard")}
+	if err=os.MkdirAll(filepath.Join(out,"src"),0755);err!=nil{return err}
+	cfg,err:=json.MarshalIndent(p,"","  ");if err!=nil{return err}
+	if err=os.WriteFile(filepath.Join(out,"src","game.json"),cfg,0644);err!=nil{return err}
+	html:="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\"><meta name=\"theme-color\" content=\"#090c12\"><title>"+p.Title+"</title></head><body><main id=\"root\"></main><script type=\"module\" src=\"/src/main.js\"></script></body></html>"
+	if err=os.WriteFile(filepath.Join(out,"index.html"),[]byte(html),0644);err!=nil{return err}
+	app:="import project from './game.json';\nimport { startHorror } from './horror.js';\nstartHorror(project, document.getElementById('root'));\n"
+	if err=os.WriteFile(filepath.Join(out,"src","main.js"),[]byte(app),0644);err!=nil{return err}
+	pkg:="{\"name\":\"engcode-last-light\",\"private\":true,\"type\":\"module\",\"scripts\":{\"dev\":\"vite --host 0.0.0.0\",\"build\":\"vite build\",\"preview\":\"vite preview --host 0.0.0.0\"},\"dependencies\":{\"three\":\"^0.180.0\",\"vite\":\"^6.0.0\"}}"
+	if err=os.WriteFile(filepath.Join(out,"package.json"),[]byte(pkg),0644);err!=nil{return err}
+	vite:="import { defineConfig } from 'vite';\nexport default defineConfig({});\n"
+	if err=os.WriteFile(filepath.Join(out,"vite.config.js"),[]byte(vite),0644);err!=nil{return err}
+	if err=os.WriteFile(filepath.Join(out,"src","horror.js"),[]byte(horrorRuntime),0644);err!=nil{return err}
+	return nil
+}
+
+const horrorRuntime = `import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+
+const css = document.createElement('style');
+css.textContent = `
+*{box-sizing:border-box}html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;background:#080b10;color:#e8e4dc;font-family:Georgia,serif}
+#root{position:relative}.game{position:absolute;inset:0}.game canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;inset:0;pointer-events:none;padding:18px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 2px 8px #000}
+.top{display:flex;justify-content:space-between;gap:12px;font:12px system-ui;letter-spacing:2px;text-transform:uppercase}.objective{max-width:320px;color:#d9d2c3}
+.cross{position:absolute;left:50%;top:50%;width:7px;height:7px;border:1px solid #e8dfc7;border-radius:50%;opacity:.7;transform:translate(-50%,-50%)}
+.bottom{display:flex;justify-content:space-between;align-items:end;font:12px system-ui;letter-spacing:1px;color:#e5d9bd}
+.overlay{position:absolute;inset:0;background:radial-gradient(ellipse,#151b22dd,#030508f5);display:grid;place-items:center;padding:24px;text-align:center}
+.panel{max-width:560px}.eyebrow{font:11px system-ui;letter-spacing:5px;color:#b9a477}.panel h1{font-size:clamp(38px,8vw,76px);font-weight:normal;letter-spacing:5px;margin:16px 0;color:#e9e1d0}.panel p{font:15px/1.7 system-ui;color:#b8b7b2}.panel button{pointer-events:auto;background:#b89a65;color:#111;border:0;padding:14px 28px;font: bold 12px system-ui;letter-spacing:3px;margin-top:18px;cursor:pointer}
+.touch{position:absolute;bottom:22px;left:20px;display:none;gap:8px;pointer-events:auto}.touch button{width:54px;height:54px;border:1px solid #d5c69b66;background:#10151a99;color:#fff;border-radius:50%;font:16px system-ui;touch-action:none}
+@media(pointer:coarse){.touch{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px)}.touch button:nth-child(1){grid-column:2}.touch button:nth-child(2){grid-column:1;grid-row:2}.touch button:nth-child(3){grid-column:2;grid-row:2}.touch button:nth-child(4){grid-column:3;grid-row:2}}
+`;
+document.head.append(css);
+
+export function startHorror(p, root) {
+ const wrap=document.createElement('div');wrap.className='game';root.append(wrap);
+ const scene=new THREE.Scene();scene.background=new THREE.Color(p.fog||'#11151d');scene.fog=new THREE.FogExp2(p.fog||'#11151d',.026);
+ const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,180);camera.position.set(p.spawn.x,p.spawn.y,p.spawn.z);
+ const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;wrap.append(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0x8995a2,0x15120e,.42));
+ const moon=new THREE.DirectionalLight(0x9caecb,.62);moon.position.set(-12,22,8);moon.castShadow=true;moon.shadow.mapSize.set(1024,1024);scene.add(moon);
+ const torch=new THREE.SpotLight(0xffe6bb,42,23,Math.PI/7,.48,1.3);torch.position.copy(camera.position);torch.target.position.set(0,0,-1);camera.add(torch);camera.add(torch.target);scene.add(camera);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),new THREE.MeshStandardMaterial({color:0x242821,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=0;ground.receiveShadow=true;scene.add(ground);
+ const path=new THREE.Mesh(new THREE.PlaneGeometry(4.4,100),new THREE.MeshStandardMaterial({color:0x39362f,roughness:1}));path.rotation.x=-Math.PI/2;path.position.set(0,.012,-20);scene.add(path);
+ const wallMat=c=>new THREE.MeshStandardMaterial({color:c||'#353a3a',roughness:.96});
+ for(const w of (p.walls||[])){const m=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.h,w.d),wallMat(w.color));m.position.set(w.x,w.y+w.h/2,w.z);m.castShadow=true;m.receiveShadow=true;scene.add(m)}
+ function grave(x,z){const g=new THREE.Group();const stone=new THREE.Mesh(new THREE.BoxGeometry(.8,.95,.18),new THREE.MeshStandardMaterial({color:0x51534d,roughness:1}));stone.position.y=.48;stone.castShadow=true;g.add(stone);const cap=new THREE.Mesh(new THREE.BoxGeometry(.82,.18,.2),wallMat('#66665d'));cap.position.y=.98;g.add(cap);g.position.set(x,0,z);scene.add(g)}
+ for(let i=0;i<24;i++){const z=-3-(i%12)*3.1;const side=i%2?1:-1;grave(side*(3.4+(i%3)*1.5),z)}
+ function tree(x,z,s=1){const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13*s,.24*s,3.8*s,6),wallMat('#29251f'));trunk.position.y=1.9*s;trunk.castShadow=true;group.add(trunk);for(let i=0;i<4;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.035*s,.11*s,2.1*s,5),wallMat('#29251f'));b.position.set((i-1.5)*.24*s,3.15*s,-.1*s);b.rotation.z=(i-1.5)*-.42;b.castShadow=true;group.add(b)}group.position.set(x,0,z);scene.add(group)}
+ for(let i=0;i<18;i++){tree((i%2?1:-1)*(8+(i%4)*2),-i*3.1-2,.8+(i%3)*.18)}
+ const gate=new THREE.Group();const gateMat=wallMat('#5c5547');for(const x of [-2,2]){const post=new THREE.Mesh(new THREE.BoxGeometry(.35,3.5,.4),gateMat);post.position.set(x,1.75,0);gate.add(post)}const lintel=new THREE.Mesh(new THREE.BoxGeometry(4.4,.35,.45),gateMat);lintel.position.y=3.45;gate.add(lintel);for(let x=-1.5;x<=1.51;x+=.5){const bar=new THREE.Mesh(new THREE.BoxGeometry(.09,2.8,.12),wallMat('#302d2a'));bar.position.set(x,1.4,0);gate.add(bar)}gate.position.set(p.exit.x,0,p.exit.z);scene.add(gate);
+ const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);const loaded=[];
+ for(const a of (p.models||[])){loader.load(a.url,g=>{const model=g.scene;model.position.set(a.x,a.y,a.z);model.scale.setScalar(a.scale);model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});scene.add(model);loaded.push({name:a.name,model,mixer:g.animations.length?new THREE.AnimationMixer(model):null,clips:g.animations||[]});if(loaded.at(-1).mixer&&g.animations.length)loaded.at(-1).mixer.clipAction(g.animations[0]).play()},undefined,err=>console.warn('Could not load model '+a.name,err))}
+ const shards=[];for(const pos of p.shards){const group=new THREE.Group();const crystal=new THREE.Mesh(new THREE.OctahedronGeometry(.22,.1),new THREE.MeshStandardMaterial({color:0xffd98b,emissive:0xffa52d,emissiveIntensity:2.2,roughness:.24}));group.add(crystal);const glow=new THREE.PointLight(0xffb84d,2.1,4);group.add(glow);group.position.set(pos.x,pos.y,pos.z);scene.add(group);shards.push({group,taken:false})}
+ let yaw=0,pitch=0,started=false,ended=false,won=false,keys={},touchKeys={},collected=0,last=0,elapsed=0,ghost=null;
+ const hud=document.createElement('div');hud.className='hud';hud.innerHTML='<div class="top"><div class="objective"></div><div class="count">FRAGMENTS 0 / '+shards.length+'</div></div><div class="cross"></div><div class="bottom"><span class="hint">WASD / ARROWS · MOUSE TO LOOK</span><span class="clock">THE GROUNDS ARE QUIET</span></div>';wrap.append(hud);
+ const objective=hud.querySelector('.objective');objective.textContent=p.objective;
+ const overlay=document.createElement('div');overlay.className='overlay';overlay.innerHTML='<div class="panel"><div class="eyebrow">A QUIET PLACE · A LONG NIGHT</div><h1>'+p.title+'</h1><p>Three lantern fragments are scattered through the graveyard. Find them and reach the old gate. Keep your light close.</p><p>Desktop: WASD to move, mouse to look. Phone: use the touch pad and drag the screen to look.</p><button>ENTER THE GROUNDS</button></div>';wrap.append(overlay);
+ overlay.querySelector('button').addEventListener('click',()=>{started=true;overlay.remove();if(renderer.domElement.requestPointerLock&&matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock()});
+ const pad=document.createElement('div');pad.className='touch';pad.innerHTML='<button data-k="w">▲</button><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button>';wrap.append(pad);
+ pad.querySelectorAll('button').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();touchKeys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>touchKeys[k]=false))});
+ addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault()});
+ addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+ let dragging=false,px=0,py=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){dragging=true;px=e.clientX;py=e.clientY}});addEventListener('pointerup',()=>dragging=false);renderer.domElement.addEventListener('pointermove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch-=e.movementY*.0018}else if(dragging){yaw-=(e.clientX-px)*.004;pitch-=(e.clientY-py)*.003;px=e.clientX;py=e.clientY}});
+ document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch-=e.movementY*.0018}});
+ function finishScreen(success){ended=true;won=success;document.exitPointerLock?.();overlay.innerHTML='<div class="panel"><div class="eyebrow">'+(success?'THE LIGHTS REMEMBER':'THE NIGHT CONTINUES')+'</div><h1>'+(success?'YOU FOUND THE WAY':'LOST IN THE FOG')+'</h1><p>'+(success?'The gate opens. The graveyard falls quiet.':'The fragments are still out there. Take a breath and try again.')+'</p><button>PLAY AGAIN</button></div>';wrap.append(overlay);overlay.querySelector('button').addEventListener('click',()=>location.reload())}
+ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-(last||now))/1000);last=now;if(started&&!ended){elapsed+=dt;const forward=(keys.w||keys.arrowup||touchKeys.w?1:0)-(keys.s||keys.arrowdown||touchKeys.s?1:0);const side=(keys.d||keys.arrowright||touchKeys.d?1:0)-(keys.a||keys.arrowleft||touchKeys.a?1:0);const dir=new THREE.Vector3(side,0,-forward);if(dir.lengthSq())dir.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);camera.position.addScaledVector(dir,p.speed*dt);camera.position.y=1.7;camera.rotation.order='YXZ';camera.rotation.set(Math.max(-1.25,Math.min(1.25,pitch)),yaw,0);
+ for(let i=0;i<shards.length;i++){const s=shards[i];if(s.taken)continue;s.group.rotation.y+=dt*.8;s.group.position.y+=Math.sin(elapsed*2+i)*.0015;if(camera.position.distanceTo(s.group.position)<1.25){s.taken=true;scene.remove(s.group);collected++;hud.querySelector('.count').textContent='FRAGMENTS '+collected+' / '+shards.length;hud.querySelector('.hint').textContent='A FRAGMENT GLOWS IN YOUR HAND'}} 
+ const ghostItem=loaded.find(x=>x.name.toLowerCase()==='ghost');if(ghostItem&&collected>0){ghost=ghostItem.model;const toPlayer=new THREE.Vector3(camera.position.x-ghost.position.x,0,camera.position.z-ghost.position.z);const d=toPlayer.length();if(d>4.5&&d<38){toPlayer.normalize();ghost.position.addScaledVector(toPlayer,dt*(.45+collected*.16));ghost.lookAt(camera.position.x,ghost.position.y,camera.position.z)}}
+ if(collected===shards.length&&camera.position.distanceTo(new THREE.Vector3(p.exit.x,1.5,p.exit.z))<3.2)finishScreen(true);
+ hud.querySelector('.clock').textContent=collected===shards.length?'THE GATE IS OPEN':'LISTEN TO THE WIND';
+ }
+ for(const item of loaded)if(item.mixer)item.mixer.update(dt);
+ renderer.render(scene,camera)}
+ requestAnimationFrame(animate);
+ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+ return wrap;
+}
+`
