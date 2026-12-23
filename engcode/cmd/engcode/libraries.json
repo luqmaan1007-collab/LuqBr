@@ -1,0 +1,194 @@
+[
+  {
+    "name": "Graphics2D",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios",
+      "web"
+    ],
+    "role": "ENGCODE drawing and sprite API",
+    "status": "planned"
+  },
+  {
+    "name": "Graphics3D",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios",
+      "web"
+    ],
+    "role": "ENGCODE 3D scene, mesh, material and camera API",
+    "status": "planned"
+  },
+  {
+    "name": "SDL3",
+    "area": "windowing",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios"
+    ],
+    "role": "window, input, controller and audio device layer",
+    "status": "external-binding"
+  },
+  {
+    "name": "raylib",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android"
+    ],
+    "role": "simple 2D and 3D game rendering backend",
+    "status": "external-binding"
+  },
+  {
+    "name": "bgfx",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios"
+    ],
+    "role": "cross-platform 2D/3D graphics abstraction",
+    "status": "external-binding"
+  },
+  {
+    "name": "OpenGL",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android"
+    ],
+    "role": "GPU graphics API",
+    "status": "external-binding"
+  },
+  {
+    "name": "Vulkan",
+    "area": "rendering",
+    "targets": [
+      "linux",
+      "windows",
+      "android"
+    ],
+    "role": "modern explicit GPU graphics API",
+    "status": "external-binding"
+  },
+  {
+    "name": "Metal",
+    "area": "rendering",
+    "targets": [
+      "macos",
+      "ios"
+    ],
+    "role": "Apple GPU graphics API",
+    "status": "planned"
+  },
+  {
+    "name": "Box2D",
+    "area": "physics",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios"
+    ],
+    "role": "2D rigid-body physics",
+    "status": "external-binding"
+  },
+  {
+    "name": "Jolt Physics",
+    "area": "physics",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android"
+    ],
+    "role": "3D rigid-body physics",
+    "status": "external-binding"
+  },
+  {
+    "name": "Bullet",
+    "area": "physics",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios"
+    ],
+    "role": "3D collision and dynamics",
+    "status": "external-binding"
+  },
+  {
+    "name": "miniaudio",
+    "area": "audio",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android",
+      "ios"
+    ],
+    "role": "cross-platform audio playback and capture",
+    "status": "external-binding"
+  },
+  {
+    "name": "OpenAL Soft",
+    "area": "audio",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android"
+    ],
+    "role": "3D positional audio",
+    "status": "external-binding"
+  },
+  {
+    "name": "Dear ImGui",
+    "area": "ui",
+    "targets": [
+      "linux",
+      "windows",
+      "macos",
+      "android"
+    ],
+    "role": "developer and debug UI",
+    "status": "external-binding"
+  },
+  {
+    "name": "React",
+    "area": "web-ui",
+    "targets": [
+      "web"
+    ],
+    "role": "optional browser UI adapter",
+    "status": "web-only"
+  },
+  {
+    "name": "WebGPU",
+    "area": "rendering",
+    "targets": [
+      "web"
+    ],
+    "role": "browser GPU rendering backend",
+    "status": "planned"
+  }
+]
