@@ -192,7 +192,17 @@ function rhythmGame(p){
 function scene(project){
  if(project.mode==='rhythm')return rhythmGame(project);
  const has3D=(project.shapes||[]).some(o=>o.Kind==='cube');
- if(has3D){const c=document.createElement('canvas');c.width=project.width||960;c.height=project.height||540;c.className='eng-canvas';const wrap=document.createElement('div');wrap.className='eng-wrap';wrap.append(c);try{createWebGLRenderer(c,project)}catch(e){const msg=document.createElement('p');msg.textContent='ENGCODE 3D renderer: '+e.message;wrap.append(msg)}return wrap}
+ if(has3D){
+  const wrap=document.createElement('div');wrap.className='eng-wrap';
+  const layer=document.createElement('div');layer.style.cssText='position:relative;width:min(96vw,960px);aspect-ratio:16/9;max-height:78vh';
+  const c=document.createElement('canvas');c.width=project.width||960;c.height=project.height||540;c.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+  const overlay=document.createElement('canvas');overlay.width=c.width;overlay.height=c.height;overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  layer.append(c,overlay);wrap.append(layer);
+  try{createWebGLRenderer(c,project)}catch(e){const msg=document.createElement('p');msg.textContent='ENGCODE 3D renderer: '+e.message;wrap.append(msg)}
+  const ctx=overlay.getContext('2d');ctx.clearRect(0,0,overlay.width,overlay.height);
+  for(const o of (project.shapes||[]).filter(o=>o.Kind==='rectangle')){ctx.fillStyle=o.Color;ctx.fillRect(o.X,o.Y,o.W,o.H)}
+  return wrap;
+ }
  return makeStage(project);
 }
 export function GameView({project}){const ref=useRef(null);useEffect(()=>{ref.current.replaceChildren(scene(project));},[project]);return React.createElement('section',{ref});}
