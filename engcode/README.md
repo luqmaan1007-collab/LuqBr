@@ -194,6 +194,27 @@ The existing web compiler is a browser export target. It generates a Vite projec
 
 GitHub Actions also cross-builds the Go-hosted ENGCODE CLI/runtime for Linux ARM64 and Android ARM64. Those artifacts are **runtime distributions**, not ARM64 machine-code builds of each `.eng` game. The current `engcode build` still uses a C toolchain. A direct ARM64 code generator, native 2D/3D APIs, Android app packaging, and iOS/Xcode integration remain future implementation work. iOS app signing and final packaging require macOS with Xcode.
 
+## Executable 68000 instruction profile
+
+ENGCODE includes an initial executable Motorola 68000-style instruction profile.
+It runs through the ENGCODE CLI's 68000 virtual CPU:
+
+```sh
+go build -o bin/engcode ./cmd/engcode
+./bin/engcode asm68k examples/68k-arithmetic.eng
+```
+
+The current instruction subset includes data and address registers D0-D7 and
+A0-A7, immediate values, register moves, MOVEQ, LEA, ADD, SUB, AND, OR, EOR,
+CMP, TST, CLR, NEG, NOT, conditional branches, BRA, JMP, JSR, DBRA, NOP and
+STOP. Labels and basic size suffixes are recognized. Execution is bounded to
+one million instructions and reports the final register state.
+
+This is an instruction interpreter, not yet a cycle-accurate Motorola 68000
+emulator or a native 68000 binary assembler. It currently uses a limited
+addressing-mode subset and does not implement exceptions, interrupts, peripherals,
+full condition-code semantics, or a complete assembler/linker.
+
 ## ENGCODE-native modules (no npm required)
 
 ENGCODE has a source-module loader for reusable `.eng` files. Use `include "relative/path.eng"` at the top of a program. The loader expands the included ENGCODE source before parsing, so both `engcode run` and `engcode build` consume the original ENGCODE module files. Nested includes are supported and include cycles are rejected.
