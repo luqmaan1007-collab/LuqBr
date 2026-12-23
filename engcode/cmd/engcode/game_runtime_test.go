@@ -15,7 +15,7 @@ func (a *testAudio) Play(string) error{return nil}
 func (a *testAudio) StopAll() error{a.stopped=true;return nil}
 type testPlatform struct { renderer *testRenderer; audio *testAudio; input GameInput; closed bool }
 func (p *testPlatform) PollInput()(GameInput,error){return p.input,nil}
-func (p *testPlatform) Render()GameRender{if p.renderer==nil{return nil};return p.renderer}
+func (p *testPlatform) Render()GameRender{return p.renderer}
 func (p *testPlatform) Audio()GameAudio{return p.audio}
 func (p *testPlatform) Close()error{p.closed=true;return nil}
 
