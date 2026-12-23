@@ -49,6 +49,13 @@ jobs:
           ./dist/engcode build examples/hello.eng -o dist/hello
           ./dist/engcode build examples/decision.eng -o dist/decision
           printf 'yes\n' | ./dist/decision
+      - name: Build ENGCODE web example
+        working-directory: engcode
+        run: |
+          ./dist/engcode web build examples/web-game.eng -o dist/web-game
+          test -s dist/web-game/index.html
+          test -s dist/web-game/src/engcode.js
+          node --check dist/web-game/src/engcode.js
       - name: Upload compiler and native examples
         uses: actions/upload-artifact@v4
         with:
@@ -57,5 +64,6 @@ jobs:
             engcode/dist/engcode
             engcode/dist/hello
             engcode/dist/decision
+            engcode/dist/web-game/**
           if-no-files-found: error
           retention-days: 14
