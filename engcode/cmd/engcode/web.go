@@ -103,44 +103,95 @@ func buildWeb(source,out string) error {
 }
 
 const webRuntime = `import React, {useEffect,useRef} from 'react';
-const css=document.createElement('style');
-css.textContent='body{margin:0;background:#101820;color:white;font:16px system-ui}#root{min-height:100vh;display:grid;place-items:center}.eng-stage{position:relative;overflow:hidden;perspective:900px}.eng-2d{position:absolute}.eng-3d{position:absolute;transform-style:preserve-3d;animation:eng-spin 7s linear infinite}.eng-3d i{position:absolute;inset:0;opacity:.92;border:1px solid #fff8}.eng-3d i:nth-child(1){transform:translateZ(35px)}.eng-3d i:nth-child(2){transform:rotateY(180deg) translateZ(35px)}.eng-3d i:nth-child(3){transform:rotateY(90deg) translateZ(35px)}.eng-3d i:nth-child(4){transform:rotateY(-90deg) translateZ(35px)}.eng-3d i:nth-child(5){transform:rotateX(90deg) translateZ(35px)}.eng-3d i:nth-child(6){transform:rotateX(-90deg) translateZ(35px)}@keyframes eng-spin{to{transform:rotateX(360deg) rotateY(360deg)}}';
-document.head.append(css);
-function rhythmGame(p){
- const c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=p.width;c.height=p.height;c.style.width='min(96vw,'+p.width+'px)';c.style.height='auto';c.style.maxHeight='78vh';c.style.touchAction='none';c.style.borderRadius='14px';c.style.boxShadow='0 18px 60px #0009';
- const wrap=document.createElement('div');wrap.style.position='relative';wrap.append(c);
- const label=document.createElement('div');label.style.cssText='text-align:center;padding:8px;font-weight:700;letter-spacing:2px';label.textContent=(p.level||p.title)+' • TAP / SPACE TO JUMP';wrap.append(label);
- let state='ready',x=0,y=0,vy=0,score=0,last=0,rotation=0;const size=34,ground=p.ground||440,finish=p.finish||2400;
- function reset(){x=0;y=ground-size;vy=0;score=0;rotation=0;state='playing';last=0}
- function action(){if(state==='ready'||state==='dead'||state==='won'){reset();return}if(y>=ground-size-1)vy=-(p.jump||680)}
- c.addEventListener('pointerdown',e=>{e.preventDefault();action()});
- window.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();action()}});
- const obstacles=p.obstacles||[];
- function draw(){
-  const w=c.width,h=c.height,g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#101735');g.addColorStop(1,'#25134b');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-  ctx.strokeStyle='#ffffff12';for(let gx=0;gx<w;gx+=48){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,h);ctx.stroke()}for(let gy=0;gy<h;gy+=48){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(w,gy);ctx.stroke()}
-  ctx.fillStyle='#111827';ctx.fillRect(0,ground,w,h-ground);ctx.fillStyle='#39f5c5';ctx.fillRect(0,ground,w,4);
-  const camera=Math.max(0,x-150);for(const o of obstacles){const ox=o.X-camera;if(ox<-80||ox>w+80)continue;ctx.save();if(o.Kind==='spike'){ctx.fillStyle='#ff4f8b';ctx.shadowColor='#ff3e91';ctx.shadowBlur=15;ctx.beginPath();ctx.moveTo(ox,ground);ctx.lineTo(ox+o.W/2,ground-o.H);ctx.lineTo(ox+o.W,ground);ctx.closePath();ctx.fill()}else{ctx.fillStyle='#8c65ff';ctx.shadowColor='#8c65ff';ctx.shadowBlur=12;ctx.fillRect(ox,ground-o.H,o.W,o.H);ctx.strokeStyle='#d9ccff';ctx.strokeRect(ox,ground-o.H,o.W,o.H)}ctx.restore()}
-  ctx.save();ctx.translate(150+size/2,y+size/2);ctx.rotate(rotation);ctx.shadowColor='#36f6ce';ctx.shadowBlur=22;ctx.fillStyle='#36f6ce';ctx.fillRect(-size/2,-size/2,size,size);ctx.shadowBlur=0;ctx.strokeStyle='#eaffff';ctx.lineWidth=3;ctx.strokeRect(-size/2+5,-size/2+5,size-10,size-10);ctx.restore();
-  ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.fillText(Math.floor(score)+' m',22,36);ctx.fillStyle='#ffffff22';ctx.fillRect(22,52,w-44,8);ctx.fillStyle='#39f5c5';ctx.fillRect(22,52,(w-44)*Math.min(1,x/finish),8);
-  if(state!=='playing'){ctx.fillStyle='#080b1dcc';ctx.fillRect(0,0,w,h);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 38px system-ui';ctx.fillText(state==='won'?'LEVEL COMPLETE!':state==='dead'?'TRY AGAIN':'PULSE RUNNER',w/2,h/2-12);ctx.font='18px system-ui';ctx.fillStyle='#a9ffe9';ctx.fillText(state==='ready'?'Tap or press SPACE to start':state==='dead'?'Tap or press SPACE to restart':'Tap or press SPACE to play again',w/2,h/2+28);ctx.textAlign='left'}
+
+/* ENGCODE native browser runtime: custom Canvas2D + WebGL1 renderers. */
+const style=document.createElement('style');
+style.textContent='body{margin:0;background:#101322;color:#fff;font:16px system-ui}#root{min-height:100vh;display:grid;place-items:center}.eng-wrap{width:100%;display:grid;justify-items:center}.eng-canvas{display:block;width:min(96vw,960px);height:auto;max-height:78vh;border-radius:12px;box-shadow:0 18px 60px #0009;touch-action:none}.eng-caption{padding:9px;font-weight:700;letter-spacing:1.5px;text-align:center}';
+document.head.append(style);
+
+function createShader(gl,type,source){const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh}
+function createWebGLRenderer(canvas,project){
+ const gl=canvas.getContext('webgl',{antialias:true,alpha:false});if(!gl)throw new Error('WebGL is unavailable on this device');
+ const vs=createShader(gl,gl.VERTEX_SHADER,'attribute vec3 p;uniform mat4 m;void main(){gl_Position=m*vec4(p,1.0);}');
+ const fs=createShader(gl,gl.FRAGMENT_SHADER,'precision mediump float;uniform vec4 tint;void main(){gl_FragColor=tint;}');
+ const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);const loc=gl.getAttribLocation(program,'p'),mat=gl.getUniformLocation(program,'m'),color=gl.getUniformLocation(program,'tint');
+ const verts=new Float32Array([-1,-1,1,1,-1,1,1,1,1,-1,1,1,-1,-1,-1,-1,1,-1,1,1,-1,1,-1,-1]);
+ const idx=new Uint16Array([0,1,2,0,2,3,4,5,6,4,6,7,0,4,7,0,7,1,3,2,6,3,6,5,1,7,6,1,6,2,0,3,5,0,5,4]);
+ const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+ const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+ gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0);gl.enable(gl.DEPTH_TEST);
+ function mat4(rx,ry,scale,tx,ty,tz){
+  const c=Math.cos,s=Math.sin;const cx=c(rx),sx=s(rx),cy=c(ry),sy=s(ry);
+  return new Float32Array([
+   cy*scale, sx*sy*scale,-cx*sy*scale,0,
+   0,cx*scale,sx*scale,0,
+   sy*scale,-sx*cy*scale,cx*cy*scale,0,
+   tx,ty,tz,1
+  ]);
  }
- function frame(t){const dt=Math.min(.032,(t-(last||t))/1000);last=t;if(state==='playing'){x+=p.speed*dt;score=x/10;y+=vy*dt;vy+=1900*dt;if(y>ground-size){y=ground-size;vy=0}rotation+=dt*7;const player={left:150,top:y+5,right:150+size-5,bottom:y+size-4};for(const o of obstacles){const ox=o.X-x+150,top=ground-o.H;if(player.right>ox+5&&player.left<ox+o.W-5&&player.bottom>top+5&&player.top<ground-1){state='dead';break}}if(x>=finish)state='won'}draw();requestAnimationFrame(frame)}
+ const objects=(project.shapes||[]).filter(o=>o.Kind==='cube');
+ function frame(t){gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(.035,.045,.09,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);for(let i=0;i<objects.length;i++){const o=objects[i],a=t*.00045+i;gl.uniformMatrix4fv(mat,false,mat4(a*.7,a,0.38,o.X/500,o.Y/500,0));const hex=o.Color||'#46e6ca';const rgb=[1,3,5].map(k=>parseInt(hex.slice(k,k+2),16)/255);gl.uniform4f(color,rgb[0],rgb[1],rgb[2],1);gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_SHORT,0)}requestAnimationFrame(frame)}
+ requestAnimationFrame(frame);
+}
+function makeStage(project){
+ const wrap=document.createElement('div');wrap.className='eng-wrap';
+ const canvas=document.createElement('canvas');canvas.className='eng-canvas';canvas.width=project.width||960;canvas.height=project.height||540;wrap.append(canvas);
+ const ctx=canvas.getContext('2d');
+ const objects=(project.shapes||[]).filter(o=>o.Kind==='rectangle');
+ function draw(t){ctx.fillStyle=project.background||'#101322';ctx.fillRect(0,0,canvas.width,canvas.height);for(const o of objects){ctx.fillStyle=o.Color;ctx.fillRect(o.X,o.Y,o.W,o.H)}requestAnimationFrame(draw)}
+ requestAnimationFrame(draw);return wrap;
+}
+function rhythmGame(p){
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.className='eng-canvas';canvas.width=p.width||960;canvas.height=p.height||540;
+ const wrap=document.createElement('div');wrap.className='eng-wrap';wrap.append(canvas);
+ const caption=document.createElement('div');caption.className='eng-caption';caption.textContent=(p.level||p.title)+'  •  TAP / SPACE TO JUMP';wrap.append(caption);
+ const W=canvas.width,H=canvas.height,ground=p.ground||450,size=34,playerX=150,gravity=p.gravity||1900;
+ let state='ready',worldX=0,y=ground-size,vy=0,score=0,rotation=0,last=0,grounded=true,buffer=0,coyote=0,deadTime=0;
+ const obstacles=p.obstacles||[],speed=p.speed||370,finish=p.finish||3600;
+ function restart(){worldX=0;y=ground-size;vy=0;score=0;rotation=0;grounded=true;coyote=.1;buffer=0;state='playing';last=0}
+ function jump(){if(state!=='playing'){restart();return}buffer=.13}
+ function control(e){if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();jump()}}
+ window.addEventListener('keydown',control);
+ canvas.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+ function hitRect(a,b){return a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom}
+ function frame(now){
+  const dt=Math.min(.033,(now-(last||now))/1000);last=now;
+  if(state==='playing'){
+   worldX+=speed*dt;score=worldX/10;buffer=Math.max(0,buffer-dt);coyote=Math.max(0,coyote-dt);
+   if(grounded)coyote=.1;
+   if(buffer>0&&coyote>0){vy=-(p.jump||700);grounded=false;coyote=0;buffer=0}
+   const previousY=y;y+=vy*dt;vy+=gravity*dt;
+   if(y>=ground-size){y=ground-size;vy=0;grounded=true}
+   rotation+=dt*(grounded?0:7);
+   const player={left:playerX+4,right:playerX+size-4,top:y+4,bottom:y+size-2};
+   for(const o of obstacles){
+    const ox=playerX+(o.X-worldX),top=ground-o.H;
+    if(ox>playerX+canvas.width||ox+o.W<0)continue;
+    let box;
+    if(o.Kind==='spike')box={left:ox+7,right:ox+o.W-7,top:ground-o.H+12,bottom:ground};
+    else box={left:ox+3,right:ox+o.W-3,top:top+3,bottom:ground};
+    if(hitRect(player,box)){state='dead';deadTime=now;break}
+   }
+   if(worldX>=finish)state='won';
+  }
+  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#101735');bg.addColorStop(1,'#29134d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#ffffff12';ctx.lineWidth=1;for(let gx=-(worldX%48);gx<W;gx+=48){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H);ctx.stroke()}for(let gy=0;gy<H;gy+=48){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke()}
+  ctx.fillStyle='#111827';ctx.fillRect(0,ground,W,H-ground);ctx.fillStyle='#39f5c5';ctx.fillRect(0,ground,W,4);
+  for(const o of obstacles){const ox=playerX+(o.X-worldX);if(ox<-100||ox>W+100)continue;ctx.save();if(o.Kind==='spike'){ctx.fillStyle='#ff4f8b';ctx.shadowColor='#ff3e91';ctx.shadowBlur=15;ctx.beginPath();ctx.moveTo(ox,ground);ctx.lineTo(ox+o.W/2,ground-o.H);ctx.lineTo(ox+o.W,ground);ctx.closePath();ctx.fill()}else{ctx.fillStyle='#8c65ff';ctx.shadowColor='#8c65ff';ctx.shadowBlur=12;ctx.fillRect(ox,ground-o.H,o.W,o.H);ctx.strokeStyle='#e2d7ff';ctx.strokeRect(ox,ground-o.H,o.W,o.H)}ctx.restore()}
+  ctx.save();ctx.translate(playerX+size/2,y+size/2);ctx.rotate(rotation);ctx.shadowColor='#36f6ce';ctx.shadowBlur=22;ctx.fillStyle='#36f6ce';ctx.fillRect(-size/2,-size/2,size,size);ctx.shadowBlur=0;ctx.strokeStyle='#eaffff';ctx.lineWidth=3;ctx.strokeRect(-size/2+5,-size/2+5,size-10,size-10);ctx.restore();
+  ctx.fillStyle='#fff';ctx.font='bold 22px system-ui';ctx.fillText(Math.floor(score)+' m',22,36);ctx.fillStyle='#ffffff22';ctx.fillRect(22,52,W-44,8);ctx.fillStyle='#39f5c5';ctx.fillRect(22,52,(W-44)*Math.min(1,worldX/finish),8);
+  if(state!=='playing'){ctx.fillStyle='#080b1dcc';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 38px system-ui';ctx.fillText(state==='won'?'LEVEL COMPLETE':state==='dead'?'CRASHED':'PULSE RUNNER',W/2,H/2-14);ctx.font='18px system-ui';ctx.fillStyle='#a9ffe9';ctx.fillText(state==='ready'?'Tap or press SPACE to start':state==='dead'?'Tap or press SPACE to retry':'Tap or press SPACE to play again',W/2,H/2+28);ctx.textAlign='left'}
+  requestAnimationFrame(frame);
+ }
  requestAnimationFrame(frame);return wrap;
 }
 function scene(project){
- if(project.mode==='rhythm') return rhythmGame(project);
- const stage=document.createElement('div');stage.className='eng-stage';stage.style.width='min(96vw,'+project.width+'px)';stage.style.height='min(75vh,'+project.height+'px)';stage.style.background=project.background;
- const objects={};
- for(const s of project.shapes||[]){
-  const el=document.createElement('div');objects[s.Name]=el;
-  if(s.Kind==='rectangle'){el.className='eng-2d';el.style.left=s.X+'px';el.style.top=s.Y+'px';el.style.width=s.W+'px';el.style.height=s.H+'px';el.style.background=s.Color;}
-  else {el.className='eng-3d';el.style.left='calc(50% + '+s.X+'px)';el.style.top='calc(50% + '+s.Y+'px)';el.style.width='70px';el.style.height='70px';el.style.margin='-35px';for(let i=0;i<6;i++){const face=document.createElement('i');face.style.background=s.Color;el.append(face);}}
-  stage.append(el);
- }
- window.addEventListener('keydown',e=>{for(const k of project.keys||[])if(e.key===k.Key&&objects[k.Target]){const el=objects[k.Target];el.style.left=(parseFloat(el.style.left)||0)+k.Amount+'px';}});
- return stage;
+ if(project.mode==='rhythm')return rhythmGame(project);
+ const has3D=(project.shapes||[]).some(o=>o.Kind==='cube');
+ if(has3D){const c=document.createElement('canvas');c.width=project.width||960;c.height=project.height||540;c.className='eng-canvas';const wrap=document.createElement('div');wrap.className='eng-wrap';wrap.append(c);try{createWebGLRenderer(c,project)}catch(e){const msg=document.createElement('p');msg.textContent='ENGCODE 3D renderer: '+e.message;wrap.append(msg)}return wrap}
+ return makeStage(project);
 }
-export function GameView({project}){const ref=useRef(null);useEffect(()=>{ref.current.replaceChildren(scene(project));},[project]);return React.createElement('section',null,React.createElement('h1',null,project.title),React.createElement('div',{ref}));}
-export function startGame(project,root){document.title=project.title;root.replaceChildren();const h=document.createElement('h1');h.textContent=project.title;root.append(h,scene(project));}
+export function GameView({project}){const ref=useRef(null);useEffect(()=>{ref.current.replaceChildren(scene(project));},[project]);return React.createElement('section',{ref});}
+export function startGame(project,root){document.title=project.title;root.replaceChildren();root.append(scene(project));}
 `;
