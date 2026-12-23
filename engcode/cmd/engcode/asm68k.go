@@ -151,7 +151,16 @@ func runM68k(source string, out *bufio.Writer) error {
 			if err:=need(1);err!=nil{return err};v,e:=val(0);if e!=nil{return fmt.Errorf("line %d: %w",ins.line,e)};if ins.op=="CLR"{v=0}else if ins.op=="NEG"{v=0-v}else{v=^v};if e=c.writeOperand(a[0],v);e!=nil{return fmt.Errorf("line %d: %w",ins.line,e)};c.setNZ(v)
 		case "BRA","BEQ","BNE","BGT","BGE","BLT","BLE","BCC","BCS":
 			if err:=need(1);err!=nil{return err};if c.condition(ins.op){target,ok:=labels[strings.ToLower(a[0])];if !ok{return fmt.Errorf("line %d: unknown branch label %q",ins.line,a[0])};c.PC=target}
-		case "JMP","JSR":
+		case "JMP", "JSR":
+			if err := need(1); err != nil { return err }
+			target, ok := labels[strings.ToLower(a[0])]
+			if !ok { return fmt.Errorf("line %d: unknown jump label %q", ins.line, a[0]) }
+			if ins.op == "JSR" {
+				if c.A[7] < 4 { return fmt.Errorf("line %d: stack overflow on JSR", ins.line) }
+				c.A[7] -= 4
+				c.writeLong(c.A[7], uint32(c.PC))
+			}
+			c.PC = target
 			if err:=need(1);err!=nil{return err};target,ok:=labels[strings.ToLower(a[0])];if !ok{return fmt.Errorf("line %d: unknown jump label %q",ins.line,a[0])};c.PC=target
 		case "DBRA":
 			if err:=need(2);err!=nil{return err};if len(a[0])!=2||a[0][0]!='D'{return fmt.Errorf("line %d: DBRA expects a data register",ins.line)};n:=a[0][1]-'0';c.D[n]=(c.D[n]&0xffff0000)|((c.D[n]-1)&0xffff);if c.D[n]&0xffff!=0xffff{target,ok:=labels[strings.ToLower(a[1])];if !ok{return fmt.Errorf("line %d: unknown branch label %q",ins.line,a[1])};c.PC=target}
