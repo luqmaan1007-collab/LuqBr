@@ -66,7 +66,7 @@ func parseM68k(source string) ([]m68kInstruction, map[string]int, error) {
 		}
 		if strings.HasPrefix(line,".") { continue }
 		fields:=strings.Fields(line); if len(fields)==0 {continue}
-		op:=strings.ToUpper(fields[0]); rest:=strings.TrimSpace(strings.TrimPrefix(line,fields[0]))
+		op:=strings.ToUpper(fields[0]); if i:=strings.Index(op,"."); i>=0 { op=op[:i] }; rest:=strings.TrimSpace(strings.TrimPrefix(line,fields[0]))
 		code=append(code,m68kInstruction{op:op,args:splitM68kOperands(rest),line:lineNo+1})
 	}
 	return code,labels,nil
