@@ -43,6 +43,7 @@ jobs:
       - name: Validate language examples
         working-directory: engcode
         run: |
+          test -s language/english-lexicon.txt
           ./dist/engcode check examples/hello.eng
           ./dist/engcode check examples/decision.eng
           ./dist/engcode check examples/geometry-runner.eng
@@ -55,17 +56,17 @@ jobs:
       - name: Compile ENGCODE rhythm platformer
         working-directory: engcode
         run: |
-          ./dist/engcode web build examples/pulse-runner.eng -o dist/geometry-runner
-          test -s dist/pulse-runner/index.html
-          test -s dist/pulse-runner/src/engcode.js
-          node --check dist/pulse-runner/src/engcode.js
+          ./dist/engcode web build examples/geometry-runner.eng -o dist/geometry-runner
+          test -s dist/geometry-runner/index.html
+          test -s dist/geometry-runner/src/engcode.js
+          node --check dist/geometry-runner/src/engcode.js
       - name: Install npm packages and production-build game
-        working-directory: engcode/dist/pulse-runner
+        working-directory: engcode/dist/geometry-runner
         run: |
           npm install --no-audit --no-fund
           npm run build
       - name: Start Vite dev server and smoke-test it
-        working-directory: engcode/dist/pulse-runner
+        working-directory: engcode/dist/geometry-runner
         run: |
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/engcode-vite.log 2>&1 &
           DEV_PID=$!
