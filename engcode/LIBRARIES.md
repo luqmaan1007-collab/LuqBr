@@ -1,19 +1,38 @@
-# ENGCODE libraries
+# ENGCODE library ecosystem
 
-ENGCODE libraries are grouped by target. A library may be a native library, a browser library, or an ENGCODE module. The compiler currently ships the original console language; the files in this directory establish the public library contracts and examples for the graphics/web implementation. These contracts are not yet wired into the compiler parser.
+ENGCODE separates its language APIs from implementation backends. A library is usable only when its parser/API bindings, target backend, packaging and tests exist. A catalog entry does **not** mean that the library is already integrated.
 
-## Targets
+## ENGCODE-owned APIs
 
-- **Native 2D:** window, drawing, textures, sprites, input, audio, collision, cameras and scenes. Planned backend: SDL2 with OpenGL acceleration.
-- **Native 3D:** 3D camera, mesh, material, texture, lighting, model loading, transforms, depth testing and audio. Planned backend: OpenGL through SDL2.
-- **Web:** HTML document structure, CSS styling and browser JavaScript modules. Web builds will produce ordinary HTML/CSS/JS assets.
-- **ENGCODE modules:** reusable `.eng` source modules.
-- **React adapters:** selected React packages only; React is optional and is not required for native or plain-web programs.
+- `Graphics2D`: windows, frame loop, shapes, sprites, textures, cameras, input and 2D collision.
+- `Graphics3D`: scenes, transforms, meshes, materials, cameras, lights, depth, model loading and 3D collision.
+- `Game`: lifecycle, scenes, entities, input mapping, time step, save data and asset loading.
+- `Audio`: playback, mixing, spatial audio and streaming.
+- `UI`: game UI, layout, text and accessibility.
+- `Web.HTML`, `Web.CSS`, `Web.JavaScript`, `Web.React`: browser-target APIs only.
 
-## Library naming
+## Candidate native backends and libraries
 
-`Graphics2D`, `Graphics3D`, `Game`, `Audio`, `UI`, `Web.HTML`, `Web.CSS`, `Web.JavaScript`, and `Web.React`.
+| Area | Candidate libraries | Intended use |
+|---|---|---|
+| Windowing/input | SDL3, GLFW | Native windows, keyboard, touch and controllers |
+| 2D/3D rendering | raylib, bgfx, OpenGL, Vulkan, Metal | GPU rendering and presentation |
+| 2D physics | Box2D | Rigid bodies, contacts and joints |
+| 3D physics | Jolt Physics, Bullet | 3D collision and dynamics |
+| Audio | miniaudio, OpenAL Soft | Playback, devices and spatial audio |
+| Developer UI | Dear ImGui | Debug and editor interfaces |
+| Browser graphics | Canvas 2D, WebGL, WebGPU | Web-only rendering backends |
 
-## Important status
+The machine-readable catalog is `cmd/engcode/libraries.json`; inspect it with `engcode libs`.
 
-The compiler does not yet accept `use` statements or compile graphics/web APIs. Do not treat the examples as executable until the corresponding compiler backend is implemented. Existing `say`, `ask`, conditions and repeat blocks remain the supported language syntax.
+## Compatibility policy
+
+ENGCODE will not promise compatibility with every library. Native libraries have different licenses, ABIs, platform support, build systems and GPU requirements. Each integration must record its license, supported targets, version, native dependencies and automated tests. Browser-only APIs cannot be linked into native executables, and Apple Metal is not a substitute for Vulkan on iOS.
+
+## Current implementation status
+
+- Console parser and direct interpreter: implemented for the documented core statements.
+- C-toolchain executable backend: implemented, but this is a C source backend—not a direct ENGCODE machine-code backend.
+- Web export: implemented as a separate browser target using generated HTML/JavaScript.
+- Native 2D/3D APIs and native graphics backends: design/catalog stage; not yet wired into executable ENGCODE programs.
+- External library catalog entries are candidates, not shipped bindings.
