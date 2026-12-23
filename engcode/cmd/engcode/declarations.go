@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+func validENGName(name string) bool {
+	if name=="" || !((name[0]>='A'&&name[0]<='Z')||(name[0]>='a'&&name[0]<='z')||name[0]=='_') { return false }
+	for i:=1;i<len(name);i++ { ch:=name[i]; if !((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_') { return false } }
+	return true
+}
+
 func expandENGDeclarations(source string) (string,error) {
 	lines:=strings.Split(source,"\n")
 	functions:=map[string][]string{}
