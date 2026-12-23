@@ -83,6 +83,34 @@ func emit(stmts []statement,b *bytes.Buffer,depth int) {
 		}
 	}
 }
+func loadENGSource(path string, stack map[string]bool) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil { return "", err }
+	absolute = filepath.Clean(absolute)
+	if stack[absolute] { return "", fmt.Errorf("ENGCODE module cycle detected at %s", path) }
+	data, err := os.ReadFile(absolute)
+	if err != nil { return "", err }
+	stack[absolute] = true
+	defer delete(stack, absolute)
+	var expanded strings.Builder
+	for lineNo, raw := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(strings.ToLower(trimmed), "include ") {
+			name, parseErr := strconv.Unquote(strings.TrimSpace(trimmed[len("include "):]))
+			if parseErr != nil || name == "" { return "", fmt.Errorf("%s:%d: include expects a quoted relative module path", path, lineNo+1) }
+			if filepath.IsAbs(name) { return "", fmt.Errorf("%s:%d: absolute module paths are not allowed", path, lineNo+1) }
+			included, includeErr := loadENGSource(filepath.Join(filepath.Dir(absolute), name), stack)
+			if includeErr != nil { return "", fmt.Errorf("%s:%d: %w", path, lineNo+1, includeErr) }
+			expanded.WriteString(included)
+			if !strings.HasSuffix(included, "\n") { expanded.WriteByte('\n') }
+			continue
+		}
+		expanded.WriteString(raw)
+		expanded.WriteByte('\n')
+	}
+	return expanded.String(), nil
+}
+
 func compile(src,out string) error {
 	data,err:=os.ReadFile(src);if err!=nil{return err}
 	p:=parser{lines:strings.Split(string(data),"\n")}
