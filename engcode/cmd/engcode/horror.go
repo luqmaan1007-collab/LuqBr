@@ -106,6 +106,16 @@ css.textContent = "*{box-sizing:border-box}html,body,#root{margin:0;width:100%;h
 document.head.appendChild(css);
 
 export function startHorror(p, root) {
+ p=p||{};
+ p.spawn=p.spawn||{x:0,y:1.7,z:9};
+ p.exit=p.exit||{x:0,y:0,z:-39};
+ p.shards=Array.isArray(p.shards)?p.shards:[];
+ p.models=Array.isArray(p.models)?p.models:[];
+ p.walls=Array.isArray(p.walls)?p.walls:[];
+ const point=(v,fallback={x:0,y:0,z:0})=>({x:Number.isFinite(v?.x)?v.x:fallback.x,y:Number.isFinite(v?.y)?v.y:fallback.y,z:Number.isFinite(v?.z)?v.z:fallback.z});
+ p.spawn=point(p.spawn,{x:0,y:1.7,z:9});
+ p.exit=point(p.exit,{x:0,y:0,z:-39});
+ p.shards=p.shards.map(v=>point(v,{x:0,y:1.1,z:-8}));
  const wrap=document.createElement('div');wrap.className='game';root.append(wrap);
  const scene=new THREE.Scene();scene.background=new THREE.Color(p.fog||'#11151d');scene.fog=new THREE.FogExp2(p.fog||'#11151d',.026);
  const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,180);camera.position.set(p.spawn.x,p.spawn.y,p.spawn.z);
