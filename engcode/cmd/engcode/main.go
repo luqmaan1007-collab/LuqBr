@@ -72,9 +72,9 @@ func emit(stmts []statement,b *bytes.Buffer,depth int) {
 	indent:=strings.Repeat("    ",depth)
 	for _,s:=range stmts {
 		switch s.kind {
-		case "say":fmt.Fprintf(b,"%nprintf(\"%%s\\n\", %s);\n",indent,strconv.Quote(s.text))
-		case "answer":fmt.Fprintf(b,"%nprintf(\"%%s\\n\", answer);\n",indent)
-		case "ask":fmt.Fprintf(b,"%nprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,strconv.Quote(s.text))
+		case "say":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", %s);\n",indent,strconv.Quote(s.text))
+		case "answer":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", answer);\n",indent)
+		case "ask":fmt.Fprintf(b,"%sprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,strconv.Quote(s.text))
 		case "repeat":fmt.Fprintf(b,"%sfor (int eng_i_%d=0; eng_i_%d<%d; ++eng_i_%d) {\n",indent,s.line,s.line,s.count,s.line);emit(s.yes,b,depth+1);fmt.Fprintf(b,"%s}\n",indent)
 		case "if":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent);emit(s.yes,b,depth+1);if len(s.no)>0{fmt.Fprintf(b,"%s} else {\n",indent);emit(s.no,b,depth+1)};fmt.Fprintf(b,"%s}\n",indent)
 		}
