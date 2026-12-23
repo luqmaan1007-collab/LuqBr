@@ -112,8 +112,8 @@ func loadENGSource(path string, stack map[string]bool) (string, error) {
 }
 
 func compile(src,out string) error {
-	data,err:=os.ReadFile(src);if err!=nil{return err}
-	p:=parser{lines:strings.Split(string(data),"\n")}
+	loaded,err:=loadENGSource(src, map[string]bool{});if err!=nil{return err}
+	p:=parser{lines:strings.Split(loaded,"\n")}
 	ast,err:=p.block("");if err!=nil{return err}
 	var c bytes.Buffer
 	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\nint main(void){\n")
@@ -151,9 +151,9 @@ func runStatements(stmts []statement, in *bufio.Reader, out *os.File, answer *st
 }
 
 func runSource(source string) error {
-	data, err := os.ReadFile(source)
+	loaded, err := loadENGSource(source, map[string]bool{})
 	if err != nil { return err }
-	p := parser{lines: strings.Split(string(data), "\n")}
+	p := parser{lines: strings.Split(loaded, "\n")}
 	ast, err := p.block("")
 	if err != nil { return err }
 	reader := bufio.NewReader(os.Stdin)
@@ -202,7 +202,7 @@ func main() {
 		fmt.Println("Built native executable:",out)
 	case "check":
 		if len(os.Args)!=3{fmt.Fprintln(os.Stderr,"check requires one .eng file");os.Exit(2)}
-		data,err:=os.ReadFile(os.Args[2]);if err==nil{p:=parser{lines:strings.Split(string(data),"\n")};_,err=p.block("")}
+		loaded,err:=loadENGSource(os.Args[2], map[string]bool{});if err==nil{p:=parser{lines:strings.Split(loaded,"\n")};_,err=p.block("")}
 		if err!=nil{fmt.Fprintln(os.Stderr,"ENGCODE:",err);os.Exit(1)}
 		fmt.Println("ENGCODE source is valid.")
 	default:fmt.Fprintln(os.Stderr,"unknown command:",os.Args[1]);os.Exit(2)
