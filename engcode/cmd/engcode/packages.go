@@ -33,7 +33,12 @@ func writePackageManifest(path string, manifest packageManifest) error {
 
 func validPackageName(name string) bool {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, string([]byte{47, 92})) { return false }
-	return validENGName(name)
+	if !((name[0]>='A'&&name[0]<='Z')||(name[0]>='a'&&name[0]<='z')||name[0]=='_') { return false }
+	for i:=1;i<len(name);i++ {
+		ch:=name[i]
+		if !((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-') { return false }
+	}
+	return true
 }
 
 func copyPackageTree(src, dst string) error {
