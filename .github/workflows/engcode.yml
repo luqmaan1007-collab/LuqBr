@@ -90,6 +90,24 @@ jobs:
           cd dist/last-light
           npm install --no-audit --no-fund
           npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: Build THE LAST SIGNAL ENGCODE horror game
+        working-directory: engcode
+        run: |
+          ./dist/engcode web build examples/the-last-signal.eng -o dist/the-last-signal
+          test -s dist/the-last-signal/index.html
+          test -s dist/the-last-signal/src/horror.js
+          node --check dist/the-last-signal/src/horror.js
+          cd dist/the-last-signal
+          npm install --no-audit --no-fund
+          npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: Upload THE LAST SIGNAL game site
+        uses: actions/upload-artifact@v4
+        with:
+          name: the-last-signal-game-site
+          path: engcode/dist/the-last-signal/dist
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Start Vite dev server and smoke-test it
         working-directory: engcode/dist/geometry-runner
         run: |
