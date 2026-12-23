@@ -1,0 +1,72 @@
+# THE LAST SIGNAL — first playable ENGCODE survival-horror slice
+# The source is authored in ENGCODE and compiled by: engcode web build examples/the-last-signal.eng
+use Web
+use Game
+use Graphics3D
+
+window "THE LAST SIGNAL"
+canvas 1280 720
+game first person horror
+multiplayer 4
+room "last-signal-north"
+fog #10151b
+speed 4.0
+spawn 0 1.7 24
+objective "Find the radio parts, restore the station signal, and reach the underground sector."
+
+# Forest perimeter and abandoned service road.
+wall -18 0 -18 1 5 92 #242923
+wall 18 0 -18 1 5 92 #242923
+wall 0 0 -64 37 5 1 #242923
+wall -8 0 17 0.4 3 12 #514b3d
+wall 8 0 17 0.4 3 12 #514b3d
+
+# Remote research station exterior: concrete shell, roofline and entrance.
+wall 0 0 -30 20 0.6 15 #343a3b
+wall -10 2.4 -30 0.8 4.8 15 #45494a
+wall 10 2.4 -30 0.8 4.8 15 #45494a
+wall 0 2.4 -37.2 20 4.8 0.8 #45494a
+wall -6.5 2.4 -22.8 7 4.8 0.8 #45494a
+wall 6.5 2.4 -22.8 7 4.8 0.8 #45494a
+wall 0 4.9 -30 20 0.5 15 #242a2d
+# Interior partitions and corridor.
+wall -4 1.5 -29 0.25 3 11 #565653
+wall 4 1.5 -33 0.25 3 7 #565653
+wall 0 1.5 -34 7.5 3 0.25 #565653
+# Security checkpoint and underground stairwell enclosure.
+wall -7 1.5 -42 0.3 3 9 #292d30
+wall 7 1.5 -42 0.3 3 9 #292d30
+wall 0 3 -46.5 14 0.3 0.3 #292d30
+# Watchtower and radio mast.
+wall -13 0 -8 0.5 8 0.5 #4b4337
+wall -13 7.8 -8 5 0.35 5 #4b4337
+wall -15 5 -8 0.25 5 0.25 #665a46
+wall -11 5 -8 0.25 5 0.25 #665a46
+wall 13 0 -40 0.35 14 0.35 #59636a
+wall 13 7 -40 0.25 0.25 0.25 #59636a
+wall 13 10 -40 0.25 0.25 0.25 #59636a
+wall 13 13 -40 0.25 0.25 0.25 #59636a
+# Abandoned roadside cabin and utility shed.
+wall -12 0 -22 8 0.4 7 #493d31
+wall -16 1.5 -22 0.35 3 7 #59483a
+wall -8 1.5 -22 0.35 3 7 #59483a
+wall -12 1.5 -25.5 8 3 0.35 #59483a
+wall -12 1.5 -18.5 8 3 0.35 #59483a
+wall 13 0 -17 5 0.35 5 #383d3a
+wall 10.5 1.2 -17 0.3 2.4 5 #4b514c
+wall 15.5 1.2 -17 0.3 2.4 5 #4b514c
+
+# Signal components are the first playable objective pickups.
+shard -3 1.2 -12
+shard 5 1.2 -26
+shard -2 1.2 -35
+shard 0 1.2 -44
+shard 12 1.2 -40
+shard -12 1.2 -22
+
+# Hostile figures: temporary creature models until dedicated custom assets are added.
+model stalker "https://3d.verdagris.com/assets/character-ghost/model.glb" 1.8 0 -14 2.6
+model hollow "https://3d.verdagris.com/assets/character-skeleton/model.glb" -5 0 -34 2.2
+
+# Exit marks the descent toward the sealed underground sector.
+exit 0 0 -58
