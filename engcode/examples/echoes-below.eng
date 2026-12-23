@@ -1,0 +1,33 @@
+# ECHOES BELOW — ENGCODE co-op first-person horror game
+# All game configuration and objectives are written in ENGCODE.
+use Web
+use Game
+use Graphics3D
+
+window "ECHOES BELOW"
+canvas 1280 720
+game first person horror
+multiplayer 4
+room "echoes-below"
+fog #090d14
+speed 4.0
+spawn 0 1.7 10
+objective "Work together. Recover four power cells, then reach the sealed station gate."
+
+# A wandering presence stalks the team after the first power cell is found.
+model ghost "https://3d.verdagris.com/assets/character-ghost/model.glb" 1.8 0 -22 2.7
+model skeleton "https://3d.verdagris.com/assets/character-skeleton/model.glb" -6 0 -31 2.4
+
+# Four shared objectives lead deeper into the fog.
+shard -3 1.1 -7
+shard 4 1.1 -17
+shard -4 1.1 -28
+shard 2 1.1 -36
+exit 0 0 -44
+
+# Narrow corridors and sealed outer boundary.
+wall -10 0 -18 1 4 54 #202a31
+wall 10 0 -18 1 4 54 #202a31
+wall 0 0 -47 21 4 1 #303a40
+wall -3 0 -44 0.5 3.5 1 #4a4540
+wall 3 0 -44 0.5 3.5 1 #4a4540
