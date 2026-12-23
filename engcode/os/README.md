@@ -4,13 +4,13 @@ ENGCODE OS is an ARM64 desktop operating-system project. The Linux kernel is the
 
 ## Current milestone
 
-Milestone 0 establishes a reproducible, size-limited ARM64 boot image pipeline. It is not yet a complete desktop OS.
+Milestone 1 adds the first native framebuffer desktop foundation on top of the ARM64 boot image. It is not yet a complete desktop OS.
 
 - Linux kernel + BusyBox userspace provide the initial boot and hardware foundation.
 - The ENGCODE compiler is cross-compiled for Linux ARM64 and included as a system tool.
-- A small ENGCODE welcome application is installed in the root filesystem.
+- A small ENGCODE welcome application and the native framebuffer desktop service are installed in the root filesystem.\n- The desktop draws a Liquid Glass-inspired shell, dock and navigable launcher/settings/files/system views; evdev keyboard shortcuts switch views.
 - The build creates a UEFI ARM64 ISO and fails if it exceeds 100 MiB.
-- The first image is a serial-console developer image; the Liquid Glass compositor, GPU drivers, browser, app launcher, and native app runtime are later milestones.
+- The first desktop build targets Linux fbdev over the QEMU virtio-GPU display path. It is a framebuffer shell foundation, not a production GPU compositor. Full window management, touch interaction, complete applications, browser and ENGCODE-native graphics APIs remain later milestones.
 
 ## Build
 
