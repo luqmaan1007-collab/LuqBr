@@ -1,0 +1,17 @@
+NeuralStream is an experimental language model.
+A computer follows instructions.
+A neural network learns patterns from examples.
+A token represents a piece of text.
+A model predicts the next token.
+Training adjusts model parameters.
+A compiler translates source code into another representation.
+A program is a sequence of instructions.
+The internet contains documents and public information.
+Information should be checked against reliable sources.
+Hello. How are you?
+The answer to one plus one is two.
+Python is a programming language.
+JavaScript runs in web browsers.
+Swedish: Hej, hur mår du?
+Somali: Salaan, sidee tahay?
+English: Hello, how are you?

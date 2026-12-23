@@ -1,0 +1,39 @@
+name: Build NeuralStream ONNX model
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "neuralstream/model/**"
+      - "neuralstream/**"
+      - ".github/workflows/neuralstream-model.yml"
+permissions:
+  contents: read
+jobs:
+  train-and-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: neuralstream/model/requirements.txt
+      - name: Install dependencies
+        run: python -m pip install -r neuralstream/model/requirements.txt
+      - name: Train and export ONNX
+        working-directory: neuralstream
+        run: python model/train.py --steps 500 --output model/model.onnx
+      - name: Package application and model
+        run: |
+          cd neuralstream
+          zip -r ../neuralstream-with-model.zip index.html app.js styles.css stream-loader.js README.md model/model.onnx model/tokenizer.json
+      - name: Upload ONNX model and ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: neuralstream-onnx-and-app
+          path: |
+            neuralstream/model/model.onnx
+            neuralstream/model/tokenizer.json
+            neuralstream-with-model.zip
+          retention-days: 30
