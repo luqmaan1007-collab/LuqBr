@@ -89,16 +89,6 @@
     "status": "external-binding"
   },
   {
-    "name": "Metal",
-    "area": "rendering",
-    "targets": [
-      "macos",
-      "ios"
-    ],
-    "role": "Apple GPU graphics API",
-    "status": "planned"
-  },
-  {
     "name": "Box2D",
     "area": "physics",
     "targets": [
@@ -172,6 +162,52 @@
     ],
     "role": "developer and debug UI",
     "status": "external-binding"
+  },
+  {
+    "name": "Android SDK",
+    "area": "mobile-platform",
+    "targets": [
+      "android"
+    ],
+    "role": "Android lifecycle, framework APIs, Kotlin/JNI/NDK interop, permissions and APK/AAB packaging",
+    "status": "planned"
+  },
+  {
+    "name": "Android Jetpack Compose",
+    "area": "mobile-ui",
+    "targets": [
+      "android"
+    ],
+    "role": "Native Android declarative UI hosting adapter",
+    "status": "planned"
+  },
+  {
+    "name": "iOS SDK",
+    "area": "mobile-platform",
+    "targets": [
+      "ios"
+    ],
+    "role": "Swift/Objective-C interop, UIKit lifecycle, permissions and Xcode packaging",
+    "status": "planned"
+  },
+  {
+    "name": "SwiftUI",
+    "area": "mobile-ui",
+    "targets": [
+      "ios"
+    ],
+    "role": "Native iOS declarative UI hosting adapter",
+    "status": "planned"
+  },
+  {
+    "name": "Metal",
+    "area": "rendering",
+    "targets": [
+      "macos",
+      "ios"
+    ],
+    "role": "Apple GPU rendering backend",
+    "status": "planned"
   },
   {
     "name": "React",
