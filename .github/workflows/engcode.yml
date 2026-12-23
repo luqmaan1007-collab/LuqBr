@@ -53,6 +53,9 @@ jobs:
           ./dist/engcode check examples/procedures-and-types.eng
           ./dist/engcode run examples/procedures-and-types.eng
           ./dist/engcode check examples/last-light.eng
+          ./dist/engcode asm68k examples/68k-arithmetic.eng > /tmp/engcode-68k.txt
+          grep -q "D0 = 0x0000000D (13)" /tmp/engcode-68k.txt
+          grep -q "D2 = 0x00000001 (1)" /tmp/engcode-68k.txt
           TMP_ENGCODE_PROJECT="$(mktemp -d)"
           cd "$TMP_ENGCODE_PROJECT"
           "$GITHUB_WORKSPACE/engcode/dist/engcode" pkg init ci-package-test
