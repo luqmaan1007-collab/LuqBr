@@ -95,7 +95,7 @@ npm run dev
 
 For a React-hosted project, add `use React` to the ENGCODE source. The generated project includes React and React DOM dependencies and mounts the game as a React component. JavaScript and HTML can be extended in the generated Vite project; `use JavaScript` and `use Web` declare the project libraries.
 
-The current graphics runtime is an early browser implementation: 2D rectangles, simple animated CSS 3D cubes, and keyboard movement. It is not yet a full game engine, WebGL scene system, physics engine, asset pipeline, or native mobile renderer. Native `engcode build` remains a separate C-backed target.
+The web runtime now contains ENGCODE-owned renderers: a Canvas 2D renderer for game scenes and a WebGL 1 renderer for 3D cube geometry. The rhythm runner includes gravity, jump buffering, coyote time, velocity integration, obstacle collision checks, and level completion. This is a foundation, not yet a full commercial engine: model loading, skeletal animation, broad-phase physics, joints, rigid-body stacks, and native mobile GPU backends remain future work. Native `engcode build` still targets standalone C executables; the web renderer runs in browsers.
 
 ## Build a playable ENGCODE rhythm game
 
@@ -136,3 +136,44 @@ npm run dev
 ```
 
 GitHub Actions performs the same steps on every relevant push: builds the Go compiler, validates the game source, generates the Vite project, runs `npm install`, runs `npm run build`, starts `npm run dev`, and checks that the dev server serves the game page. The job stops the temporary server afterward and uploads the generated project as an artifact.
+
+## Geometry-style game and English vocabulary
+
+The original **Neon Geometry Run** sample is a `.eng` side-scrolling rhythm platformer. It is inspired by the broad one-button obstacle-runner genre, but uses its own name, art, level layout, and implementation.
+
+```eng
+use Web
+use Game
+use Graphics2D
+
+window "Neon Geometry Run"
+canvas 960 540
+game rhythm runner
+level "First Light"
+speed 370
+gravity 1900
+ground 455
+jump 710
+finish 4200
+
+spike 520 0
+block 1080 0 64 68
+```
+
+Build and launch it:
+
+```sh
+cd engcode
+go test ./...
+go build -o bin/engcode ./cmd/engcode
+./bin/engcode web build examples/geometry-runner.eng -o geometry-runner
+cd geometry-runner
+npm install
+npm run dev
+```
+
+The CI workflow runs those same build stages on GitHub's Ubuntu runner: Go tests, `go build`, `.eng` validation, web project generation, `npm install`, `npm run build`, then starts `npm run dev` and checks the served HTML before stopping the server. It uploads the compiler and generated game as an Actions artifact.
+
+### English syntax dictionary
+
+See `language/english-lexicon.txt`. It documents the supported command vocabulary and synonyms. ENGCODE deliberately uses a grammar rather than attempting to scrape every word in an English dictionary: a raw dictionary contains names, inflections, ambiguous words, and words that do not define executable instructions. The compiler must know what each phrase means in a particular instruction pattern. Vocabulary additions therefore need grammar rules and tests.
