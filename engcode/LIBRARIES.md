@@ -11,6 +11,18 @@ ENGCODE separates its language APIs from implementation backends. A library is u
 - `UI`: game UI, layout, text and accessibility.
 - `Web.HTML`, `Web.CSS`, `Web.JavaScript`, `Web.React`: browser-target APIs only.
 
+## Mobile platform SDKs
+
+| SDK | Target | Intended integration |
+|---|---|---|
+| Android SDK | Android | Kotlin/JNI/NDK, lifecycle, permissions, storage, sensors and APK/AAB packaging |
+| Jetpack Compose | Android | Native declarative UI hosting |
+| iOS SDK | iOS | Swift/Objective-C interoperability, UIKit lifecycle, permissions and Xcode packaging |
+| SwiftUI | iOS | Native declarative UI hosting |
+| Metal | iOS, macOS | Apple GPU rendering backend |
+
+These are planned bindings, not currently implemented APIs. Android builds require Android SDK/NDK tooling. iOS builds and signing require macOS and Xcode.
+
 ## Candidate native backends and libraries
 
 | Area | Candidate libraries | Intended use |
