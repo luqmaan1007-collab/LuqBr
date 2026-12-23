@@ -71,9 +71,8 @@ These are design goals, not claims that all targets are implemented today.
 
 ## Implementation sequence
 
-1. **Compiler core:** real lexer, AST, source spans, typed IR, verifier, symbol
-   tables, type checker, diagnostics, and IR unit tests.
-2. **Native backend:** replace C emission with a real object-code backend,
+1. **Compiler core:** replace the line-oriented parser with a token lexer and expression AST, add source spans, typed expressions, symbol tables, static type checking, and diagnostics. The current effect-IR lowering is connected but does not yet type-check general expressions.
+2. **Native backend:** replace the current IR-to-C bootstrap emitter with a direct object-code backend,
    calling convention, linker integration, debug information, and ABI tests.
 3. **Systems profile:** no_std/freestanding standard library, target data
    layouts, pointer types, atomics, volatile MMIO, linker scripts, boot image
