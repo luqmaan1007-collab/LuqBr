@@ -1,0 +1,16 @@
+# ENGCODE 68000 profile — executable Motorola 68000-style instructions
+# Run with: engcode asm68k examples/68k-arithmetic.eng
+
+        MOVEQ   #10,D0
+        MOVEQ   #3,D1
+        ADD.L   D1,D0
+        CMP.L   #13,D0
+        BEQ     answer_is_13
+        MOVEQ   #0,D2
+        BRA     finished
+
+answer_is_13:
+        MOVEQ   #1,D2
+
+finished:
+        STOP
