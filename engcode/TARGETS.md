@@ -5,7 +5,13 @@
 | Output | What it is | Status |
 |---|---|---|
 | `.eng` direct run | ENGCODE source parsed and interpreted by the Go-hosted runtime | Initial console subset |
-| Native desktop executable | Standalone program produced through the current C backend | Implemented, but not direct machine-code codegen |
+| Native desktop executable | Standalone program produced through the current C backend | Implemented bootstrap path; not direct machine-code codegen |
+| Native game runtime core | Fixed-step simulation, entities, input/render/audio interfaces | Implemented core; concrete graphics/audio adapters pending |
+| Direct machine-code backend | ENGCODE IR to native object code | Not implemented |
+| WebAssembly game/runtime backend | ENGCODE IR to WASM and browser host | Not implemented |
+| Windows/macOS game packages | Native game executable and app bundles | Not implemented |
+| Android APK / iOS IPA | Native mobile game packages | Not implemented |
+| OS/kernel backend | Freestanding system objects, linker and boot image | Not implemented |
 | Web project | Browser app generated from ENGCODE and run by a browser | Implemented |
 | ARM64 runtime distribution | ENGCODE CLI/runtime cross-compiled for ARM64 | CI cross-build target |
 | Android app/runtime | Android package with native graphics/input/audio integration | Planned |
