@@ -1,0 +1,44 @@
+name: ENGCODE iOS API framework
+
+on:
+  push:
+    paths:
+      - "engcode/mobileapi/**"
+      - ".github/workflows/engcode-ios.yml"
+  pull_request:
+    paths:
+      - "engcode/mobileapi/**"
+      - ".github/workflows/engcode-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-framework:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: engcode/go.mod
+      - name: Install Go mobile binding tools
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gomobile init
+      - name: Test shared API runtime
+        working-directory: engcode
+        run: go test ./mobileapi ./cmd/engcode
+      - name: Build iOS XCFramework
+        working-directory: engcode
+        run: |
+          mkdir -p dist
+          gomobile bind -target=ios -o dist/ENGCODEAPI.xcframework ./mobileapi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engcode-ios-api-xcframework
+          path: engcode/dist/ENGCODEAPI.xcframework
+          if-no-files-found: error
+          retention-days: 14
