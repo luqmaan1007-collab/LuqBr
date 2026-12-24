@@ -31,6 +31,9 @@ jobs:
       - name: Test shared API runtime
         working-directory: engcode
         run: go test ./mobileapi ./cmd/engcode
+      - name: Add Go mobile module to the build graph
+        working-directory: engcode
+        run: go get golang.org/x/mobile@latest
       - name: Build iOS XCFramework
         working-directory: engcode
         run: |
