@@ -1,254 +1,290 @@
 import SwiftUI
 import AppKit
+import Foundation
 
 @main
 struct StorageSentinelApp: App {
     var body: some Scene {
-        WindowGroup {
-            DashboardView()
-                .frame(minWidth: 760, minHeight: 620)
-        }
+        WindowGroup { DashboardView().frame(minWidth: 850, minHeight: 680) }
         .windowStyle(.titleBar)
     }
 }
 
-struct VolumeReport {
-    let total: Int64
-    let available: Int64
-    let importantAvailable: Int64?
-    var used: Int64 { max(0, total - available) }
-}
-
-struct AppUsage: Identifiable {
+struct Finding: Identifiable {
     let id = UUID()
-    let name: String
-    let path: URL
-    let bytes: Int64
+    let severity: Severity
+    let title: String
+    let detail: String
+    let action: String
+    enum Severity { case error, warning, info
+        var symbol: String { switch self { case .error: "exclamationmark.octagon.fill"; case .warning: "exclamationmark.triangle.fill"; case .info: "info.circle.fill" } }
+        var label: String { switch self { case .error: "Error"; case .warning: "Warning"; case .info: "Info" } }
+        var tint: Color { switch self { case .error: .red; case .warning: .orange; case .info: .blue } }
+    }
 }
 
-@MainActor
-final class StorageModel: ObservableObject {
-    @Published var volume: VolumeReport?
-    @Published var apps: [AppUsage] = []
-    @Published var trashItems: [String] = []
-    @Published var status = "Ready to inspect this Mac."
-    @Published var isScanning = false
+struct ScanReport {
+    let date: Date
+    let volumeName: String
+    let fileSystem: String
+    let total: Int64
+    let free: Int64
+    let importantFree: Int64?
+    let purgeable: Int64?
+    let trashCount: Int
+    let trashBytes: Int64
+    let trashReadable: Bool
+    let topFolders: [(String, Int64)]
+    let findings: [Finding]
+    let notes: [String]
+}
 
-    func scan() {
-        guard !isScanning else { return }
-        isScanning = true
-        status = "Reading disk and app metadata…"
-        Task.detached(priority: .userInitiated) {
-            let report = Self.readVolume()
-            let appList = Self.readApps()
-            let trash = Self.readTrash()
-            await MainActor.run {
-                self.volume = report
-                self.apps = appList.sorted { $0.bytes > $1.bytes }
-                self.trashItems = trash
-                self.status = "Scan complete. No files were changed."
-                self.isScanning = false
-            }
-        }
+enum Inspector {
+    static func run() async -> ScanReport {
+        await Task.detached(priority: .userInitiated) { collect() }.value
     }
 
-    nonisolated private static func readVolume() -> VolumeReport? {
-        let url = URL(fileURLWithPath: "/")
-        guard let values = try? url.resourceValues(forKeys: [
-            .volumeTotalCapacityKey, .volumeAvailableCapacityKey
-        ]), let total = values.volumeTotalCapacity,
-           let available = values.volumeAvailableCapacity else { return nil }
-        let important = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage
-        return VolumeReport(total: Int64(total), available: Int64(available),
-                            importantAvailable: important.map { Int64($0) })
+    private static func command(_ executable: String, _ args: [String]) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: executable)
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = Pipe()
+        do {
+            try p.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            guard p.terminationStatus == 0 else { return nil }
+            return String(data: data, encoding: .utf8)
+        } catch { return nil }
     }
 
-    nonisolated private static func readApps() -> [AppUsage] {
+    private static func collect() -> ScanReport {
         let fm = FileManager.default
-        let roots = [URL(fileURLWithPath: "/Applications", isDirectory: true),
-                     fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
-        var results: [AppUsage] = []
-        for root in roots {
-            guard let urls = try? fm.contentsOfDirectory(at: root,
-                includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { continue }
-            for url in urls where url.pathExtension == "app" {
-                let size = directorySize(url)
-                results.append(AppUsage(name: url.deletingPathExtension().lastPathComponent,
-                                         path: url, bytes: size))
-            }
+        let home = fm.homeDirectoryForCurrentUser
+        let root = URL(fileURLWithPath: "/")
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityForOpportunisticUsageKey, .volumeNameKey, .volumeIsLocalKey]
+        let rv = try? root.resourceValues(forKeys: keys)
+        let total = Int64(rv?.volumeTotalCapacity ?? 0)
+        let free = Int64(rv?.volumeAvailableCapacity ?? 0)
+        let important = rv?.volumeAvailableCapacityForImportantUsage.map(Int64.init)
+        let opportunistic = rv?.volumeAvailableCapacityForOpportunisticUsage.map(Int64.init)
+        let diskInfo = command("/usr/sbin/diskutil", ["info", "-plist", "/"]) ?? ""
+        let apfsInfo = command("/usr/sbin/diskutil", ["apfs", "list", "-plist"]) ?? ""
+        let fs = diskInfo.localizedCaseInsensitiveContains("apfs") || apfsInfo.localizedCaseInsensitiveContains("apfs") ? "APFS (diskutil confirmed)" : "Not confirmed (see diagnostic details)"
+        var findings: [Finding] = []
+        var notes: [String] = []
+        if total == 0 { findings.append(.init(severity: .error, title: "Could not read disk capacity", detail: "macOS did not return volume capacity metadata. The scan may lack access or the volume may be unavailable.", action: "Check Disk Utility and macOS permissions. No changes were made.")) }
+        if !diskInfo.isEmpty {
+            notes.append("diskutil info completed successfully.")
+            if diskInfo.localizedCaseInsensitiveContains("apfs") { notes.append("The startup volume reports APFS.") }
+        } else {
+            findings.append(.init(severity: .warning, title: "diskutil volume details unavailable", detail: "The read-only diskutil inspection did not return volume details.", action: "Open Disk Utility and inspect the startup volume manually."))
         }
-        return results
+        if !apfsInfo.isEmpty {
+            notes.append("APFS container listing was readable.")
+            if apfsInfo.localizedCaseInsensitiveContains("snapshot") {
+                findings.append(.init(severity: .info, title: "APFS snapshots detected in container report", detail: "Snapshots can retain blocks after files are removed and affect apparent free space. This is not proof of a fault.", action: "Review snapshots in Disk Utility or Time Machine settings. Storage Sentinel will not delete snapshots."))
+            }
+        } else {
+            findings.append(.init(severity: .warning, title: "APFS container report unavailable", detail: "Could not read the APFS container listing. APFS status and snapshot accounting may be incomplete.", action: "Run Disk Utility First Aid only after backing up important files."))
+        }
+
+        let trash = home.appendingPathComponent(".Trash", isDirectory: true)
+        var trashCount = 0
+        var trashBytes: Int64 = 0
+        var trashReadable = false
+        do {
+            let urls = try fm.contentsOfDirectory(at: trash, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey, .isUbiquitousItemKey], options: [])
+            trashReadable = true
+            trashCount = urls.count
+            for u in urls {
+                let values = try? u.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+                if values?.isDirectory == true {
+                    let size = directorySize(u)
+                    trashBytes += size
+                } else { trashBytes += Int64(values?.fileSize ?? 0) }
+            }
+            if trashCount > 0 {
+                findings.append(.init(severity: .info, title: "Items currently in your user Trash", detail: "\(trashCount) top-level item(s), approximately \(ByteCountFormatter.string(fromByteCount: trashBytes, countStyle: .file)).", action: "Review Trash in Finder yourself. This app never empties it."))
+            }
+        } catch {
+            findings.append(.init(severity: .warning, title: "User Trash could not be inspected", detail: "Access to ~/.Trash failed or the folder is unavailable: \(error.localizedDescription)", action: "Inspect Trash in Finder. Do not change permissions recursively."))
+        }
+
+        let syncPaths = [
+            home.appendingPathComponent("Library/Mobile Documents"),
+            home.appendingPathComponent("Library/CloudStorage"),
+            home.appendingPathComponent("Library/Application Support/FileProvider")
+        ]
+        let existingSync = syncPaths.filter { fm.fileExists(atPath: $0.path) }.map { $0.lastPathComponent }
+        if !existingSync.isEmpty {
+            findings.append(.init(severity: .warning, title: "Cloud/File Provider locations present", detail: "Found: \(existingSync.joined(separator: ", ")). Sync services can restore files after local deletion or re-download cloud-managed items. Presence alone does not prove they caused the issue.", action: "Check iCloud Drive, OneDrive, Dropbox and other sync clients for the affected item's location and activity. Do not delete cloud copies to test."))
+        } else {
+            findings.append(.init(severity: .info, title: "No common cloud-sync folders detected", detail: "The common iCloud/File Provider paths were not found. Other sync software may still be installed.", action: "Check the affected file's parent folder and installed sync clients."))
+        }
+
+        let candidates = ["Desktop", "Documents", "Downloads", "Library", "Applications"]
+        var folders: [(String, Int64)] = []
+        for name in candidates {
+            let url = name == "Applications" ? URL(fileURLWithPath: "/Applications") : home.appendingPathComponent(name)
+            if fm.fileExists(atPath: url.path) { folders.append((name, directorySize(url))) }
+        }
+        if let important, important > free + 1_000_000_000 {
+            findings.append(.init(severity: .info, title: "macOS reports additional important-use capacity", detail: "Ordinary available: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)); important-use available: \(ByteCountFormatter.string(fromByteCount: important, countStyle: .file)). macOS exposes different capacity measures for different purposes.", action: "Compare these values with System Settings → General → Storage."))
+        }
+        if let opportunistic, opportunistic > free + 1_000_000_000 {
+            findings.append(.init(severity: .info, title: "Purgeable/opportunistic space differs", detail: "Opportunistic available: \(ByteCountFormatter.string(fromByteCount: opportunistic, countStyle: .file)). macOS may reclaim some caches or snapshots when needed; this is not guaranteed immediately usable free space.", action: "Do not manually remove system caches or snapshots."))
+        }
+        findings.append(.init(severity: .info, title: "App-size totals are not the same as free space", detail: "Application bundles omit associated containers, support files, caches, user documents, snapshots, swap and shared APFS data. Summing app icons cannot reconcile volume capacity.", action: "Use the folder-size estimates below as clues, not a complete forensic accounting."))
+        notes.append("All commands used were read-only: diskutil info and diskutil apfs list.")
+        notes.append("Folder sizes are approximate allocated file sizes and may omit unreadable items, package internals, snapshots and shared APFS blocks.")
+        return ScanReport(date: Date(), volumeName: rv?.volumeName ?? "Startup volume", fileSystem: fs, total: total, free: free, importantFree: important, purgeable: opportunistic, trashCount: trashCount, trashBytes: trashBytes, trashReadable: trashReadable, topFolders: folders, findings: findings, notes: notes)
     }
 
-    nonisolated private static func directorySize(_ url: URL) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(at: url,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]) else { return 0 }
+    private static func directorySize(_ url: URL) -> Int64 {
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey], options: [.skipsHiddenFiles]) else { return 0 }
         var total: Int64 = 0
-        while let file = enumerator.nextObject() as? URL {
-            if let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-               values.isRegularFile == true, let size = values.fileSize {
-                total += Int64(size)
+        for case let file as URL in e {
+            if let v = try? file.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true {
+                total += Int64(v.fileSize ?? 0)
             }
         }
         return total
     }
-
-    nonisolated private static func readTrash() -> [String] {
-        let trash = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
-        return (try? FileManager.default.contentsOfDirectory(atPath: trash.path)) ?? []
-    }
-
-    func openTrash() {
-        NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
-    }
-
-    func openStorageSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    func openPrivacySettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-            NSWorkspace.shared.open(url)
-        }
-    }
 }
 
 struct DashboardView: View {
-    @StateObject private var model = StorageModel()
-    private var formatter: ByteCountFormatter {
-        let f = ByteCountFormatter()
-        f.countStyle = .file
-        return f
-    }
+    @State private var report: ScanReport?
+    @State private var scanning = false
+    @State private var showSafety = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    header
-                    if let disk = model.volume {
-                        diskCard(disk)
-                    } else {
-                        ContentUnavailableView("Storage not scanned", systemImage: "internaldrive",
-                                               description: Text("Run a read-only scan to inspect the startup volume."))
-                    }
-                    appCard
-                    trashCard
-                    safetyNote
-                }
-                .padding(28)
-            }
-            .background(Color(nsColor: .windowBackgroundColor))
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.scan() } label: {
-                        Label("Scan Mac", systemImage: "arrow.clockwise")
-                    }.disabled(model.isScanning)
-                }
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if scanning {
+                Spacer()
+                ProgressView("Inspecting APFS, disk capacity, Trash and sync indicators…").padding(40)
+                Text("Read-only scan. No files are changed.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            } else if let report {
+                results(report)
+            } else {
+                Spacer()
+                Image(systemName: "externaldrive.badge.magnifyingglass").font(.system(size: 58)).foregroundStyle(.blue)
+                Text("Inspect your Mac first").font(.largeTitle.bold()).padding(.top, 12)
+                Text("Check APFS, free-space accounting, Trash access and common sync causes before recommending anything.").multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 540).padding(.top, 4)
+                Button { Task { await scan() } } label: { Label("Start safe inspection", systemImage: "stethoscope") }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 22)
+                Spacer()
+                Text("Read-only diagnostics • Apple Silicon • No cleanup or repair actions").font(.caption).foregroundStyle(.secondary).padding(.bottom, 18)
             }
         }
-        .onAppear { model.scan() }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task { await scan() }
+        .alert("Data protection guarantee", isPresented: $showSafety) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("This app does not delete, move, rename, modify, repair, change permissions, empty Trash, delete APFS snapshots, or run privileged commands. Its inspection commands only read metadata. Folder scans only enumerate and read file-size metadata.")
+        }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Image(systemName: "externaldrive.badge.checkmark").font(.system(size: 30))
-                    .foregroundStyle(.tint)
-                Text("Storage Sentinel").font(.largeTitle.bold())
+        HStack(spacing: 12) {
+            Image(systemName: "externaldrive.badge.checkmark").font(.system(size: 30)).foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Storage Sentinel").font(.title.bold())
+                Text("Mac health inspection • safe mode").font(.caption).foregroundStyle(.secondary)
             }
-            Text("A read-only health check for your Apple Silicon Mac.")
-                .foregroundStyle(.secondary)
-            Text(model.status).font(.caption).foregroundStyle(.secondary)
-        }
+            Spacer()
+            Button("Safety") { showSafety = true }.buttonStyle(.bordered)
+            Button { Task { await scan() } } label: { Label("Rescan", systemImage: "arrow.clockwise") }.buttonStyle(.borderedProminent).disabled(scanning)
+        }.padding(18)
     }
 
-    private func diskCard(_ disk: VolumeReport) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 14) {
+    private func results(_ r: ScanReport) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    metric("Available now", formatter.string(fromByteCount: disk.available))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(r.volumeName).font(.title2.bold())
+                        Text("\(r.fileSystem) • scanned \(r.date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    metric("Total capacity", formatter.string(fromByteCount: disk.total))
+                    Label("Read-only", systemImage: "lock.shield").font(.caption.bold()).foregroundStyle(.green)
                 }
-                ProgressView(value: Double(disk.used), total: Double(max(1, disk.total)))
+                GroupBox("Storage capacity") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            metric("Available", ByteCountFormatter.string(fromByteCount: r.free, countStyle: .file))
+                            Spacer()
+                            metric("Total", ByteCountFormatter.string(fromByteCount: r.total, countStyle: .file))
+                        }
+                        if r.total > 0 { ProgressView(value: Double(max(0, r.total-r.free))/Double(r.total)) }
+                        HStack { Text("Used (total minus available)"); Spacer(); Text(ByteCountFormatter.string(fromByteCount: max(0,r.total-r.free), countStyle: .file)) }.font(.caption).foregroundStyle(.secondary)
+                        if let v = r.importantFree { detailRow("Available for important use", v) }
+                        if let v = r.purgeable { detailRow("Opportunistic / purgeable", v) }
+                    }.padding(4)
+                }
+                GroupBox("Inspection findings (\(r.findings.count))") {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(r.findings) { f in
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: f.severity.symbol).foregroundStyle(f.severity.tint).font(.title3)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack { Text(f.title).font(.headline); Spacer(); Text(f.severity.label.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(f.severity.tint) }
+                                    Text(f.detail).font(.subheadline)
+                                    Text("Suggested next step: \(f.action)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.padding(.vertical, 10)
+                            if f.id != r.findings.last?.id { Divider() }
+                        }
+                    }.padding(4)
+                }
+                GroupBox("Trash diagnostics") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(r.trashReadable ? "\(r.trashCount) top-level item(s) in your user Trash" : "Could not read your user Trash")
+                        Text("Approximate size: \(ByteCountFormatter.string(fromByteCount: r.trashBytes, countStyle: .file))").foregroundStyle(.secondary)
+                        Text("Only ~/.Trash was inspected. External-volume Trash locations may differ.").font(.caption).foregroundStyle(.secondary)
+                    }.padding(4)
+                }
+                GroupBox("Largest common folders (approximate)") {
+                    ForEach(r.topFolders, id: \.0) { name, bytes in detailRow(name, bytes) }
+                }
+                GroupBox("Scan limitations") {
+                    VStack(alignment: .leading, spacing: 5) { ForEach(r.notes, id: \.self) { Text("• \( $0 )").font(.caption).foregroundStyle(.secondary) } }.padding(4)
+                }
                 HStack {
-                    Text("Used: \(formatter.string(fromByteCount: disk.used))")
+                    Text("No data has been changed.").font(.caption.bold()).foregroundStyle(.green)
                     Spacer()
-                    Text("Free: \(formatter.string(fromByteCount: disk.available))")
-                }.font(.caption).foregroundStyle(.secondary)
-                if let important = disk.importantAvailable {
-                    Text("macOS important-usage estimate: \(formatter.string(fromByteCount: important))")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Export diagnostic report") { export(r) }.buttonStyle(.bordered)
                 }
-                Text("Finder may show a different figure because APFS snapshots, purgeable space, local backups and system data do not map neatly to the sum of installed apps.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Button("Open macOS Storage Settings", action: model.openStorageSettings)
-            }.padding(.vertical, 6)
-        } label: { Label("Startup disk", systemImage: "internaldrive") }
+            }.padding(18)
+        }
     }
 
     private func metric(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold()).monospacedDigit()
-        }
+        VStack(alignment: .leading, spacing: 2) { Text(value).font(.system(size: 26, weight: .semibold, design: .rounded)); Text(title).font(.caption).foregroundStyle(.secondary) }
     }
-
-    private var appCard: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Installed apps in /Applications and ~/Applications")
-                    .font(.caption).foregroundStyle(.secondary)
-                if model.apps.isEmpty {
-                    Text("No app bundles found, or access was restricted.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(model.apps.prefix(12)) { app in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(app.name)
-                                Text(app.path.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                            }
-                            Spacer()
-                            Text(formatter.string(fromByteCount: app.bytes))
-                                .monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        if app.id != model.apps.prefix(12).last?.id { Divider() }
-                    }
-                    Text("Showing up to 12 largest apps. App bundle sizes exclude shared support files and data stored elsewhere.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }.padding(.vertical, 6)
-        } label: { Label("App size audit", systemImage: "square.grid.2x2") }
+    private func detailRow(_ title: String, _ bytes: Int64) -> some View {
+        HStack { Text(title); Spacer(); Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).monospacedDigit().foregroundStyle(.secondary) }.font(.subheadline)
     }
-
-    private var trashCard: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("\(model.trashItems.count) item(s) visible in your user Trash",
-                      systemImage: "trash").font(.headline)
-                Text("If deleted items reappear, common causes include cloud sync, another mounted volume's separate Trash, an app restoring files, or a permissions/filesystem issue. This scan only checks your home-folder Trash; it does not inspect or alter other volumes.")
-                    .font(.callout).foregroundStyle(.secondary)
-                HStack {
-                    Button("Open Trash") { model.openTrash() }
-                    Button("Check Full Disk Access") { model.openPrivacySettings() }
-                }
-                Text("Grant Full Disk Access only if you understand why it is needed. This app does not request it automatically.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(.vertical, 6)
-        } label: { Label("Trash diagnostics", systemImage: "trash") }
+    private func scan() async {
+        guard !scanning else { return }
+        scanning = true
+        let result = await Inspector.run()
+        report = result
+        scanning = false
     }
-
-    private var safetyNote: some View {
-        Label("Safety: this app never deletes, moves, empties, repairs or rewrites files. All scans are read-only.",
-              systemImage: "lock.shield")
-            .font(.callout).foregroundStyle(.green)
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    private func export(_ r: ScanReport) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Storage-Sentinel-Report.txt"
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var lines = ["Storage Sentinel diagnostic report", "Date: \(r.date)", "Volume: \(r.volumeName)", "Filesystem: \(r.fileSystem)", "Total: \(r.total)", "Available: \(r.free)", "Trash readable: \(r.trashReadable)", "Trash items: \(r.trashCount)", "Trash bytes: \(r.trashBytes)", "", "FINDINGS"]
+        for f in r.findings { lines += ["[\(f.severity.label)] \(f.title)", f.detail, "Next: \(f.action)", ""] }
+        lines += ["NOTES"] + r.notes
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 }

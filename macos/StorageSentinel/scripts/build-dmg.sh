@@ -5,7 +5,7 @@ APP_NAME="Storage Sentinel"
 APP="$ROOT/dist/$APP_NAME.app"
 mkdir -p "$ROOT/dist" "$APP/Contents/MacOS"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
-swiftc -O -target arm64-apple-macos13.0 -sdk "$SDK" -framework SwiftUI -framework AppKit -framework Foundation "$ROOT/macos/StorageSentinel/Sources/StorageSentinelApp.swift" -o "$APP/Contents/MacOS/StorageSentinel"
+swiftc -O -target arm64-apple-macos13.0 -sdk "$SDK" -framework SwiftUI -framework AppKit -framework Foundation "$ROOT/macos/StorageSentinel/Sources/StorageSentinel/main.swift" -o "$APP/Contents/MacOS/StorageSentinel"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
