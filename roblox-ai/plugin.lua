@@ -8,8 +8,7 @@ local openButton = toolbar:CreateButton("OpenLuqBrAI", "Open LuqBr AI Studio", "
 local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 430, 650, 340, 420))
 widget.Title = "LuqBr AI Studio"
-local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8787"
-local apiToken = plugin:GetSetting("LuqBrApiToken") or ""
+local apiUrl = plugin:GetSetting("LuqBrApiUrl") or ""
 local modelId = plugin:GetSetting("LuqBrModel") or "@cf/qwen/qwen2.5-coder-32b-instruct"
 local loraId = plugin:GetSetting("LuqBrLoRA") or ""
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
@@ -35,16 +34,10 @@ local function label(txt,h)
 end
 label("LuqBr AI  •  Roblox game builder",30).Font=Enum.Font.GothamBold
 local urlBox=make("TextBox",{Size=UDim2.new(1,0,0,32),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="API URL",Text=apiUrl,ClearTextOnFocus=false,
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Public Cloudflare Worker URL",Text=apiUrl,ClearTextOnFocus=false,
     Font=Enum.Font.Code,TextSize=12})
 urlBox.FocusLost:Connect(function()
     apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
-end)
-local tokenBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Optional API access token",
-    Text=apiToken,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=11})
-tokenBox.FocusLost:Connect(function()
-    apiToken=tokenBox.Text; plugin:SetSetting("LuqBrApiToken",apiToken)
 end)
 local modelBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
     TextColor3=Color3.new(1,1,1),PlaceholderText="Cloudflare model ID",
@@ -91,8 +84,9 @@ local connectButton=actionButton("CONNECT")
 local function append(s) output.Text=output.Text..s end
 local function modelPayload(payload) payload.model=modelId; payload.lora=loraId; return payload end
 local function request(path,method,payload)
+    assert(apiUrl~="", "Set the public Cloudflare Worker URL first.")
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
-        Headers={["Content-Type"]="application/json",["Authorization"]=apiToken~="" and ("Bearer "..apiToken) or nil},
+        Headers={["Content-Type"]="application/json"},
         Body=payload and HttpService:JSONEncode(payload) or nil})
     if not response.Success then error("API HTTP "..tostring(response.StatusCode)..": "..response.Body) end
     return HttpService:JSONDecode(response.Body)
