@@ -1,0 +1,14 @@
+name = "luqbr-roblox-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-24"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "CHATS"
+class_name = "ChatSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatSession"]
