@@ -4,7 +4,7 @@ ENGCODE is an English-first, compiled programming language. Programs use readabl
 
 ## Build the compiler
 
-Requires Go 1.23+ and a C compiler (`cc`, GCC, or Clang).
+Requires Go 1.23+, a C compiler (`cc`, GCC, or Clang), and libcurl development files for native programs that use API calls.
 
 ```sh
 cd engcode
@@ -28,6 +28,22 @@ Use `run` to parse and execute `.eng` instructions directly in the ENGCODE runti
 ```
 
 Set `CC=clang` to select Clang, or `CC=gcc` to select GCC.
+
+## Calling HTTP APIs from ENGCODE
+
+ENGCODE source can make HTTP requests directly; it does not need a third-party library declaration:
+
+```eng
+api GET "https://api.example.com/status"
+api POST "https://api.example.com/items" with "{\"name\":\"Ada\"}"
+api GET "https://api.example.com/private" using "EXAMPLE_API_TOKEN"
+```
+
+Set `EXAMPLE_API_TOKEN` in the environment before running or building. Never put real API keys in `.eng` source. The Go runtime uses `net/http`; native C output uses libcurl; web output uses browser `fetch()` (subject to CORS). See [API.md](API.md) for all target notes and security limits.
+
+### Android and iOS
+
+The CI cross-builds the Go ENGCODE runtime for Android arm64, so `.eng` API requests use the same Go HTTP implementation there. On macOS, a separate workflow builds the shared API bridge as an iOS `ENGCODEAPI.xcframework`; add that framework to an iOS host app and keep credentials in Keychain. The iOS framework is an API bridge SDK, not a complete native iOS compiler or standalone app yet.
 
 ## Language guide
 
