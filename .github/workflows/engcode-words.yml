@@ -30,6 +30,10 @@ jobs:
           python-version: "3.12"
       - name: Test the Python executor
         run: python -m unittest discover -s engcode/tools -p "test_*.py" -v
+      - name: Sync with latest branch before generating files
+        run: |
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase FETCH_HEAD
       - name: Generate 68,000 English word commands and README catalogue
         env:
           WORD_SEED: ${{ github.event.inputs.seed || '1007' }}
