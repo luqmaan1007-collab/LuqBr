@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=breezeOS Wayland
+Comment=Wayland session for Android container integration
+Exec=/usr/bin/labwc
+Type=Application
+DesktopNames=breezeOS;wlroots
