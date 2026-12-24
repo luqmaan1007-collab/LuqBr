@@ -9,8 +9,7 @@ local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 430, 650, 340, 420))
 widget.Title = "LuqBr AI Studio"
 local apiUrl = plugin:GetSetting("LuqBrApiUrl") or ""
-local modelId = plugin:GetSetting("LuqBrModel") or "@cf/qwen/qwen2.5-coder-32b-instruct"
-local loraId = plugin:GetSetting("LuqBrLoRA") or ""
+local modelId = plugin:GetSetting("LuqBrModel") or "Qwen/Qwen2.5-Coder-0.5B-Instruct"
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
 local history, busy = {}, false
 
@@ -40,16 +39,10 @@ urlBox.FocusLost:Connect(function()
     apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
 end)
 local modelBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Cloudflare model ID",
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Hugging Face model ID",
     Text=modelId,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=11})
 modelBox.FocusLost:Connect(function()
     modelId=modelBox.Text; plugin:SetSetting("LuqBrModel",modelId)
-end)
-local loraBox=make("TextBox",{Size=UDim2.new(1,0,0,28),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Optional Cloudflare LoRA adapter ID (Mistral LoRA base only)",
-    Text=loraId,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=10})
-loraBox.FocusLost:Connect(function()
-    loraId=loraBox.Text; plugin:SetSetting("LuqBrLoRA",loraId)
 end)
 local permissionButton=make("TextButton",{Size=UDim2.new(1,0,0,32),
     BackgroundColor3=Color3.fromRGB(61,75,110),TextColor3=Color3.new(1,1,1),
@@ -82,9 +75,9 @@ local gameButton=actionButton("BUILD GAME")
 local runButton=actionButton("RUN SELECTED")
 local connectButton=actionButton("CONNECT")
 local function append(s) output.Text=output.Text..s end
-local function modelPayload(payload) payload.model=modelId; payload.lora=loraId; return payload end
+local function modelPayload(payload) payload.model=modelId; return payload end
 local function request(path,method,payload)
-    assert(apiUrl~="", "Set the public Cloudflare Worker URL first.")
+    assert(apiUrl~="", "Set the public Hugging Face Space URL first.")
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
         Headers={["Content-Type"]="application/json"},
         Body=payload and HttpService:JSONEncode(payload) or nil})
