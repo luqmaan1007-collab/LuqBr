@@ -14,4 +14,4 @@ Android Studio project for a Stockfish-powered chess companion.
 Open this folder in Android Studio (Giraffe or newer), allow Gradle sync, then run on Android 8+. Overlay mode requires the user to grant “Display over other apps” and enable Chessly AI Accessibility in Settings.
 
 ## External Chessly integration
-Set `chessly_target_package` in `res/values/strings.xml` to your own Chessly Android package id. The companion does not guess board state from arbitrary apps. For reliable integration, have Chessly expose its current FEN and whose turn it is through an explicit deep link/broadcast/API, then pass that state to the companion. External autoplay is intentionally disabled until the target app integration is configured and confirmed.
+The configured target package id is `com.chess` in `res/values/strings.xml`. The companion does not guess board state from arbitrary apps. For reliable integration, have Chessly expose its current FEN and whose turn it is through an explicit deep link/broadcast/API, then pass that state to the companion. External autoplay is intentionally disabled until the target app integration is configured and confirmed.
