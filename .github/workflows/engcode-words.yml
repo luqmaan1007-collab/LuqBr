@@ -1,0 +1,66 @@
+name: ENGCODE 68K English word executor
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Random seed (same seed reproduces the same 68,000 assignments)
+        required: true
+        default: "1007"
+  push:
+    branches:
+      - engcode/english-vocabulary-engine
+    paths:
+      - "engcode/tools/engcode_words.py"
+      - "engcode/tools/test_engcode_words.py"
+      - ".github/workflows/engcode-words.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ENGCODE
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the Python executor
+        run: python -m unittest discover -s engcode/tools -p "test_*.py" -v
+      - name: Generate 68,000 English word commands and README catalogue
+        env:
+          WORD_SEED: ${{ github.event.inputs.seed || '1007' }}
+        run: >-
+          python engcode/tools/engcode_words.py
+          --generate
+          --count 68000
+          --seed "$WORD_SEED"
+          --readme engcode/README.md
+          --output engcode/generated/word_actions.json
+      - name: Validate generated vocabulary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("engcode/generated/word_actions.json").read_text())
+          assert data["count"] == 68000, data["count"]
+          assert len(data["words"]) == 68000
+          readme = Path("engcode/README.md").read_text()
+          assert readme.count("<!-- ENGCODE_GENERATED_WORDS_START -->") == 1
+          assert readme.count("<!-- ENGCODE_GENERATED_WORDS_END -->") == 1
+          print("Validated all 68,000 word/action entries.")
+          PY
+      - name: Commit generated vocabulary and full README catalogue
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add engcode/generated/word_actions.json engcode/README.md
+          if git diff --cached --quiet; then
+            echo "Generated vocabulary is already up to date."
+          else
+            git commit -m "Generate 68,000 executable ENGCODE word commands"
+            git push
+          fi
