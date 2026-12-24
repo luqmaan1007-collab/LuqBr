@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-DEFAULT_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:1.5b")
+DEFAULT_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:0.5b")
 SYSTEM = (
     "You are LuqBr Roblox AI. Always answer in English. Help with Roblox Studio, "
     "Luau, game design and procedural polygon meshes. Write secure server-authoritative "
