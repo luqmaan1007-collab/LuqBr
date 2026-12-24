@@ -33,7 +33,7 @@ jobs:
           go-version: "1.23"
           cache-dependency-path: engcode/go.mod
       - name: Install native compiler
-        run: sudo apt-get update && sudo apt-get install -y build-essential
+        run: sudo apt-get update && sudo apt-get install -y build-essential libcurl4-openssl-dev
       - name: Test compiler
         working-directory: engcode
         run: go test ./...
@@ -67,6 +67,7 @@ jobs:
         run: |
           ./dist/engcode build examples/hello.eng -o dist/hello
           ./dist/engcode build examples/decision.eng -o dist/decision
+          ./dist/engcode build examples/api-call.eng -o dist/api-call
           printf 'yes\n' | ./dist/decision
       - name: Compile ENGCODE rhythm platformer
         working-directory: engcode
@@ -127,6 +128,7 @@ jobs:
             engcode/dist/engcode
             engcode/dist/hello
             engcode/dist/decision
+            engcode/dist/api-call
             engcode/dist/geometry-runner/**
             engcode/dist/last-light/**
           if-no-files-found: error
