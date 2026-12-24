@@ -8,8 +8,8 @@ local openButton = toolbar:CreateButton("OpenLuqBrAI", "Open LuqBr AI Studio", "
 local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 430, 650, 340, 420))
 widget.Title = "LuqBr AI Studio"
-local apiUrl = plugin:GetSetting("LuqBrApiUrl") or ""
-local modelId = plugin:GetSetting("LuqBrModel") or "Qwen/Qwen2.5-Coder-0.5B-Instruct"
+local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8765"
+local modelId = plugin:GetSetting("LuqBrModel") or "qwen2.5-coder:1.5b"
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
 local history, busy = {}, false
 
@@ -33,13 +33,13 @@ local function label(txt,h)
 end
 label("LuqBr AI  •  Roblox game builder",30).Font=Enum.Font.GothamBold
 local urlBox=make("TextBox",{Size=UDim2.new(1,0,0,32),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Public Hugging Face Space URL",Text=apiUrl,ClearTextOnFocus=false,
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Mac local server URL (http://127.0.0.1:8765)",Text=apiUrl,ClearTextOnFocus=false,
     Font=Enum.Font.Code,TextSize=12})
 urlBox.FocusLost:Connect(function()
     apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
 end)
 local modelBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Hugging Face model ID",
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Ollama model name (qwen2.5-coder:1.5b)",
     Text=modelId,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=11})
 modelBox.FocusLost:Connect(function()
     modelId=modelBox.Text; plugin:SetSetting("LuqBrModel",modelId)
@@ -77,7 +77,7 @@ local connectButton=actionButton("CONNECT")
 local function append(s) output.Text=output.Text..s end
 local function modelPayload(payload) payload.model=modelId; return payload end
 local function request(path,method,payload)
-    assert(apiUrl~="", "Set the public Hugging Face Space URL first.")
+    assert(apiUrl~="", "Start the LuqBr Mac server first; default URL is http://127.0.0.1:8765.")
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
         Headers={["Content-Type"]="application/json"},
         Body=payload and HttpService:JSONEncode(payload) or nil})
