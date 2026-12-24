@@ -17,6 +17,9 @@ struct Finding: Identifiable {
     let title: String
     let detail: String
     let action: String
+    let repair: RepairKind
+    init(severity: Severity, title: String, detail: String, action: String, repair: RepairKind = .none) { self.severity = severity; self.title = title; self.detail = detail; self.action = action; self.repair = repair }
+    enum RepairKind { case none, diskUtility, trash, syncLocations, storageSettings }
     enum Severity { case error, warning, info
         var symbol: String { switch self { case .error: "exclamationmark.octagon.fill"; case .warning: "exclamationmark.triangle.fill"; case .info: "info.circle.fill" } }
         var label: String { switch self { case .error: "Error"; case .warning: "Warning"; case .info: "Info" } }
@@ -76,12 +79,12 @@ enum Inspector {
         let fs = diskInfo.localizedCaseInsensitiveContains("apfs") || apfsInfo.localizedCaseInsensitiveContains("apfs") ? "APFS (diskutil confirmed)" : "Not confirmed (see diagnostic details)"
         var findings: [Finding] = []
         var notes: [String] = []
-        if total == 0 { findings.append(.init(severity: .error, title: "Could not read disk capacity", detail: "macOS did not return volume capacity metadata. The scan may lack access or the volume may be unavailable.", action: "Check Disk Utility and macOS permissions. No changes were made.")) }
+        if total == 0 { findings.append(.init(severity: .error, title: "Could not read disk capacity", detail: "macOS did not return volume capacity metadata. The scan may lack access or the volume may be unavailable.", action: "Check Disk Utility and macOS permissions. No changes were made.", repair: .diskUtility)) }
         if !diskInfo.isEmpty {
             notes.append("diskutil info completed successfully.")
             if diskInfo.localizedCaseInsensitiveContains("apfs") { notes.append("The startup volume reports APFS.") }
         } else {
-            findings.append(.init(severity: .warning, title: "diskutil volume details unavailable", detail: "The read-only diskutil inspection did not return volume details.", action: "Open Disk Utility and inspect the startup volume manually."))
+            findings.append(.init(severity: .warning, title: "diskutil volume details unavailable", detail: "The read-only diskutil inspection did not return volume details.", action: "Open Disk Utility and inspect the startup volume manually.", repair: .diskUtility))
         }
         if !apfsInfo.isEmpty {
             notes.append("APFS container listing was readable.")
@@ -89,7 +92,7 @@ enum Inspector {
                 findings.append(.init(severity: .info, title: "APFS snapshots detected in container report", detail: "Snapshots can retain blocks after files are removed and affect apparent free space. This is not proof of a fault.", action: "Review snapshots in Disk Utility or Time Machine settings. Storage Sentinel will not delete snapshots."))
             }
         } else {
-            findings.append(.init(severity: .warning, title: "APFS container report unavailable", detail: "Could not read the APFS container listing. APFS status and snapshot accounting may be incomplete.", action: "Run Disk Utility First Aid only after backing up important files."))
+            findings.append(.init(severity: .warning, title: "APFS container report unavailable", detail: "Could not read the APFS container listing. APFS status and snapshot accounting may be incomplete.", action: "Run Disk Utility First Aid only after backing up important files.", repair: .diskUtility))
         }
 
         let trash = home.appendingPathComponent(".Trash", isDirectory: true)
@@ -111,7 +114,7 @@ enum Inspector {
                 findings.append(.init(severity: .info, title: "Items currently in your user Trash", detail: "\(trashCount) top-level item(s), approximately \(ByteCountFormatter.string(fromByteCount: trashBytes, countStyle: .file)).", action: "Review Trash in Finder yourself. This app never empties it."))
             }
         } catch {
-            findings.append(.init(severity: .warning, title: "User Trash could not be inspected", detail: "Access to ~/.Trash failed or the folder is unavailable: \(error.localizedDescription)", action: "Inspect Trash in Finder. Do not change permissions recursively."))
+            findings.append(.init(severity: .warning, title: "User Trash could not be inspected", detail: "Access to ~/.Trash failed or the folder is unavailable: \(error.localizedDescription)", action: "Inspect Trash in Finder. Do not change permissions recursively.", repair: .trash))
         }
 
         let syncPaths = [
@@ -121,9 +124,9 @@ enum Inspector {
         ]
         let existingSync = syncPaths.filter { fm.fileExists(atPath: $0.path) }.map { $0.lastPathComponent }
         if !existingSync.isEmpty {
-            findings.append(.init(severity: .warning, title: "Cloud/File Provider locations present", detail: "Found: \(existingSync.joined(separator: ", ")). Sync services can restore files after local deletion or re-download cloud-managed items. Presence alone does not prove they caused the issue.", action: "Check iCloud Drive, OneDrive, Dropbox and other sync clients for the affected item's location and activity. Do not delete cloud copies to test."))
+            findings.append(.init(severity: .warning, title: "Cloud/File Provider locations present", detail: "Found: \(existingSync.joined(separator: ", ")). Sync services can restore files after local deletion or re-download cloud-managed items. Presence alone does not prove they caused the issue.", action: "Check iCloud Drive, OneDrive, Dropbox and other sync clients for the affected item's location and activity. Do not delete cloud copies to test.", repair: .syncLocations))
         } else {
-            findings.append(.init(severity: .info, title: "No common cloud-sync folders detected", detail: "The common iCloud/File Provider paths were not found. Other sync software may still be installed.", action: "Check the affected file's parent folder and installed sync clients."))
+            findings.append(.init(severity: .info, title: "No common cloud-sync folders detected", detail: "The common iCloud/File Provider paths were not found. Other sync software may still be installed.", action: "Check the affected file's parent folder and installed sync clients.", repair: .syncLocations))
         }
 
         let candidates = ["Desktop", "Documents", "Downloads", "Library", "Applications"]
@@ -133,7 +136,7 @@ enum Inspector {
             if fm.fileExists(atPath: url.path) { folders.append((name, directorySize(url))) }
         }
         if let important, important > free + 1_000_000_000 {
-            findings.append(.init(severity: .info, title: "macOS reports additional important-use capacity", detail: "Ordinary available: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)); important-use available: \(ByteCountFormatter.string(fromByteCount: important, countStyle: .file)). macOS exposes different capacity measures for different purposes.", action: "Compare these values with System Settings → General → Storage."))
+            findings.append(.init(severity: .info, title: "macOS reports additional important-use capacity", detail: "Ordinary available: \(ByteCountFormatter.string(fromByteCount: free, countStyle: .file)); important-use available: \(ByteCountFormatter.string(fromByteCount: important, countStyle: .file)). macOS exposes different capacity measures for different purposes.", action: "Compare these values with System Settings → General → Storage.", repair: .storageSettings))
         }
         if let opportunistic, opportunistic > free + 1_000_000_000 {
             findings.append(.init(severity: .info, title: "Purgeable/opportunistic space differs", detail: "Opportunistic available: \(ByteCountFormatter.string(fromByteCount: opportunistic, countStyle: .file)). macOS may reclaim some caches or snapshots when needed; this is not guaranteed immediately usable free space.", action: "Do not manually remove system caches or snapshots."))
@@ -187,7 +190,7 @@ struct DashboardView: View {
         .alert("Data protection guarantee", isPresented: $showSafety) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("This app does not delete, move, rename, modify, repair, change permissions, empty Trash, delete APFS snapshots, or run privileged commands. Its inspection commands only read metadata. Folder scans only enumerate and read file-size metadata.")
+            Text("Scan is read-only. Repair buttons open the relevant macOS tool or folder so you can review and approve the fix. Disk Utility First Aid is a user-run filesystem repair and can modify the volume; back up important data first. This app never empties Trash, deletes snapshots, removes files, changes permissions, or runs privileged repair commands automatically.")
         }
     }
 
@@ -200,7 +203,7 @@ struct DashboardView: View {
             }
             Spacer()
             Button("Safety") { showSafety = true }.buttonStyle(.bordered)
-            Button { Task { await scan() } } label: { Label("Rescan", systemImage: "arrow.clockwise") }.buttonStyle(.borderedProminent).disabled(scanning)
+            Button { Task { await scan() } } label: { Label("Scan now", systemImage: "stethoscope") }.buttonStyle(.borderedProminent).disabled(scanning)
         }.padding(18)
     }
 
@@ -237,6 +240,9 @@ struct DashboardView: View {
                                     HStack { Text(f.title).font(.headline); Spacer(); Text(f.severity.label.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(f.severity.tint) }
                                     Text(f.detail).font(.subheadline)
                                     Text("Suggested next step: \(f.action)").font(.caption).foregroundStyle(.secondary)
+                                    if f.severity != .info && f.repair != .none {
+                                        Button { performRepair(f) } label: { Label("Repair / Fix", systemImage: "wrench.and.screwdriver") }.buttonStyle(.bordered).controlSize(.small).padding(.top, 3)
+                                    }
                                 }
                             }.padding(.vertical, 10)
                             if f.id != r.findings.last?.id { Divider() }
@@ -257,7 +263,7 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 5) { ForEach(r.notes, id: \.self) { Text("• \( $0 )").font(.caption).foregroundStyle(.secondary) } }.padding(4)
                 }
                 HStack {
-                    Text("No data has been changed.").font(.caption.bold()).foregroundStyle(.green)
+                    Text("Scan made no changes. Repairs require your review in macOS.").font(.caption.bold()).foregroundStyle(.green)
                     Spacer()
                     Button("Export diagnostic report") { export(r) }.buttonStyle(.bordered)
                 }
@@ -271,6 +277,25 @@ struct DashboardView: View {
     private func detailRow(_ title: String, _ bytes: Int64) -> some View {
         HStack { Text(title); Spacer(); Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).monospacedDigit().foregroundStyle(.secondary) }.font(.subheadline)
     }
+    private func performRepair(_ finding: Finding) {
+        // Repairs are user-supervised. No filesystem repair is run automatically.
+        switch finding.repair {
+        case .diskUtility:
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Disk Utility.app"))
+        case .trash:
+            NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+        case .syncLocations:
+            let home = FileManager.default.homeDirectoryForCurrentUser
+            let cloud = home.appendingPathComponent("Library/CloudStorage")
+            let mobile = home.appendingPathComponent("Library/Mobile Documents")
+            NSWorkspace.shared.open(FileManager.default.fileExists(atPath: cloud.path) ? cloud : mobile)
+        case .storageSettings:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Storage-Settings.extension") { NSWorkspace.shared.open(url) }
+        case .none:
+            break
+        }
+    }
+
     private func scan() async {
         guard !scanning else { return }
         scanning = true
