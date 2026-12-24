@@ -92,14 +92,14 @@ export class ChatSession {
      const trimmed=line.trim();if(!trimmed||trimmed==="data: [DONE]")continue;
      const raw=trimmed.startsWith("data:")?trimmed.slice(5).trim():trimmed;
      try {const item=JSON.parse(raw);const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece){this.state.chunks.push(piece);await this.ctx.storage.put("chat",this.state);}}
-     catch { if(!trimmed.startsWith("data:")) this.state.chunks.push(trimmed); }
+     catch { if(!trimmed.startsWith("data:")) {this.state.chunks.push(trimmed);await this.ctx.storage.put("chat",this.state);} }
     }
    }
    if(pending.trim()){
     try{const item=JSON.parse(pending.replace(/^data:\s*/,""));const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece){this.state.chunks.push(piece);await this.ctx.storage.put("chat",this.state);}}catch{}
    }
   } catch(e) { this.state.error=e.message;this.state.chunks.push("\n[API error] "+e.message); }
-  finally {this.state.done=true;}
+  finally {this.state.done=true;await this.ctx.storage.put("chat",this.state);}
  }
 }
 export default {
