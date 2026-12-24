@@ -108,9 +108,13 @@ export default {
  async fetch(request,env) {
   const url=new URL(request.url);
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
-  if(url.pathname==="/health")return json({ok:true,service:"LuqBr Roblox AI",provider:"Cloudflare Workers AI",models:MODELS.map(x=>x.id),defaultModel:DEFAULT_MODEL,authenticationRequired:true});
-  if(!env.API_TOKEN)return json({error:"Server is not configured. Set the API_TOKEN Worker secret before using the API."},503);
-  if(request.headers.get("authorization")!=="Bearer "+env.API_TOKEN)return json({error:"Unauthorized"},401);
+  if(url.pathname==="/health")return json({ok:true,service:"LuqBr Roblox AI",provider:"Cloudflare Workers AI",models:MODELS.map(x=>x.id),defaultModel:DEFAULT_MODEL,authenticationRequired:false,publicApi:true});
+  // Public endpoint: protect expensive inference routes with Cloudflare edge rate limiting.
+  if(request.method==="POST" && ["/v1/chat","/v1/model","/v1/game"].includes(url.pathname)){
+   const ip=request.headers.get("cf-connecting-ip")||"unknown";
+   const {success}=await env.API_LIMITER.limit({key:ip});
+   if(!success)return json({error:"Rate limit reached. Wait a minute and try again."},429);
+  }
   if(url.pathname==="/v1/models")return json({data:MODELS.map(x=>({id:x.id,object:"model"})),default:DEFAULT_MODEL,weightsHostedBy:"Cloudflare Workers AI"});
   if(url.pathname==="/v1/chat" && request.method==="POST"){
    try{const b=await readBody(request);if(!str(b.prompt,12000))return json({error:"prompt required"},400);
