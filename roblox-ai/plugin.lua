@@ -148,7 +148,7 @@ local function selectedSource()
 end
 local function askPermission(source)
     local shade=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,10,15),
-        BackgroundTransparency=.08,ZIndex=20})
+        BackgroundTransparency=.08,ZIndex=20,Position=UDim2.new(0,0,0,0)},widget)
     local panel=make("Frame",{Size=UDim2.new(1,-24,0,250),Position=UDim2.new(0,12,.5,-125),
         BackgroundColor3=Color3.fromRGB(34,40,54),ZIndex=21},shade)
     make("TextLabel",{Size=UDim2.new(1,-20,0,48),Position=UDim2.new(0,10,0,8),
@@ -185,18 +185,18 @@ end)
 gameButton.MouseButton1Click:Connect(function()
     if busy then return end
     local prompt=promptBox.Text
-    if prompt=="" then append("\\nDescribe the game you want to build first."); return end
+    if prompt=="" then append("\nDescribe the game you want to build first."); return end
     busy=true; gameButton.Text="GENERATING"
     local ok,result=pcall(function() return request("/v1/game","POST",{prompt=prompt}) end)
     if not ok or not result.files then
-        append("\\n[Game generation error] "..tostring(ok and result.error or result))
+        append("\n[Game generation error] "..tostring(ok and result.error or result))
         busy=false; gameButton.Text="BUILD GAME"; return
     end
     local preview={}
     for _,file in ipairs(result.files) do
         table.insert(preview,"-- "..tostring(file.container).."/"..tostring(file.name).."\\n"..tostring(file.source))
     end
-    local approval=permission=="always" and "always" or askPermission(table.concat(preview,"\\n\\n"):sub(1,1800))
+    local approval=permission=="always" and "always" or askPermission(table.concat(preview,"\n\n"):sub(1,1800))
     if approval=="always" then permission="always"; plugin:SetSetting("LuqBrLuauPermission","always"); refreshPermission() end
     if approval=="always" or approval=="once" then
         local count=0
@@ -215,9 +215,9 @@ gameButton.MouseButton1Click:Connect(function()
             count=count+1
         end
         ChangeHistoryService:SetWaypoint("LuqBr AI generated game")
-        append("\\n[Created "..count.." game scripts. Press Play to test; inspect all generated code first.]")
+        append("\n[Created "..count.." game scripts. Press Play to test; inspect all generated code first.]")
     else
-        append("\\n[Game generation cancelled; no scripts inserted.]")
+        append("\n[Game generation cancelled; no scripts inserted.]")
     end
     busy=false; gameButton.Text="BUILD GAME"
 end)
