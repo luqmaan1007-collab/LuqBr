@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bufio"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -37,12 +40,31 @@ func TestExecuteAPIRequest(t *testing.T) {
 	if !strings.Contains(got, "HTTP 201 Created") || !strings.Contains(got, `{"created":true}`) {
 		t.Fatalf("unexpected API response: %q", got)
 	}
-	_ = os.Unsetenv("ENGCODE_TEST_TOKEN")
 }
 
 func TestAPISourcePassesThroughIRAndRuns(t *testing.T) {
-	source := `api GET "https://example.test/health"`
-	statement, err := parseAPIStatement(source)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("healthy"))
+	}))
+	defer server.Close()
+	source := filepath.Join(t.TempDir(), "api.eng")
+	if err := os.WriteFile(source, []byte(`api GET "`+server.URL+`"`+"\\n"), 0600); err != nil { t.Fatal(err) }
+	module, err := parseSourceIR(source, TargetNative)
 	if err != nil { t.Fatal(err) }
-	if statement != "GET" { t.Fatalf("method = %s", statement) }
+	statements, err := statementsFromIR(module)
+	if err != nil { t.Fatal(err) }
+	if len(statements) != 1 || statements[0].kind != "api" || statements[0].method != "GET" {
+		t.Fatalf("API request did not survive parsing and IR lowering: %#v", statements)
+	}
+	reader := bufio.NewReader(strings.NewReader(""))
+	readEnd, writeEnd, err := os.Pipe()
+	if err != nil { t.Fatal(err) }
+	if err := runStatements(statements, reader, writeEnd, new(string)); err != nil { t.Fatal(err) }
+	_ = writeEnd.Close()
+	output, err := io.ReadAll(readEnd)
+	if err != nil { t.Fatal(err) }
+	_ = readEnd.Close()
+	if !strings.Contains(string(output), "HTTP 200 OK") || !strings.Contains(string(output), "healthy") {
+		t.Fatalf("unexpected ENGCODE API output: %q", output)
+	}
 }
