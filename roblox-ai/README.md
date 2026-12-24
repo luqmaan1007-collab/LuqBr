@@ -30,6 +30,7 @@ Luau execution defaults to ASK EVERY TIME. On execution, the plugin shows a conf
 - GET /v1/chat/:id/stream?after=0 returns incremental chunks
 - POST /v1/model returns a validated part blueprint
 - POST /v1/plan returns a starter game plan
+- POST /v1/game generates a structured Roblox project with server, client, and module scripts
 
 ## Train
 ~~~sh
