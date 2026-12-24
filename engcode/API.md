@@ -34,4 +34,12 @@ api POST "https://api.example.com/users" with "{\"name\":\"Ada\"}" using "EXAMPL
 
 The token is sent as an HTTP Bearer authorization header. ENGCODE does not print the token. Requests use a 20-second timeout, at most three redirects, and a 2 MiB response limit. Only absolute HTTP and HTTPS URLs are accepted.
 
-**Current target note:** API calls are supported by `engcode run` (the Go interpreter/runtime). The native C `engcode build` backend currently rejects API-call instructions instead of silently generating a non-working executable.
+## Platform support
+
+- **Go runtime:** `engcode run` executes API statements with Go's `net/http`.
+- **Native C:** `engcode build` emits libcurl calls. Install libcurl development headers and library (`libcurl4-openssl-dev` on Debian/Ubuntu). Override link flags with `CURL_CFLAGS` and `CURL_LIBS` when using a non-system libcurl.
+- **Web:** `engcode web build` emits browser `fetch()` calls. The browser may block cross-origin requests (CORS). When `using` is present, the browser prompts for the token at runtime; browser-side secrets are visible to the user and must not be treated as server-side secrets.
+- **Android:** the Go runtime cross-build is produced for Android arm64 by the CI workflow. Its API statements use the same Go HTTP runtime.
+- **iOS:** the `ENGCODEAPI.xcframework` is built from the shared Go API package on macOS CI. An iOS host app can call its `Request` method and store tokens in iOS Keychain. This is an API bridge SDK, not yet a complete native iOS app or full `.eng` compiler port.
+
+The shared mobile API bridge enforces HTTP/HTTPS URLs, a 20-second timeout, at most three redirects, and a 2 MiB response limit. The C backend uses libcurl and the same method/body/Bearer-token syntax.
