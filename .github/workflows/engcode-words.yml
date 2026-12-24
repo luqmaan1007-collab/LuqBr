@@ -44,6 +44,8 @@ jobs:
           --seed "$WORD_SEED"
           --readme engcode/README.md
           --output engcode/generated/word_actions.json
+      - name: Copy catalogue into the self-contained Go compiler
+        run: cp engcode/generated/word_actions.json engcode/cmd/engcode/word_actions.json
       - name: Validate generated vocabulary
         run: |
           python - <<'PY'
@@ -52,6 +54,8 @@ jobs:
           data = json.loads(Path("engcode/generated/word_actions.json").read_text())
           assert data["count"] == 68000, data["count"]
           assert len(data["words"]) == 68000
+          embedded = json.loads(Path("engcode/cmd/engcode/word_actions.json").read_text())
+          assert embedded["count"] == 68000 and len(embedded["words"]) == 68000
           readme = Path("engcode/README.md").read_text()
           assert readme.count("<!-- ENGCODE_GENERATED_WORDS_START -->") == 1
           assert readme.count("<!-- ENGCODE_GENERATED_WORDS_END -->") == 1
@@ -61,7 +65,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add engcode/generated/word_actions.json engcode/README.md
+          git add engcode/generated/word_actions.json engcode/cmd/engcode/word_actions.json engcode/README.md
           if git diff --cached --quiet; then
             echo "Generated vocabulary is already up to date."
           else
