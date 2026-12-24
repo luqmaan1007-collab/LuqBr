@@ -1,0 +1,28 @@
+name: Roblox AI checks
+on:
+  push:
+    paths:
+      - "roblox-ai/**"
+      - ".github/workflows/roblox-ai.yml"
+  pull_request:
+    paths:
+      - "roblox-ai/**"
+      - ".github/workflows/roblox-ai.yml"
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check roblox-ai/api/server.js
+      - run: node -e "JSON.parse(require('fs').readFileSync('roblox-ai/api/package.json','utf8'))"
+  english-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -c "import json,pathlib; p=pathlib.Path('roblox-ai/model/data/roblox_english.jsonl'); rows=[json.loads(x) for x in p.read_text().splitlines() if x.strip()]; assert rows and all(isinstance(x.get('text'),str) for x in rows); print('validated',len(rows),'English examples')"
