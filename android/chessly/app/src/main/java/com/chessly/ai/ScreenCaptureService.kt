@@ -50,7 +50,7 @@ class ScreenCaptureService : Service() {
         val width = intent?.getIntExtra(EXTRA_WIDTH, 0) ?: 0
         val height = intent?.getIntExtra(EXTRA_HEIGHT, 0) ?: 0
         val density = intent?.getIntExtra(EXTRA_DENSITY, 0) ?: 0
-        if (resultCode != RESULT_OK || data == null || width <= 0 || height <= 0 || density <= 0) {
+        if (resultCode != android.app.Activity.RESULT_OK || data == null || width <= 0 || height <= 0 || density <= 0) {
             stopSelf()
             return START_NOT_STICKY
         }
