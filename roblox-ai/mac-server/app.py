@@ -8,7 +8,8 @@ from threading import Thread
 import requests
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse\nfrom pathlib import Path
+from fastapi.responses import FileResponse, JSONResponse
+from pathlib import Path
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 DEFAULT_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:0.5b")
@@ -77,6 +78,9 @@ def validate_mesh(data):
 
 @app.get("/")
 def home():
+    page = Path(__file__).with_name("index.html")
+    if page.exists():
+        return FileResponse(page)
     return {"service": "LuqBr Mac AI Server", "status": "online", "docs": "/docs"}
 
 
