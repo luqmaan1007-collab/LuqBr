@@ -9,10 +9,11 @@ Android Studio project for a Stockfish-powered chess companion.
 - Start/stop autoplay, move suggestions, strength/depth controls.
 - Optional Android floating panel. Overlay permission is requested explicitly; Accessibility service is user-enabled in Android Settings.
 - Generic 8x8 board geometry: `BoardCalibration` maps all 64 algebraic squares to screen coordinates for any standard square board, independent of board colors or piece artwork. It supports White-at-bottom and flipped orientation.
+- Screenshot analysis MVP: `BoardVision.detect(bitmap)` searches a supplied screenshot for a square 8x8 checker pattern and returns a candidate board rectangle plus heuristic occupied-square hints.
 - Accessibility gesture bridge can perform a UCI move as source-square and destination-square taps, but only while the configured target package is foregrounded.
 
 ## Cross-app board support: current scope
-The 64-square coordinate mapper and authorized tap bridge are implemented. They are the interaction layer, not a universal vision system. The app does **not yet** automatically find board edges, recognize pieces, infer FEN/side-to-move, or calibrate arbitrary screen layouts. A board must first be calibrated and its position supplied by an explicit integration before `performMove` is called. Therefore, do not treat "all boards" as automatic recognition or guaranteed compatibility.
+The 64-square coordinate mapper, authorized tap bridge, and an initial bitmap-based board-locator are implemented. `BoardVision` can analyze a screenshot bitmap supplied by a caller and estimate an axis-aligned 8x8 board using checker-square color patterns. It is not yet wired to Android screen capture, so the app does not automatically obtain screenshots from other apps. Its occupied-square output is only a visual heuristic: it does **not** identify piece types, produce a trustworthy FEN, infer whose turn it is, or reliably handle every board theme, perspective, animation, or overlay. A board still needs to be supplied as a bitmap and the position must be validated before any engine move is tapped. Therefore, do not treat this as universal automatic recognition or guaranteed compatibility.
 
 The configured target package id is `com.chess`. Change `res/values/strings.xml` only to an app you own or are authorized to control. Accessibility taps are blocked unless that exact package is the foreground app. The service does not read other apps' screen contents. The floating overlay permission alone does not grant tap access.
 
