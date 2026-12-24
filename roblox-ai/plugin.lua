@@ -47,7 +47,7 @@ refreshPermission()
 permissionButton.MouseButton1Click:Connect(function()
     permission="ask"; plugin:SetSetting("LuqBrLuauPermission","ask"); refreshPermission()
 end)
-local output=make("TextBox",{Size=UDim2.new(1,1,-190),BackgroundColor3=Color3.fromRGB(13,16,22),
+local output=make("TextBox",{Size=UDim2.new(1,0,1,-190),BackgroundColor3=Color3.fromRGB(13,16,22),
     TextColor3=Color3.fromRGB(224,232,245),TextXAlignment=Enum.TextXAlignment.Left,
     TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ClearTextOnFocus=false,
     MultiLine=true,TextEditable=false,Font=Enum.Font.Code,TextSize=12,
@@ -59,11 +59,12 @@ local actions=make("Frame",{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1})
 local horizontal=Instance.new("UIListLayout")
 horizontal.FillDirection=Enum.FillDirection.Horizontal; horizontal.Padding=UDim.new(0,6); horizontal.Parent=actions
 local function actionButton(txt)
-    return make("TextButton",{Size=UDim2.new(0.333,-5,1,0),BackgroundColor3=Color3.fromRGB(54,105,174),
+    return make("TextButton",{Size=UDim2.new(0.25,-5,1,0),BackgroundColor3=Color3.fromRGB(54,105,174),
         TextColor3=Color3.new(1,1,1),Text=txt,Font=Enum.Font.GothamBold,TextSize=11},actions)
 end
 local chatButton=actionButton("CHAT")
 local modelButton=actionButton("3D MODEL")
+local gameButton=actionButton("BUILD GAME")
 local runButton=actionButton("RUN SELECTED")
 local function append(s) output.Text=output.Text..s end
 local function request(path,method,payload)
@@ -180,4 +181,45 @@ runButton.MouseButton1Click:Connect(function()
     ChangeHistoryService:SetWaypoint("LuqBr AI staged Luau")
     append("\n[Script copied to ServerScriptService. It runs when you start the Studio play test.]")
 end)
+
+gameButton.MouseButton1Click:Connect(function()
+    if busy then return end
+    local prompt=promptBox.Text
+    if prompt=="" then append("\\nDescribe the game you want to build first."); return end
+    busy=true; gameButton.Text="GENERATING"
+    local ok,result=pcall(function() return request("/v1/game","POST",{prompt=prompt}) end)
+    if not ok or not result.files then
+        append("\\n[Game generation error] "..tostring(ok and result.error or result))
+        busy=false; gameButton.Text="BUILD GAME"; return
+    end
+    local preview={}
+    for _,file in ipairs(result.files) do
+        table.insert(preview,"-- "..tostring(file.container).."/"..tostring(file.name).."\\n"..tostring(file.source))
+    end
+    local approval=permission=="always" and "always" or askPermission(table.concat(preview,"\\n\\n"):sub(1,1800))
+    if approval=="always" then permission="always"; plugin:SetSetting("LuqBrLuauPermission","always"); refreshPermission() end
+    if approval=="always" or approval=="once" then
+        local count=0
+        for _,file in ipairs(result.files) do
+            local parent
+            if file.container=="StarterPlayerScripts" then parent=game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+            elseif file.container=="ReplicatedStorage" then parent=game:GetService("ReplicatedStorage")
+            else parent=ServerScriptService end
+            local class="Script"
+            if file.kind=="module" then class="ModuleScript"
+            elseif file.container=="StarterPlayerScripts" then class="LocalScript" end
+            local obj=Instance.new(class)
+            obj.Name=tostring(file.name or "LuqBrGenerated")
+            obj.Source=tostring(file.source or "")
+            obj.Parent=parent
+            count=count+1
+        end
+        ChangeHistoryService:SetWaypoint("LuqBr AI generated game")
+        append("\\n[Created "..count.." game scripts. Press Play to test; inspect all generated code first.]")
+    else
+        append("\\n[Game generation cancelled; no scripts inserted.]")
+    end
+    busy=false; gameButton.Text="BUILD GAME"
+end)
+
 openButton.Click:Connect(function() widget.Enabled=not widget.Enabled end)
