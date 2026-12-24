@@ -2,13 +2,11 @@ package main
 
 import (
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/luqmaan1007-collab/LuqBr/engcode/mobileapi"
 )
 
 // parseAPIStatement accepts:
@@ -86,33 +84,10 @@ func takeQuotedArgument(input string) (value, rest string, err error) {
 // executeAPIRequest performs a bounded HTTP request. Secrets are read at runtime
 // from the named environment variable and are never embedded in source or logs.
 func executeAPIRequest(method, endpoint, body, tokenEnv string) (string, error) {
-	parsed, err := url.ParseRequestURI(endpoint)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
-		return "", fmt.Errorf("URL must be an absolute http:// or https:// URL")
-	}
-	var requestBody io.Reader
-	if body != "" { requestBody = strings.NewReader(body) }
-	req, err := http.NewRequest(method, parsed.String(), requestBody)
-	if err != nil { return "", err }
-	req.Header.Set("Accept", "application/json, text/plain, */*")
-	if body != "" { req.Header.Set("Content-Type", "application/json") }
+	token := ""
 	if tokenEnv != "" {
-		token := os.Getenv(tokenEnv)
+		token = os.Getenv(tokenEnv)
 		if token == "" { return "", fmt.Errorf("environment variable %s is not set", tokenEnv) }
-		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	client := &http.Client{
-		Timeout: 20 * time.Second,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 3 { return fmt.Errorf("stopped after 3 redirects") }
-			return nil
-		},
-	}
-	response, err := client.Do(req)
-	if err != nil { return "", err }
-	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, 2*1024*1024+1))
-	if err != nil { return "", err }
-	if len(data) > 2*1024*1024 { return "", fmt.Errorf("API response exceeds 2 MiB limit") }
-	return fmt.Sprintf("HTTP %s\n%s", response.Status, strings.TrimSpace(string(data))), nil
+	return mobileapi.Request(method, endpoint, body, token)
 }
