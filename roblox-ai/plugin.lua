@@ -1,0 +1,183 @@
+-- LuqBr AI Studio plugin. Install in the Roblox Studio Plugins folder.
+local HttpService = game:GetService("HttpService")
+local Selection = game:GetService("Selection")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local toolbar = plugin:CreateToolbar("LuqBr AI")
+local openButton = toolbar:CreateButton("OpenLuqBrAI", "Open LuqBr AI Studio", "rbxassetid://4458901886")
+local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
+    DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 430, 650, 340, 420))
+widget.Title = "LuqBr AI Studio"
+local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8787"
+local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
+local history, busy = {}, false
+
+local root = Instance.new("Frame")
+root.Size = UDim2.fromScale(1,1); root.BackgroundColor3 = Color3.fromRGB(20,23,31); root.Parent = widget
+local pad = Instance.new("UIPadding")
+pad.PaddingTop=UDim.new(0,10); pad.PaddingBottom=UDim.new(0,10)
+pad.PaddingLeft=UDim.new(0,10); pad.PaddingRight=UDim.new(0,10); pad.Parent=root
+local list = Instance.new("UIListLayout")
+list.Padding=UDim.new(0,7); list.SortOrder=Enum.SortOrder.LayoutOrder; list.Parent=root
+local function make(class, props, parent)
+    local x=Instance.new(class)
+    for k,v in pairs(props) do x[k]=v end
+    x.Parent=parent or root
+    return x
+end
+local function label(txt,h)
+    return make("TextLabel",{Size=UDim2.new(1,0,0,h or 28),BackgroundTransparency=1,
+        Text=txt,TextColor3=Color3.fromRGB(235,239,248),TextXAlignment=Enum.TextXAlignment.Left,
+        TextWrapped=true,Font=Enum.Font.Gotham,TextSize=13})
+end
+label("LuqBr AI  •  Roblox game builder",30).Font=Enum.Font.GothamBold
+local urlBox=make("TextBox",{Size=UDim2.new(1,0,0,32),BackgroundColor3=Color3.fromRGB(35,40,52),
+    TextColor3=Color3.new(1,1,1),PlaceholderText="API URL",Text=apiUrl,ClearTextOnFocus=false,
+    Font=Enum.Font.Code,TextSize=12})
+urlBox.FocusLost:Connect(function()
+    apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
+end)
+local permissionButton=make("TextButton",{Size=UDim2.new(1,0,0,32),
+    BackgroundColor3=Color3.fromRGB(61,75,110),TextColor3=Color3.new(1,1,1),
+    Font=Enum.Font.GothamSemibold,TextSize=12})
+local function refreshPermission()
+    permissionButton.Text=permission=="always" and "Luau execution: ALWAYS ALLOW (click to reset)" or "Luau execution: ASK EVERY TIME"
+end
+refreshPermission()
+permissionButton.MouseButton1Click:Connect(function()
+    permission="ask"; plugin:SetSetting("LuqBrLuauPermission","ask"); refreshPermission()
+end)
+local output=make("TextBox",{Size=UDim2.new(1,1,-190),BackgroundColor3=Color3.fromRGB(13,16,22),
+    TextColor3=Color3.fromRGB(224,232,245),TextXAlignment=Enum.TextXAlignment.Left,
+    TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ClearTextOnFocus=false,
+    MultiLine=true,TextEditable=false,Font=Enum.Font.Code,TextSize=12,
+    Text="Connect the API, then describe a Roblox game, feature, or 3D model."})
+local promptBox=make("TextBox",{Size=UDim2.new(1,0,0,62),BackgroundColor3=Color3.fromRGB(35,40,52),
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Describe a game, script, or model...",
+    Text="",ClearTextOnFocus=false,MultiLine=true,TextWrapped=true,Font=Enum.Font.Gotham,TextSize=13})
+local actions=make("Frame",{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1})
+local horizontal=Instance.new("UIListLayout")
+horizontal.FillDirection=Enum.FillDirection.Horizontal; horizontal.Padding=UDim.new(0,6); horizontal.Parent=actions
+local function actionButton(txt)
+    return make("TextButton",{Size=UDim2.new(0.333,-5,1,0),BackgroundColor3=Color3.fromRGB(54,105,174),
+        TextColor3=Color3.new(1,1,1),Text=txt,Font=Enum.Font.GothamBold,TextSize=11},actions)
+end
+local chatButton=actionButton("CHAT")
+local modelButton=actionButton("3D MODEL")
+local runButton=actionButton("RUN SELECTED")
+local function append(s) output.Text=output.Text..s end
+local function request(path,method,payload)
+    local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
+        Headers={["Content-Type"]="application/json"},
+        Body=payload and HttpService:JSONEncode(payload) or nil})
+    if not response.Success then error("API HTTP "..tostring(response.StatusCode)..": "..response.Body) end
+    return HttpService:JSONDecode(response.Body)
+end
+
+chatButton.MouseButton1Click:Connect(function()
+    if busy then return end
+    local prompt=promptBox.Text:gsub("^%s+",""):gsub("%s+$","")
+    if prompt=="" then return end
+    busy=true; chatButton.Text="..."
+    append("\n\nYOU: "..prompt.."\nAI: ")
+    local ok,err=pcall(function()
+        local session=request("/v1/chat","POST",{prompt=prompt,history=history})
+        local after,started=0,os.clock()
+        while os.clock()-started<180 do
+            local page=request("/v1/chat/"..session.sessionId.."/stream?after="..after)
+            for _,chunk in ipairs(page.chunks or {}) do append(chunk); after=after+1 end
+            if page.done then break end
+            task.wait(0.35)
+        end
+        table.insert(history,{role="user",content=prompt})
+        table.insert(history,{role="assistant",content="(See streamed transcript above.)"})
+        while #history>12 do table.remove(history,1) end
+    end)
+    if not ok then append("\n[Error] "..tostring(err)) end
+    busy=false; chatButton.Text="CHAT"
+end)
+
+local palette={
+ ["Bright blue"]="Bright blue",["Bright yellow"]="Bright yellow",["Really red"]="Really red",
+ ["Earth green"]="Earth green",["Reddish brown"]="Reddish brown",["Medium stone grey"]="Medium stone grey",
+ ["Dark stone grey"]="Dark stone grey",["Bright orange"]="Bright orange",
+ ["Institutional white"]="Institutional white",["Gold"]="Gold"
+}
+local function insertBlueprint(b)
+    local model=Instance.new("Model"); model.Name=b.name or "LuqBrGeneratedModel"
+    for _,spec in ipairs(b.parts or {}) do
+        local part=Instance.new("Part"); part.Name=tostring(spec.name or "Part")
+        local shapes={Ball=Enum.PartType.Ball,Cylinder=Enum.PartType.Cylinder,
+            Wedge=Enum.PartType.Wedge,CornerWedge=Enum.PartType.CornerWedge}
+        part.Shape=shapes[spec.shape] or Enum.PartType.Block
+        local size,pos=spec.size or {2,2,2},spec.position or {0,0,0}
+        part.Size=Vector3.new(math.clamp(tonumber(size[1]) or 2,.2,100),
+            math.clamp(tonumber(size[2]) or 2,.2,100),math.clamp(tonumber(size[3]) or 2,.2,100))
+        part.Position=Vector3.new(math.clamp(tonumber(pos[1]) or 0,-500,500),
+            math.clamp(tonumber(pos[2]) or 0,-500,500),math.clamp(tonumber(pos[3]) or 0,-500,500))
+        part.Anchored=true; part.TopSurface=Enum.SurfaceType.Smooth; part.BottomSurface=Enum.SurfaceType.Smooth
+        if palette[spec.color] then part.BrickColor=BrickColor.new(palette[spec.color]) end
+        local ok,mat=pcall(function() return Enum.Material[spec.material] end)
+        if ok and mat then part.Material=mat end
+        part.Parent=model
+    end
+    model.Parent=workspace; model:PivotTo(CFrame.new(0,5,0))
+    Selection:Set({model}); ChangeHistoryService:SetWaypoint("LuqBr AI generated model")
+end
+modelButton.MouseButton1Click:Connect(function()
+    if busy then return end
+    local prompt=promptBox.Text
+    if prompt=="" then return end
+    busy=true; modelButton.Text="BUILDING"
+    local ok,result=pcall(function() return request("/v1/model","POST",{prompt=prompt}) end)
+    if ok and result.blueprint then
+        local built,err=pcall(insertBlueprint,result.blueprint)
+        if built then append("\n[Inserted model into Workspace: "..tostring(result.blueprint.name).."]")
+        else append("\n[Build error] "..tostring(err)) end
+    else append("\n[Model error] "..tostring(result)) end
+    busy=false; modelButton.Text="3D MODEL"
+end)
+
+local function selectedSource()
+    for _,obj in ipairs(Selection:Get()) do
+        if obj:IsA("Script") or obj:IsA("LocalScript") or obj:IsA("ModuleScript") then
+            return obj.Source,obj.Name
+        end
+    end
+end
+local function askPermission(source)
+    local shade=make("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=Color3.fromRGB(8,10,15),
+        BackgroundTransparency=.08,ZIndex=20})
+    local panel=make("Frame",{Size=UDim2.new(1,-24,0,250),Position=UDim2.new(0,12,.5,-125),
+        BackgroundColor3=Color3.fromRGB(34,40,54),ZIndex=21},shade)
+    make("TextLabel",{Size=UDim2.new(1,-20,0,48),Position=UDim2.new(0,10,0,8),
+        BackgroundTransparency=1,Text="Allow generated Luau to be staged?",
+        TextColor3=Color3.new(1,1,1),TextWrapped=true,Font=Enum.Font.GothamBold,TextSize=15,ZIndex=22},panel)
+    make("TextLabel",{Size=UDim2.new(1,-20,0,90),Position=UDim2.new(0,10,0,58),
+        BackgroundColor3=Color3.fromRGB(18,22,30),Text=source:sub(1,1800),
+        TextColor3=Color3.fromRGB(220,230,245),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,
+        TextYAlignment=Enum.TextYAlignment.Top,Font=Enum.Font.Code,TextSize=10,ZIndex=22},panel)
+    local answer=nil
+    local function choice(txt,x,w,value)
+        local b=make("TextButton",{Size=UDim2.new(w,0,0,36),Position=UDim2.new(x,0,1,-48),
+            BackgroundColor3=Color3.fromRGB(55,105,170),Text=txt,TextColor3=Color3.new(1,1,1),
+            Font=Enum.Font.GothamBold,TextSize=11,ZIndex=23},panel)
+        b.MouseButton1Click:Connect(function() answer=value end)
+    end
+    choice("RUN ONCE",.04,.28,"once"); choice("ALWAYS ALLOW",.36,.34,"always"); choice("CANCEL",.74,.22,"cancel")
+    while answer==nil and widget.Enabled do task.wait(.1) end
+    shade:Destroy()
+    return answer
+end
+runButton.MouseButton1Click:Connect(function()
+    local source,name=selectedSource()
+    if not source or source=="" then append("\nSelect a Script, LocalScript, or ModuleScript first."); return end
+    local approval=permission=="always" and "always" or askPermission(source)
+    if approval=="always" then permission="always"; plugin:SetSetting("LuqBrLuauPermission","always"); refreshPermission() end
+    if approval~="always" and approval~="once" then return end
+    local clone=Instance.new("Script"); clone.Name="LuqBrGenerated_"..tostring(name or "Script")
+    clone.Source=source; clone.Parent=ServerScriptService
+    ChangeHistoryService:SetWaypoint("LuqBr AI staged Luau")
+    append("\n[Script copied to ServerScriptService. It runs when you start the Studio play test.]")
+end)
+openButton.Click:Connect(function() widget.Enabled=not widget.Enabled end)
