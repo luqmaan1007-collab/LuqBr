@@ -145,7 +145,9 @@ func emitIR(module IRModule,b *bytes.Buffer) error {
 			case "say":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", %s);\n",indent,strconv.Quote(ins.Args[1]))
 			case "ask":fmt.Fprintf(b,"%sprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,strconv.Quote(ins.Args[1]))
 			case "answer":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", answer);\n",indent)
-			case "http-request": return fmt.Errorf("native C backend does not support API requests yet; use 'engcode run' for HTTP statements")
+			case "http-request":
+                if len(ins.Args)!=5 { return fmt.Errorf("invalid HTTP request in native IR") }
+                fmt.Fprintf(b,"%seng_api(%s,%s,%s,%s);\\n",indent,strconv.Quote(ins.Args[1]),strconv.Quote(ins.Args[2]),strconv.Quote(ins.Args[3]),strconv.Quote(ins.Args[4]))
 			case "if-start":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent);depth++
 			case "if-else":depth--;indent=strings.Repeat("    ",depth);fmt.Fprintf(b,"%s} else {\n",indent);depth++
 			case "if-end":depth--;fmt.Fprintf(b,"%s}\n",strings.Repeat("    ",depth))
@@ -165,13 +167,51 @@ func emitIR(module IRModule,b *bytes.Buffer) error {
 func compile(src,out string) error {
 	module,err:=parseSourceIR(src,TargetNative);if err!=nil{return err}
 	var c bytes.Buffer
-	c.WriteString("#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\nstatic char answer[4096];\nstatic int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}\nint main(void){\n")
+	c.WriteString(`#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+#include <stdlib.h>
+#include <curl/curl.h>
+static char answer[4096];
+static size_t eng_write(void *p,size_t s,size_t n,void *u){size_t z=s*n;size_t *used=(size_t*)u;if(*used+z>2097152)return 0;fwrite(p,1,z,stdout);*used+=z;return z;}
+static void eng_api(const char *method,const char *url,const char *body,const char *token_env){
+    CURL *h=curl_easy_init(); if(!h){fprintf(stderr,"ENGCODE API: curl init failed\\n");return;}
+    struct curl_slist *headers=NULL; char *token=NULL; size_t used=0;
+    curl_easy_setopt(h,CURLOPT_URL,url); curl_easy_setopt(h,CURLOPT_CUSTOMREQUEST,method);
+    curl_easy_setopt(h,CURLOPT_FOLLOWLOCATION,1L); curl_easy_setopt(h,CURLOPT_MAXREDIRS,3L);
+    curl_easy_setopt(h,CURLOPT_TIMEOUT,20L); curl_easy_setopt(h,CURLOPT_WRITEFUNCTION,eng_write);
+    curl_easy_setopt(h,CURLOPT_WRITEDATA,&used);
+    headers=curl_slist_append(headers,"Accept: application/json, text/plain, */*");
+    if(body&&body[0]){headers=curl_slist_append(headers,"Content-Type: application/json");curl_easy_setopt(h,CURLOPT_POSTFIELDS,body);}
+    if(token_env&&token_env[0]){
+        token=getenv(token_env);
+        if(!token||!token[0]){fprintf(stderr,"ENGCODE API: missing environment variable %s\\n",token_env);curl_slist_free_all(headers);curl_easy_cleanup(h);return;}
+        size_t z=strlen(token)+23; char *auth=(char*)malloc(z);
+        snprintf(auth,z,"Authorization: Bearer %s",token); headers=curl_slist_append(headers,auth); free(auth);
+    }
+    curl_easy_setopt(h,CURLOPT_HTTPHEADER,headers);
+    CURLcode rc=curl_easy_perform(h); long status=0; curl_easy_getinfo(h,CURLINFO_RESPONSE_CODE,&status);
+    if(rc!=CURLE_OK)fprintf(stderr,"\\nENGCODE API error: %s\\n",curl_easy_strerror(rc));
+    else fprintf(stdout,"\\nHTTP %ld\\n",status);
+    curl_slist_free_all(headers); curl_easy_cleanup(h);
+}
+static int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}
+int main(void){
+`)
+
 	if err=emitIR(module,&c);err!=nil{return fmt.Errorf("native IR backend: %w",err)}
 	c.WriteString("    return 0;\n}\n")
 	if err=os.MkdirAll(filepath.Dir(out),0755);err!=nil{return err}
 	tmp:=out+".engcode.c";if err=os.WriteFile(tmp,c.Bytes(),0644);err!=nil{return err}
 	cc:=os.Getenv("CC");if cc==""{cc="cc"}
-	cmd:=exec.Command(cc,"-std=c11","-O2","-Wall","-Wextra",tmp,"-o",out);cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
+	curlCFlags:=strings.Fields(os.Getenv("CURL_CFLAGS"))
+    curlLibs:=strings.Fields(os.Getenv("CURL_LIBS"))
+    if len(curlLibs)==0 { curlLibs=[]string{"-lcurl"} }
+    args:=[]string{"-std=c11","-O2","-Wall","-Wextra"}
+    args=append(args,curlCFlags...)
+    args=append(args,tmp,"-o",out)
+    args=append(args,curlLibs...)
+    cmd:=exec.Command(cc,args...);cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
 	if err=cmd.Run();err!=nil{return fmt.Errorf("native compilation failed: %w",err)}
 	return os.Remove(tmp)
 }
