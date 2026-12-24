@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Waydroid (Android)
+Comment=Start Android
+Exec=/usr/local/bin/breezeos-waydroid-start
+Icon=phone
+Terminal=false
+Categories=System;Emulator;
