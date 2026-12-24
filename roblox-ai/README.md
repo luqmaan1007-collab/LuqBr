@@ -70,7 +70,7 @@ After deployment, copy the worker URL from the workflow log or Cloudflare dashbo
 - API access token: the exact `LUQBR_API_TOKEN` value
 - Cloudflare model ID: one of the model IDs returned by the CONNECT button.
 
-The **CONNECT** button checks the API and lists model IDs. The plugin stores URL, token, and model ID in local plugin settings.
+The **CONNECT** button checks the API and lists model IDs. The plugin stores URL, token, model ID, and optional LoRA adapter ID in local plugin settings. To use a custom adapter, select the Mistral LoRA base model and enter the fine-tune ID in the optional adapter field after uploading your adapter weights to Workers AI.
 
 ### Polygon mesh generation
 
@@ -78,4 +78,4 @@ The model endpoint returns bounded vertex and triangle arrays. The plugin create
 
 ### Actual custom weights vs hosted pretrained weights
 
-This deployment loads Cloudflare-hosted pretrained model weights at inference time; it does not fabricate a custom checkpoint. A Roblox-specific English-only fine-tune needs a compatible base model, a reviewed English training corpus, an actual LoRA training run, and the resulting `adapter_config.json` and `adapter_model.safetensors` uploaded to a compatible Workers AI fine-tune. Cloudflare LoRA adapters must be under 300 MB and use supported base models. The existing `roblox-ai/model/train.py` is a starter local fine-tuning script, not a finished LoRA export pipeline.
+This deployment loads Cloudflare-hosted pretrained model weights at inference time; it does not fabricate a custom checkpoint. A Roblox-specific English-only fine-tune needs a compatible base model, a reviewed English training corpus, an actual LoRA training run, and the resulting `adapter_config.json` and `adapter_model.safetensors` uploaded to a compatible Workers AI fine-tune. Cloudflare LoRA adapters must be under 300 MB and use supported base models. The plugin/API now pass an optional adapter ID when the Mistral LoRA base model is selected. No custom LuqBr adapter weights are included yet; the adapter must first be trained and uploaded to your Cloudflare account. The existing `roblox-ai/model/train.py` is a starter local fine-tuning script, not a finished LoRA export pipeline.
