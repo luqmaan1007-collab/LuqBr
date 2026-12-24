@@ -1,0 +1,36 @@
+name: Build Storage Sentinel DMG
+
+on:
+  push:
+    branches: [feat/mac-storage-sentinel]
+    paths:
+      - "macos/StorageSentinel/**"
+      - ".github/workflows/macos-storage-sentinel.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "macos/StorageSentinel/**"
+      - ".github/workflows/macos-storage-sentinel.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Apple Silicon app and DMG
+        run: bash macos/StorageSentinel/scripts/build-dmg.sh
+      - name: Verify disk image
+        run: |
+          test -s dist/StorageSentinel.dmg
+          hdiutil verify dist/StorageSentinel.dmg
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: StorageSentinel-macOS-arm64
+          path: dist/StorageSentinel.dmg
+          if-no-files-found: error
+          retention-days: 30
