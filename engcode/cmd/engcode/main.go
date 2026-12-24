@@ -175,7 +175,7 @@ func compile(src,out string) error {
 static char answer[4096];
 static size_t eng_write(void *p,size_t s,size_t n,void *u){size_t z=s*n;size_t *used=(size_t*)u;if(*used+z>2097152)return 0;fwrite(p,1,z,stdout);*used+=z;return z;}
 static void eng_api(const char *method,const char *url,const char *body,const char *token_env){
-    CURL *h=curl_easy_init(); if(!h){fprintf(stderr,"ENGCODE API: curl init failed\\n");return;}
+    CURL *h=curl_easy_init(); if(!h){fprintf(stderr,"ENGCODE API: curl init failed\n");return;}
     struct curl_slist *headers=NULL; char *token=NULL; size_t used=0;
     curl_easy_setopt(h,CURLOPT_URL,url); curl_easy_setopt(h,CURLOPT_CUSTOMREQUEST,method);
     curl_easy_setopt(h,CURLOPT_FOLLOWLOCATION,1L); curl_easy_setopt(h,CURLOPT_MAXREDIRS,3L);
@@ -185,14 +185,14 @@ static void eng_api(const char *method,const char *url,const char *body,const ch
     if(body&&body[0]){headers=curl_slist_append(headers,"Content-Type: application/json");curl_easy_setopt(h,CURLOPT_POSTFIELDS,body);}
     if(token_env&&token_env[0]){
         token=getenv(token_env);
-        if(!token||!token[0]){fprintf(stderr,"ENGCODE API: missing environment variable %s\\n",token_env);curl_slist_free_all(headers);curl_easy_cleanup(h);return;}
+        if(!token||!token[0]){fprintf(stderr,"ENGCODE API: missing environment variable %s\n",token_env);curl_slist_free_all(headers);curl_easy_cleanup(h);return;}
         size_t z=strlen(token)+23; char *auth=(char*)malloc(z);
         snprintf(auth,z,"Authorization: Bearer %s",token); headers=curl_slist_append(headers,auth); free(auth);
     }
     curl_easy_setopt(h,CURLOPT_HTTPHEADER,headers);
     CURLcode rc=curl_easy_perform(h); long status=0; curl_easy_getinfo(h,CURLINFO_RESPONSE_CODE,&status);
-    if(rc!=CURLE_OK)fprintf(stderr,"\\nENGCODE API error: %s\\n",curl_easy_strerror(rc));
-    else fprintf(stdout,"\\nHTTP %ld\\n",status);
+    if(rc!=CURLE_OK)fprintf(stderr,"\nENGCODE API error: %s\n",curl_easy_strerror(rc));
+    else fprintf(stdout,"\nHTTP %ld\n",status);
     curl_slist_free_all(headers); curl_easy_cleanup(h);
 }
 static int eng_yes(const char *s){while(*s && isspace((unsigned char)*s))s++;return tolower((unsigned char)s[0])=='y' && tolower((unsigned char)s[1])=='e' && tolower((unsigned char)s[2])=='s';}
