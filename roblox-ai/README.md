@@ -1,6 +1,6 @@
 # LuqBr Roblox AI Studio
 
-A Roblox Studio plugin plus companion API for English-language game development, Luau assistance, streamed chat, and AI-generated polygon meshes.
+A Roblox Studio plugin plus public Hugging Face Space API for English-language game development, Luau assistance, streamed chat, and AI-generated polygon meshes.
 
 ## Features
 - Dockable Studio chatbot with streamed response polling.
@@ -52,27 +52,27 @@ Set `BASE_MODEL`, `MODEL_DIR`, `ADAPTER_DIR`, and `MERGED_DIR` to override defau
 This is an initial implementation. Validate generated scripts and meshes in Studio before using them in a published experience.
 
 
-## Cloudflare-hosted model server (primary deployment)
+## Public Hugging Face Spaces hosting (no API key in Studio)
 
-The primary server is in `roblox-ai/cloudflare`. It uses pretrained model weights hosted by Cloudflare Workers AI; large weight files are not committed to Git. The default is the code-specialized `@cf/qwen/qwen2.5-coder-32b-instruct`. Other supported model IDs can be entered in the Studio plugin. These are provider-trained multilingual models, not a newly trained English-only LuqBr checkpoint. The system prompt constrains the assistant to English and Roblox development.
+The hosted API is public. The Roblox plugin only needs the HTTPS URL of your Hugging Face Space; it has no API-key or bearer-token field. The Space runs Qwen2.5-Coder 0.5B on CPU, a much smaller model than the earlier 32B proposal because free CPU hosting cannot reliably serve a 32B model.
 
-### Public Cloudflare deployment (no API keys in GitHub or Studio)
+### Create the public Space
 
-The Worker is intentionally public: the Roblox Studio plugin does not ask for an API key, bearer token, or Cloudflare credentials. Cloudflare Workers AI runs through the Worker private AI binding. The public API applies an approximate per-IP limit of 8 inference requests per minute using Cloudflare Rate Limiting. Because this endpoint is public, anyone who discovers its URL can use the shared AI allowance; monitor usage and disable the Worker if abused.
+1. Sign in to Hugging Face and open https://huggingface.co/new-space.
+2. Create a Space named luqbr-roblox-ai, choose Docker as the SDK, and choose free CPU hardware.
+3. Upload the contents of roblox-ai/huggingface from this repository (README.md, Dockerfile, requirements.txt, and app.py) into the Space repository.
+4. Wait for the Space to build and start. Its URL will look like https://<your-username>-luqbr-roblox-ai.hf.space.
+5. In Roblox Studio, enable HTTP Requests, open Plugins > LuqBr AI, paste that URL into the public Space URL field, and press CONNECT.
 
-Deploy without creating API-token secrets:
-1. Open Cloudflare Dashboard > Workers & Pages > Create application > GitHub.
-2. Connect repository luqmaan1007-collab/LuqBr and select branch feature/roblox-ai-studio.
-3. Set the Worker root directory to roblox-ai/cloudflare.
-4. Use the Wrangler configuration in that directory and deploy. Cloudflare Git integration builds and deploys on pushes; it authenticates through the dashboard connection, not a token committed to this repository.
-5. Copy the generated workers.dev URL into the plugin Public Cloudflare Worker URL field. No token field is needed.
+No Hugging Face token is needed in Roblox Studio. Creating the Space requires a Hugging Face account. Free CPU Spaces can sleep when idle and may have slow startup/inference; usage is subject to Hugging Face free-tier limits. Anyone who knows the public URL can use its compute. Do not send secrets or private information to it.
 
-Cloudflare documents Git-based Worker deployment at https://developers.cloudflare.com/workers/ci-cd/builds/ and rate limiting at https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/. Workers AI inference uses the account AI binding and may consume free allocation or paid usage. A public endpoint cannot guarantee that only you use the allowance.
+### API routes
 
-### Polygon mesh generation
+- GET /health
+- GET /v1/models
+- POST /v1/chat
+- GET /v1/chat/:id/stream?after=0
+- POST /v1/model for validated polygon mesh blueprints
+- POST /v1/game for multi-script Roblox starter projects
 
-The model endpoint returns bounded vertex and triangle arrays. The plugin creates an `EditableMesh`, adds every vertex and triangle, converts it to a `MeshPart`, and inserts it into Workspace. Roblox documents the API at https://create.roblox.com/docs/reference/engine/classes/EditableMesh. For published experiences, Mesh/Image APIs must be enabled in Experience Settings > Security; Roblox also applies asset ownership and memory constraints.
-
-### Actual custom weights vs hosted pretrained weights
-
-This deployment loads Cloudflare-hosted pretrained model weights at inference time; it does not fabricate a custom checkpoint. A Roblox-specific English-only fine-tune needs a compatible base model, a reviewed English training corpus, an actual LoRA training run, and the resulting `adapter_config.json` and `adapter_model.safetensors` uploaded to a compatible Workers AI fine-tune. Cloudflare LoRA adapters must be under 300 MB and use supported base models. The plugin/API now pass an optional adapter ID when the Mistral LoRA base model is selected. No custom LuqBr adapter weights are included yet; the adapter must first be trained and uploaded to your Cloudflare account. The existing `roblox-ai/model/train.py` is a starter local fine-tuning script, not a finished LoRA export pipeline.
+Generated Luau is returned as text, never executed by the server. Review generated code before running it in Studio.
