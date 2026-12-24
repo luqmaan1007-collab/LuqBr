@@ -17,6 +17,7 @@ type statement struct {
 	kind, text string
 	count int
 	line int
+	method, url, body, tokenEnv string
 	yes, no []statement
 }
 
@@ -34,6 +35,10 @@ func (p *parser) one() (statement, error) {
 	case strings.HasPrefix(lower,"ask "):
 		s,err:=strconv.Unquote(strings.TrimSpace(raw[4:]));if err!=nil{return statement{},fmt.Errorf("line %d: ask expects quoted text: %w",line,err)}
 		return statement{kind:"ask",text:s,line:line},nil
+	case strings.HasPrefix(lower,"api "):
+		method, url, body, tokenEnv, err := parseAPIStatement(raw)
+		if err != nil { return statement{}, fmt.Errorf("line %d: %w", line, err) }
+		return statement{kind:"api", method:method, url:url, body:body, tokenEnv:tokenEnv, line:line}, nil
 	case strings.HasPrefix(lower,"repeat ") && strings.HasSuffix(lower," times"):
 		n,err:=strconv.Atoi(strings.TrimSpace(raw[len("repeat "):len(raw)-len(" times")]))
 		if err!=nil||n<0||n>1000000{return statement{},fmt.Errorf("line %d: repeat count must be between 0 and 1000000",line)}
@@ -140,6 +145,7 @@ func emitIR(module IRModule,b *bytes.Buffer) error {
 			case "say":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", %s);\n",indent,strconv.Quote(ins.Args[1]))
 			case "ask":fmt.Fprintf(b,"%sprintf(\"%%s\", %s); fflush(stdout); if (!fgets(answer, sizeof(answer), stdin)) answer[0]='\\0'; answer[strcspn(answer,\"\\r\\n\")]=0;\n",indent,strconv.Quote(ins.Args[1]))
 			case "answer":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", answer);\n",indent)
+			case "http-request": return fmt.Errorf("native C backend does not support API requests yet; use 'engcode run' for HTTP statements")
 			case "if-start":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent);depth++
 			case "if-else":depth--;indent=strings.Repeat("    ",depth);fmt.Fprintf(b,"%s} else {\n",indent);depth++
 			case "if-end":depth--;fmt.Fprintf(b,"%s}\n",strings.Repeat("    ",depth))
@@ -176,6 +182,10 @@ func runStatements(stmts []statement, in *bufio.Reader, out *os.File, answer *st
 			if _, err := fmt.Fprintln(out, s.text); err != nil { return err }
 		case "answer":
 			if _, err := fmt.Fprintln(out, *answer); err != nil { return err }
+		case "api":
+			response, err := executeAPIRequest(s.method, s.url, s.body, s.tokenEnv)
+			if err != nil { return fmt.Errorf("line %d: API request: %w", s.line, err) }
+			if _, err := fmt.Fprintln(out, response); err != nil { return err }
 		case "ask":
 			if _, err := fmt.Fprint(out, s.text); err != nil { return err }
 			line, err := in.ReadString('\n')
