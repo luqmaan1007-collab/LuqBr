@@ -112,25 +112,46 @@ local palette={
  ["Institutional white"]="Institutional white",["Gold"]="Gold"
 }
 local function insertBlueprint(b)
-    local model=Instance.new("Model"); model.Name=b.name or "LuqBrGeneratedModel"
-    for _,spec in ipairs(b.parts or {}) do
-        local part=Instance.new("Part"); part.Name=tostring(spec.name or "Part")
-        local shapes={Ball=Enum.PartType.Ball,Cylinder=Enum.PartType.Cylinder,
-            Wedge=Enum.PartType.Wedge,CornerWedge=Enum.PartType.CornerWedge}
-        part.Shape=shapes[spec.shape] or Enum.PartType.Block
-        local size,pos=spec.size or {2,2,2},spec.position or {0,0,0}
-        part.Size=Vector3.new(math.clamp(tonumber(size[1]) or 2,.2,100),
-            math.clamp(tonumber(size[2]) or 2,.2,100),math.clamp(tonumber(size[3]) or 2,.2,100))
-        part.Position=Vector3.new(math.clamp(tonumber(pos[1]) or 0,-500,500),
-            math.clamp(tonumber(pos[2]) or 0,-500,500),math.clamp(tonumber(pos[3]) or 0,-500,500))
-        part.Anchored=true; part.TopSurface=Enum.SurfaceType.Smooth; part.BottomSurface=Enum.SurfaceType.Smooth
-        if palette[spec.color] then part.BrickColor=BrickColor.new(palette[spec.color]) end
-        local ok,mat=pcall(function() return Enum.Material[spec.material] end)
-        if ok and mat then part.Material=mat end
-        part.Parent=model
+    local AssetService = game:GetService("AssetService")
+    assert(type(b.vertices)=="table" and type(b.triangles)=="table","Mesh blueprint missing vertices or triangles")
+    assert(#b.vertices>=3 and #b.vertices<=60000,"Vertex count outside safe limits")
+    assert(#b.triangles>=1 and #b.triangles<=20000,"Triangle count outside safe limits")
+    local editable=AssetService:CreateEditableMesh()
+    assert(editable,"Roblox could not allocate an EditableMesh")
+    local ids={}
+    for i,v in ipairs(b.vertices) do
+        assert(type(v)=="table" and #v==3,"Invalid vertex "..i)
+        ids[i]=editable:AddVertex(Vector3.new(
+            math.clamp(tonumber(v[1]) or 0,-500,500),
+            math.clamp(tonumber(v[2]) or 0,-500,500),
+            math.clamp(tonumber(v[3]) or 0,-500,500)))
     end
-    model.Parent=workspace; model:PivotTo(CFrame.new(0,5,0))
-    Selection:Set({model}); ChangeHistoryService:SetWaypoint("LuqBr AI generated model")
+    for i,t in ipairs(b.triangles) do
+        assert(type(t)=="table" and #t==3,"Invalid triangle "..i)
+        local a1,a2,a3=tonumber(t[1]),tonumber(t[2]),tonumber(t[3])
+        assert(a1 and a2 and a3 and ids[a1] and ids[a2] and ids[a3],"Triangle index out of range")
+        editable:AddTriangle(ids[a1],ids[a2],ids[a3])
+    end
+    local ok,meshPart=pcall(function()
+        return AssetService:CreateMeshPartAsync(Content.fromObject(editable),
+            {CollisionFidelity=Enum.CollisionFidelity.Hull})
+    end)
+    if not ok or not meshPart then editable:Destroy(); error("Roblox mesh conversion failed: "..tostring(meshPart)) end
+    meshPart.Name=b.name or "LuqBrGeneratedMesh"
+    meshPart.Anchored=true
+    meshPart.Size=Vector3.new(1,1,1)
+    if palette[b.color] then meshPart.BrickColor=BrickColor.new(palette[b.color]) end
+    meshPart.Material=Enum.Material.SmoothPlastic
+    meshPart.CFrame=CFrame.new(0,5,0)
+    meshPart.Parent=workspace
+    local model=Instance.new("Model")
+    model.Name=b.name or "LuqBrGeneratedModel"
+    meshPart.Parent=model
+    model.Parent=workspace
+    model:PivotTo(CFrame.new(0,5,0))
+    Selection:Set({model})
+    ChangeHistoryService:SetWaypoint("LuqBr AI generated polygon mesh")
+    editable:Destroy()
 end
 modelButton.MouseButton1Click:Connect(function()
     if busy then return end
