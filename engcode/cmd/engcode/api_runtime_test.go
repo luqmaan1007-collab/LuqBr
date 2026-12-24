@@ -5,9 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -48,7 +48,8 @@ func TestAPISourcePassesThroughIRAndRuns(t *testing.T) {
 	}))
 	defer server.Close()
 	source := filepath.Join(t.TempDir(), "api.eng")
-	if err := os.WriteFile(source, []byte(`api GET "`+server.URL+`"`+"\n"), 0600); err != nil { t.Fatal(err) }
+	program := "api GET \"" + server.URL + "\"\n"
+	if err := os.WriteFile(source, []byte(program), 0600); err != nil { t.Fatal(err) }
 	module, err := parseSourceIR(source, TargetNative)
 	if err != nil { t.Fatal(err) }
 	statements, err := statementsFromIR(module)
