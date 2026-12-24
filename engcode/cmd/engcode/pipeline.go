@@ -44,6 +44,8 @@ func lowerStatementsToIR(stmts []statement, out *[]IRInstruction) error {
 			*out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"ask",s.text}})
 		case "answer":
 			*out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"answer"}})
+		case "api":
+			*out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"http-request",s.method,s.url,s.body,s.tokenEnv}})
 		case "repeat":
 			*out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"repeat-start",strconv.Itoa(s.count)}})
 			if err:=lowerStatementsToIR(s.yes,out);err!=nil{return err}
@@ -86,6 +88,9 @@ func statementsFromIR(module IRModule) ([]statement,error) {
 			case "say": out=append(out,statement{kind:"say",text:cur.Args[1],line:at})
 			case "ask": out=append(out,statement{kind:"ask",text:cur.Args[1],line:at})
 			case "answer": out=append(out,statement{kind:"answer",line:at})
+			case "http-request":
+				if len(cur.Args)!=5 { return nil,"",fmt.Errorf("invalid HTTP request in IR") }
+				out=append(out,statement{kind:"api",method:cur.Args[1],url:cur.Args[2],body:cur.Args[3],tokenEnv:cur.Args[4],line:at})
 			case "repeat-start":
 				count,err:=strconv.Atoi(cur.Args[1]);if err!=nil{return nil,"",err}
 				body,end,err:=parse(map[string]bool{"repeat-end":true});if err!=nil{return nil,"",err};if end!="repeat-end"{return nil,"",fmt.Errorf("unterminated repeat in IR")}
@@ -119,6 +124,8 @@ func lowerTypedAST(nodes []TypedNode, out *[]IRInstruction) error {
             *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"ask", n.Text}})
         case "answer":
             *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"answer"}})
+        case "api":
+            *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"http-request",n.Method,n.Text,n.Body,n.TokenEnv}})
         case "repeat":
             *out = append(*out, IRInstruction{Op:"effect", Type:IRVoid, Args:[]string{"repeat-start", strconv.Itoa(n.Count)}})
             if err := lowerTypedAST(n.Then, out); err != nil { return err }
