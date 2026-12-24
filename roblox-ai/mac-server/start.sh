@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODEL="${OLLAMA_MODEL:-qwen2.5-coder:1.5b}"
+MODEL="${OLLAMA_MODEL:-qwen2.5-coder:0.5b}"
 
 if ! command -v ollama >/dev/null 2>&1; then
   echo "Ollama is missing. Install the macOS app from https://ollama.com/download/mac"
