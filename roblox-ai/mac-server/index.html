@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LuqBr AI Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131b2d;--line:#26344d;--muted:#9aabc4;--text:#edf3ff;--blue:#5795f5;--green:#42c99a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#18294a 0,#0b1020 52%);color:var(--text);font:15px system-ui,-apple-system,sans-serif}
+header{padding:24px max(20px,calc((100vw - 1100px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:13px}.status{border:1px solid var(--line);border-radius:99px;padding:8px 12px;color:var(--muted);font-size:12px}.status.ok{color:var(--green);border-color:#286b58}
+main{max-width:1100px;margin:24px auto;padding:0 18px}.notice{background:#15233a;border:1px solid #2a4268;padding:12px 15px;border-radius:12px;color:#c7d9f6;font-size:13px;margin-bottom:18px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tab,button{border:1px solid var(--line);background:#1b2940;color:var(--text);padding:10px 14px;border-radius:9px;cursor:pointer;font-weight:600}.tab.active,button.primary{background:var(--blue);border-color:var(--blue);color:#071326}button:disabled{opacity:.55;cursor:wait}
+.panel{display:none;background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px}.panel.active{display:block}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.field{width:100%;background:#0b1322;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:12px;font:inherit}.prompt{min-height:110px;resize:vertical;margin:12px 0}.small{font-size:12px;color:var(--muted)}.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e19;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:100px;margin-top:14px;max-height:420px;overflow:auto;font:13px ui-monospace,monospace}.file{border:1px solid var(--line);border-radius:10px;margin-top:12px;overflow:hidden}.filehead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;background:#1a2740;font-size:13px}.file pre{margin:0;padding:14px;white-space:pre;overflow:auto;max-height:360px;font:12px ui-monospace,monospace}.filehead button{padding:7px 10px;font-size:12px}.hidden{display:none}.foot{color:var(--muted);font-size:12px;margin:22px 2px}.error{color:#ff9d9d}.success{color:var(--green)}
+@media(max-width:600px){header{padding:18px}main{padding:0 12px}.panel{padding:13px}.row>*{min-width:100%}}
+</style></head>
+<body>
+<header><div><h1>LuqBr AI Studio</h1><p>Local Roblox game, Luau and low-poly model generator</p></div><div id="status" class="status">Checking Mac AI…</div></header>
+<main>
+<div class="notice">This page talks to Ollama through your Mac's local API using your browser. Roblox Studio plugins cannot call this private address directly. Generate here, copy the output, then paste it into Studio.</div>
+<div class="tabs"><button class="tab active" data-tab="chat">AI Chat</button><button class="tab" data-tab="game">Build Game</button><button class="tab" data-tab="mesh">3D Model</button></div>
+<section id="chat" class="panel active">
+<h2>Chat with LuqBr</h2><p class="small">Ask for Roblox Studio help, Luau explanations, debugging or game design.</p>
+<textarea id="chatPrompt" class="field prompt" placeholder="How do I make a round-based arena game?"></textarea>
+<div class="row"><button id="sendChat" class="primary">Send message</button><button id="clearChat">Clear chat</button></div><div id="chatOutput" class="output">Your conversation will appear here.</div>
+</section>
+<section id="game" class="panel">
+<h2>Generate a Roblox game starter</h2><p class="small">Creates separate server, client and module scripts where appropriate. Review every script before running it.</p>
+<textarea id="gamePrompt" class="field prompt" placeholder="Build a round-based capture-the-flag game with a lobby, team selection, timer, score UI and server-side validation."></textarea>
+<button id="makeGame" class="primary">Generate game scripts</button><div id="gameSummary" class="output">Generated scripts will appear below.</div><div id="gameFiles"></div>
+</section>
+<section id="mesh" class="panel">
+<h2>Generate a low-poly 3D model</h2><p class="small">Creates an EditableMesh blueprint. Copy the JSON, then use the LuqBr Studio helper plugin's mesh import action.</p>
+<textarea id="meshPrompt" class="field prompt" placeholder="A stylized low-poly treasure chest with a rounded lid and simple details"></textarea>
+<button id="makeMesh" class="primary">Generate mesh blueprint</button><div id="meshSummary" class="output">Mesh details will appear here.</div><div id="meshFiles"></div>
+</section>
+<div class="foot">Local only · API: 127.0.0.1:8765 · Model: <span id="modelName">checking…</span>. Keep the Mac server running while using this page.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let history=[];let busy=false;
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$(b.dataset.tab).classList.add("active")}));
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Error(data.error||"HTTP "+r.status);return data}
+async function health(){try{const d=await api("/health");$("status").textContent="Mac AI online";$("status").classList.add("ok");$("modelName").textContent=d.defaultModel;$("modelName").title=(d.models||[]).join(", ")}catch(e){$("status").textContent="API unavailable";$("status").classList.remove("ok");$("modelName").textContent=e.message}}
+function setBusy(button,on,text){button.disabled=on;button.textContent=on?"Working…":text}
+function addFile(parent,file,index){const wrap=document.createElement("div");wrap.className="file";const head=document.createElement("div");head.className="filehead";const label=document.createElement("strong");label.textContent=(file.container?file.container+"/":"")+file.name;const copy=document.createElement("button");copy.textContent="Copy code";copy.addEventListener("click",async()=>{await navigator.clipboard.writeText(file.source);copy.textContent="Copied";setTimeout(()=>copy.textContent="Copy code",1200)});head.append(label,copy);const pre=document.createElement("pre");pre.textContent=file.source;wrap.append(head,pre);parent.append(wrap)}
+$("sendChat").onclick=async()=>{const p=$("chatPrompt").value.trim();if(!p||busy)return;busy=true;setBusy($("sendChat"),true,"Send message");$("chatOutput").textContent+="\n\nYOU: "+p+"\nAI: ";try{const s=await api("/v1/chat",{prompt:p,history});let after=0,answer="",started=Date.now();while(Date.now()-started<180000){const page=await api("/v1/chat/"+s.sessionId+"/stream?after="+after);for(const chunk of page.chunks||[]){answer+=chunk;$("chatOutput").textContent+=$("chatOutput").textContent.endsWith("AI: ")||true?chunk:chunk;after++}if(page.error)throw Error(page.error);if(page.done)break;await new Promise(r=>setTimeout(r,350))}history.push({role:"user",content:p},{role:"assistant",content:answer});history=history.slice(-12)}catch(e){$("chatOutput").textContent+="\n[Error] "+e.message}finally{busy=false;setBusy($("sendChat"),false,"Send message")}};
+$("clearChat").onclick=()=>{history=[];$("chatOutput").textContent="Conversation cleared."};
+$("makeGame").onclick=async()=>{const p=$("gamePrompt").value.trim();if(!p||busy)return;busy=true;setBusy($("makeGame"),true,"Generating game…");$("gameFiles").innerHTML="";$("gameSummary").textContent="Asking your local model to create the game…";try{const d=await api("/v1/game",{prompt:p});$("gameSummary").textContent=d.title+"\n"+d.summary+"\n\n"+d.files.length+" scripts generated. Copy each script into the matching Roblox Studio service.";d.files.forEach((f,i)=>addFile($("gameFiles"),f,i))}catch(e){$("gameSummary").textContent="Generation failed: "+e.message;$("gameSummary").classList.add("error")}finally{busy=false;setBusy($("makeGame"),false,"Generate game scripts")}};
+$("makeMesh").onclick=async()=>{const p=$("meshPrompt").value.trim();if(!p||busy)return;busy=true;setBusy($("makeMesh"),true,"Generating mesh…");$("meshFiles").innerHTML="";try{const d=await api("/v1/model",{prompt:p});const mesh=d.mesh;const json=JSON.stringify(mesh,null,2);$("meshSummary").textContent=mesh.name+"\n"+mesh.description+"\nVertices: "+mesh.vertices.length+" · Triangles: "+mesh.triangles.length+"\n\nCopy the JSON blueprint and paste it into the Studio helper plugin.";addFile($("meshFiles"),{name:mesh.name+".json",source:json})}catch(e){$("meshSummary").textContent="Generation failed: "+e.message;$("meshSummary").classList.add("error")}finally{busy=false;setBusy($("makeMesh"),false,"Generate mesh blueprint")}};
+health();setInterval(health,15000);
+</script></body></html>
