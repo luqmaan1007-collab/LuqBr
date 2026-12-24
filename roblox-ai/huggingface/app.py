@@ -5,7 +5,7 @@ import torch
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
 MODEL_ID = os.getenv("MODEL_ID", "Qwen/Qwen2.5-Coder-0.5B-Instruct")
 SYSTEM = "You are LuqBr Roblox AI. Always answer in English. Help with Roblox Studio, Luau, game design and procedural polygon meshes. Write secure server-authoritative Luau. Never claim code was run or a game published."
@@ -99,7 +99,24 @@ def chat(body: dict):
     messages.append({"role": "user", "content": prompt})
     def work():
         try:
-            sessions[sid]["chunks"] = [generate(messages, 700)]
+            prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            inputs = tokenizer(prompt_text, return_tensors="pt")
+            streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=180)
+            def produce():
+                try:
+                    with lock, torch.inference_mode():
+                        model.generate(**inputs, streamer=streamer, max_new_tokens=700,
+                            do_sample=True, temperature=0.25, top_p=0.9,
+                            pad_token_id=tokenizer.eos_token_id)
+                except Exception as exc:
+                    sessions[sid]["error"] = str(exc)[:300]
+                    streamer.end()
+            producer = Thread(target=produce, daemon=True)
+            producer.start()
+            for piece in streamer:
+                if piece:
+                    sessions[sid]["chunks"].append(piece)
+            producer.join()
         except Exception as exc:
             sessions[sid]["error"] = str(exc)[:300]
         finally:
