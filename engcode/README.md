@@ -308,3 +308,39 @@ engcode build main.eng -o my-program
 ~~~
 
 Try examples/procedures-and-types.eng for the procedure and schema syntax.
+
+## 68,000-word Python command executor
+
+ENGCODE includes a separate, safe Python word executor. A GitHub Actions workflow downloads Princeton WordNet 3.0, selects 68,000 unique English lemmas using a reproducible random seed, assigns each word one text operation, and writes the complete word-by-word catalogue below. Every generated word is executable by the Python runner; the action assigned to it is shown beside it.
+
+This is a **random command vocabulary**, not a claim that every word has its normal dictionary meaning as a programming operation. For example, a generated word assigned `uppercase` converts its following text to uppercase. The executor does not run arbitrary Python, shell commands, or downloaded code.
+
+### Generate the 68,000-word catalogue
+
+```sh
+python3 tools/engcode_words.py --generate --count 68000 --seed 1007
+```
+
+The generator creates `generated/word_actions.json` and inserts the complete list of 68,000 word/action pairs into this README. It downloads Princeton WordNet 3.0 as its English-word source: [WordNet](https://wordnet.princeton.edu/). Review and follow the source dataset's license before redistributing generated datasets.
+
+### Run a word program
+
+Create `hello.words`:
+
+```text
+apple Hello from ENGCODE
+banana one two three
+```
+
+Run it:
+
+```sh
+python3 tools/engcode_words.py hello.words
+```
+
+Each line starts with one generated word, followed by its text argument. The word selects its assigned operation. Use `python3 tools/engcode_words.py --list-actions` to see the available operations.
+
+GitHub Actions runs the executor tests, generates exactly 68,000 entries, validates the output, and commits the JSON vocabulary plus this full README catalogue. Run it manually from **Actions → ENGCODE 68K English word executor → Run workflow**.
+
+<!-- ENGCODE_GENERATED_WORDS_START -->
+<!-- ENGCODE_GENERATED_WORDS_END -->
