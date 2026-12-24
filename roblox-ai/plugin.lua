@@ -11,6 +11,7 @@ widget.Title = "LuqBr AI Studio"
 local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8787"
 local apiToken = plugin:GetSetting("LuqBrApiToken") or ""
 local modelId = plugin:GetSetting("LuqBrModel") or "@cf/qwen/qwen2.5-coder-32b-instruct"
+local loraId = plugin:GetSetting("LuqBrLoRA") or ""
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
 local history, busy = {}, false
 
@@ -51,6 +52,12 @@ local modelBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.
 modelBox.FocusLost:Connect(function()
     modelId=modelBox.Text; plugin:SetSetting("LuqBrModel",modelId)
 end)
+local loraBox=make("TextBox",{Size=UDim2.new(1,0,0,28),BackgroundColor3=Color3.fromRGB(35,40,52),
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Optional Cloudflare LoRA adapter ID (Mistral LoRA base only)",
+    Text=loraId,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=10})
+loraBox.FocusLost:Connect(function()
+    loraId=loraBox.Text; plugin:SetSetting("LuqBrLoRA",loraId)
+end)
 local permissionButton=make("TextButton",{Size=UDim2.new(1,0,0,32),
     BackgroundColor3=Color3.fromRGB(61,75,110),TextColor3=Color3.new(1,1,1),
     Font=Enum.Font.GothamSemibold,TextSize=12})
@@ -61,7 +68,7 @@ refreshPermission()
 permissionButton.MouseButton1Click:Connect(function()
     permission="ask"; plugin:SetSetting("LuqBrLuauPermission","ask"); refreshPermission()
 end)
-local output=make("TextBox",{Size=UDim2.new(1,0,0,245),BackgroundColor3=Color3.fromRGB(13,16,22),
+local output=make("TextBox",{Size=UDim2.new(1,0,0,220),BackgroundColor3=Color3.fromRGB(13,16,22),
     TextColor3=Color3.fromRGB(224,232,245),TextXAlignment=Enum.TextXAlignment.Left,
     TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ClearTextOnFocus=false,
     MultiLine=true,TextEditable=false,Font=Enum.Font.Code,TextSize=12,
@@ -82,7 +89,7 @@ local gameButton=actionButton("BUILD GAME")
 local runButton=actionButton("RUN SELECTED")
 local connectButton=actionButton("CONNECT")
 local function append(s) output.Text=output.Text..s end
-local function modelPayload(payload) payload.model=modelId; return payload end
+local function modelPayload(payload) payload.model=modelId; payload.lora=loraId; return payload end
 local function request(path,method,payload)
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
         Headers={["Content-Type"]="application/json",["Authorization"]=apiToken~="" and ("Bearer "..apiToken) or nil},
