@@ -30,20 +30,18 @@ jobs:
         if: steps.credentials.outputs.ready == 'true'
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: roblox-ai/cloudflare/package-lock.json
       - run: npm install
         if: steps.credentials.outputs.ready == 'true'
+      - run: npx wrangler deploy
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       - name: Configure API access token
         if: steps.credentials.outputs.ready == 'true'
         run: printf '%s' "$LUQBR_API_TOKEN" | npx wrangler secret put API_TOKEN
         env:
           LUQBR_API_TOKEN: ${{ secrets.LUQBR_API_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-      - run: npx wrangler deploy
-        if: steps.credentials.outputs.ready == 'true'
-        env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       - name: Show endpoint setup
