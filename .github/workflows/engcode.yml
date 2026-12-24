@@ -68,6 +68,15 @@ jobs:
           ./dist/engcode build examples/hello.eng -o dist/hello
           ./dist/engcode build examples/decision.eng -o dist/decision
           ./dist/engcode build examples/api-call.eng -o dist/api-call
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/engcode-api-server.log 2>&1 &
+          API_SERVER_PID=$!
+          trap 'kill "$API_SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:8765/ >/dev/null; then break; fi
+            sleep 1
+          done
+          ./dist/api-call | tee /tmp/engcode-native-api-output.txt
+          grep -q "HTTP 200" /tmp/engcode-native-api-output.txt
           ./dist/engcode web build examples/api-call.eng -o dist/api-call-web
           node --check dist/api-call-web/src/api.js
           grep -q "fetch(call.url" dist/api-call-web/src/api.js
