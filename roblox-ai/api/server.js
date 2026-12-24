@@ -17,13 +17,17 @@ async function completion(messages,stream,onDelta){
  while(true){const x=await reader.read();if(x.done)break;buf+=decoder.decode(x.value,{stream:true});const lines=buf.split("\n");buf=lines.pop()||"";for(const line of lines){if(!line.startsWith("data:"))continue;const d=line.slice(5).trim();if(d==="[DONE]")return;try{const j=JSON.parse(d),v=j.choices?.[0]?.delta?.content;if(typeof v==="string")onDelta(v);}catch{}}}
 }
 function fallback(prompt){
- const p=[],add=(name,shape,size,position,color,material)=>p.push({name,shape,size,position,color,material});
- const s=prompt.toLowerCase();
- if(s.includes("tree")){add("Trunk","Cylinder",[2,9,2],[0,4.5,0],"Reddish brown","Wood");add("Canopy","Ball",[10,10,10],[0,11,0],"Earth green","Grass");}
- else if(s.includes("house")){add("HouseBase","Block",[14,9,12],[0,4.5,0],"Bright orange","WoodPlanks");add("Roof","Wedge",[16,5,14],[0,11,0],"Really red","Slate");}
- else if(s.includes("tower")){add("Tower","Block",[8,24,8],[0,12,0],"Dark stone grey","Slate");}
- else{add("Foundation","Block",[12,1,12],[0,0,0],"Dark stone grey","Concrete");add("Body","Block",[8,8,8],[0,4.5,0],"Bright blue","SmoothPlastic");add("Top","Wedge",[10,3,10],[0,10,0],"Bright yellow","SmoothPlastic");}
- return {name:"Generated Model",description:"Starter procedural blueprint for "+prompt.slice(0,120),parts:p};
+ const vertices=[
+ [-4,0,-4],[4,0,-4],[4,0,4],[-4,0,4],
+ [-4,5,-4],[4,5,-4],[4,5,4],[-4,5,4],
+ [0,9,0]
+ ];
+ const triangles=[
+ [1,3,2],[1,4,3],[1,2,6],[1,6,5],
+ [2,3,7],[2,7,6],[3,4,8],[3,8,7],
+ [4,1,5],[4,5,8],[5,6,9],[6,7,9],[7,8,9],[8,5,9]
+ ];
+ return {name:"Generated Low-Poly Mesh",description:"Starter polygon mesh for "+prompt.slice(0,120),color:"Bright blue",vertices,triangles};
 }
 function validate(b){
  const allowed=new Set(["Block","Ball","Cylinder","Wedge","CornerWedge"]);
@@ -35,7 +39,7 @@ function validate(b){
 }
 async function makeModel(prompt){
  if(!BASE)return fallback(prompt);
- const raw=await completion([{role:"system",content:"Return only JSON: name, description, parts. Each part has name, shape (Block/Ball/Cylinder/Wedge/CornerWedge), size [x,y,z], position [x,y,z], color (Roblox BrickColor name), material (Roblox Material name). Max 80 parts. No code."},{role:"user",content:prompt}],false);
+ const raw=await completion([{role:"system",content:"You are an expert polygonal 3D modeller. Return only JSON with name, description, color, vertices, triangles. vertices is an array of [x,y,z] local-space coordinates; triangles is an array of 1-based [i,j,k] vertex indices. Build a complete, closed, detailed low-poly mesh for the requested object, not a primitive approximation. Use silhouette, proportions, bevels, structural details, and separate geometry regions in one mesh. Keep coordinates within -100..100, max 2500 vertices and 4500 triangles. Every triangle must reference valid distinct indices. Avoid degenerate faces. Use consistent winding. No scripts or markdown."},{role:"user",content:prompt}],false);
  const a=raw.indexOf("{"),z=raw.lastIndexOf("}");if(a<0||z<=a)throw Error("Model returned invalid JSON");
  return validate(JSON.parse(raw.slice(a,z+1)));
 }
