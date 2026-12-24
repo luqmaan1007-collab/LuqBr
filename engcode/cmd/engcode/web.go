@@ -114,8 +114,8 @@ export async function runAPIs(root) {
    if(call.body){headers['Content-Type']='application/json';options.body=call.body;}
    if(call.tokenEnv){const token=window.prompt('API token for '+call.tokenEnv);if(token)headers.Authorization='Bearer '+token;}
    const response=await fetch(call.url,options);
-   out.textContent += '\\nHTTP '+response.status+'\\n'+await response.text();
-  } catch(e) { out.textContent += '\\nAPI error: '+e.message+' (CORS/network policy may block this request)'; }
+   out.textContent += '\nHTTP '+response.status+'\n'+await response.text();
+  } catch(e) { out.textContent += '\nAPI error: '+e.message+' (CORS/network policy may block this request)'; }
  }
 }
 `,string(apiData))
