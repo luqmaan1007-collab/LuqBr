@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 @main
 struct StorageSentinelApp: App {
@@ -50,7 +51,7 @@ enum Inspector {
         p.arguments = args
         let pipe = Pipe()
         p.standardOutput = pipe
-        p.standardError = Pipe()
+        p.standardError = FileHandle.nullDevice
         do {
             try p.run()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -250,7 +251,7 @@ struct DashboardView: View {
                     }.padding(4)
                 }
                 GroupBox("Largest common folders (approximate)") {
-                    ForEach(r.topFolders, id: \.0) { name, bytes in detailRow(name, bytes) }
+                    ForEach(r.topFolders, id: \.0) { item in detailRow(item.0, item.1) }
                 }
                 GroupBox("Scan limitations") {
                     VStack(alignment: .leading, spacing: 5) { ForEach(r.notes, id: \.self) { Text("• \( $0 )").font(.caption).foregroundStyle(.secondary) } }.padding(4)
