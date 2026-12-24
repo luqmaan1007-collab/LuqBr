@@ -1,0 +1,10 @@
+{
+  "name": "luqbr-roblox-ai-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "train": "python3 ../training/train.py"
+  }
+}
