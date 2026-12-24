@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: 22
       - run: node --check roblox-ai/cloudflare/src/index.js
-      - working-directory: roblox-ai/cloudflare
-        run: npm install
-      - working-directory: roblox-ai/cloudflare
-        run: npx wrangler deploy --dry-run
+      - run: npm install
+        working-directory: roblox-ai/cloudflare
+      - run: npx wrangler deploy --dry-run
+        working-directory: roblox-ai/cloudflare
