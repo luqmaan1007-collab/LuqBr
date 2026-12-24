@@ -102,7 +102,23 @@ func buildWeb(source,out string) error {
  app:="import project from './game.json';\nimport { startGame } from './engcode.js';\nstartGame(project, document.getElementById('root'));\n"
  if p.React {app="import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport project from './game.json';\nimport { GameView } from './engcode.js';\ncreateRoot(document.getElementById('root')).render(React.createElement(GameView,{project}));\n"}
  apiData,err:=json.Marshal(p.APIs);if err!=nil{return err}
- apiJS:=fmt.Sprintf("export const apiCalls = %s;\\nexport async function runAPIs(root) {\\n const out=document.createElement('pre'); out.style.cssText='white-space:pre-wrap;max-width:92vw;overflow-wrap:anywhere'; root.append(out);\\n for (const call of apiCalls) { try { const headers={Accept:'application/json, text/plain, */*'}; const options={method:call.method,headers}; if(call.body){headers['Content-Type']='application/json';options.body=call.body;} if(call.tokenEnv){const token=window.prompt('API token for '+call.tokenEnv);if(token)headers.Authorization='Bearer '+token;} const response=await fetch(call.url,options); out.textContent += '\\nHTTP '+response.status+'\\n'+await response.text(); } catch(e) { out.textContent += '\\nAPI error: '+e.message+' (CORS/network policy may block this request)'; } }\\n}\\n",string(apiData))
+ apiJS:=fmt.Sprintf(`export const apiCalls = %s;
+export async function runAPIs(root) {
+ const out=document.createElement('pre');
+ out.style.cssText='white-space:pre-wrap;max-width:92vw;overflow-wrap:anywhere';
+ root.append(out);
+ for (const call of apiCalls) {
+  try {
+   const headers={Accept:'application/json, text/plain, */*'};
+   const options={method:call.method,headers};
+   if(call.body){headers['Content-Type']='application/json';options.body=call.body;}
+   if(call.tokenEnv){const token=window.prompt('API token for '+call.tokenEnv);if(token)headers.Authorization='Bearer '+token;}
+   const response=await fetch(call.url,options);
+   out.textContent += '\\nHTTP '+response.status+'\\n'+await response.text();
+  } catch(e) { out.textContent += '\\nAPI error: '+e.message+' (CORS/network policy may block this request)'; }
+ }
+}
+`,string(apiData))
  if err=os.WriteFile(filepath.Join(out,"src","api.js"),[]byte(apiJS),0644);err!=nil{return err}
  app += "\nimport { runAPIs } from './api.js';\nrunAPIs(document.getElementById('root'));\n"
  if err=os.WriteFile(filepath.Join(out,"src","main.js"),[]byte(app),0644);err!=nil{return err}
