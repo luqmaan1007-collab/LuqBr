@@ -26,3 +26,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -c "import json,pathlib; p=pathlib.Path('roblox-ai/model/data/roblox_english.jsonl'); rows=[json.loads(x) for x in p.read_text().splitlines() if x.strip()]; assert rows and all(isinstance(x.get('text'),str) for x in rows); print('validated',len(rows),'English examples')"
+
+  cloudflare-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check roblox-ai/cloudflare/src/index.js
+      - working-directory: roblox-ai/cloudflare
+        run: npm install
+      - working-directory: roblox-ai/cloudflare
+        run: npx wrangler deploy --dry-run
