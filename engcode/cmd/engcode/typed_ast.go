@@ -41,6 +41,7 @@ func typeStatements(statements []statement) ([]TypedNode, error) {
     nodes := make([]TypedNode, 0, len(statements))
     for _, s := range statements {
         n := TypedNode{Kind:s.kind, Type:IRVoid, Text:s.text, Count:s.count, Line:s.line, Method:s.method, Body:s.body, TokenEnv:s.tokenEnv}
+        if s.kind == "api" { n.Text = s.url }
         switch s.kind {
         case "say", "ask", "answer":
             if s.kind != "answer" && s.text == "" {
@@ -50,7 +51,7 @@ func typeStatements(statements []statement) ([]TypedNode, error) {
             if s.method!="GET" && s.method!="POST" && s.method!="PUT" && s.method!="PATCH" && s.method!="DELETE" {
                 return nil, fmt.Errorf("line %d: unsupported API method %q", s.line, s.method)
             }
-            if s.text=="" { return nil, fmt.Errorf("line %d: API URL cannot be empty", s.line) }
+            if s.url=="" { return nil, fmt.Errorf("line %d: API URL cannot be empty", s.line) }
         case "repeat":
             if s.count < 0 || s.count > 1000000 {
                 return nil, fmt.Errorf("line %d: repeat count must be between 0 and 1000000", s.line)
