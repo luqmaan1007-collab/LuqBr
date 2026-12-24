@@ -12,3 +12,8 @@ class_name = "ChatSession"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatSession"]
+
+[[ratelimits]]
+name = "API_LIMITER"
+namespace_id = "872401"
+simple = { limit = 8, period = 60 }
