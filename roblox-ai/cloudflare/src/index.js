@@ -2,7 +2,8 @@ const DEFAULT_MODEL = "@cf/qwen/qwen2.5-coder-32b-instruct";
 const MODELS = [
   { id: "@cf/qwen/qwen2.5-coder-32b-instruct", label: "Qwen 2.5 Coder 32B" },
   { id: "@cf/zai-org/glm-5.3", label: "GLM 5.3 Coding" },
-  { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B" }
+  { id: "@cf/qwen/qwen3.8-27b", label: "Qwen 3.8 27B" },
+  { id: "@cf/mistral/mistral-7b-instruct-v0.2-lora", label: "Mistral 7B LoRA base" }
 ];
 const SYSTEM = "You are LuqBr Roblox AI. Work in English. You are an expert Roblox Studio game engineer and procedural polygon modeller. Write secure server-authoritative Luau, validate all client requests, and never claim code was run or a game published.";
 const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,authorization", "cache-control": "no-store" };
@@ -10,13 +11,14 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status,he
 const str = (v,n=6000) => typeof v === "string" ? v.trim().slice(0,n) : "";
 async function readBody(req) { try { return await req.json(); } catch { throw new Error("Invalid JSON body"); } }
 function modelId(value) { const found=MODELS.find(x=>x.id===value); return found ? found.id : DEFAULT_MODEL; }
+function adapterId(value,model) { return model==="@cf/mistral/mistral-7b-instruct-v0.2-lora" ? str(value,120) : ""; }
 function parseJson(text) {
   const start=text.indexOf("{"), end=text.lastIndexOf("}");
   if(start<0 || end<=start) throw new Error("Model did not return valid JSON");
   return JSON.parse(text.slice(start,end+1));
 }
-async function generate(env, model, messages, max_tokens=8000) {
-  const result=await env.AI.run(model,{messages,max_tokens,temperature:0.25});
+async function generate(env, model, messages, max_tokens=8000, lora="") {
+  const result=await env.AI.run(model,{messages,max_tokens,temperature:0.25,...(lora?{lora}:{})});
   if(typeof result==="string") return result;
   return result.response || result.result?.response || result.choices?.[0]?.message?.content || JSON.stringify(result);
 }
@@ -35,18 +37,18 @@ function validateMesh(data) {
   });
   return {name:str(data.name,60)||"LuqBr Polygon Mesh",description:str(data.description,300),color:str(data.color,40)||"Medium stone grey",vertices,triangles};
 }
-async function generateMesh(env, model, prompt) {
+async function generateMesh(env, model, prompt, lora="") {
   const raw=await generate(env,model,[
     {role:"system",content:"Create an arbitrary polygonal 3D mesh for a Roblox EditableMesh. Return ONLY JSON: {name,description,color,vertices,triangles}. vertices: array of [x,y,z] local-space coordinates. triangles: array of 1-based [a,b,c] indices. Make a recognizable detailed low-poly object with a good silhouette, not a primitive. Use closed geometry where practical, consistent winding, no degenerate triangles. Max 12000 vertices and 20000 triangles. Coordinates -100..100. Use one mesh. No markdown."},
     {role:"user",content:prompt}
-  ],12000);
+  ],12000,lora);
   return validateMesh(parseJson(raw));
 }
-async function generateGame(env,model,prompt) {
+async function generateGame(env,model,prompt,lora="") {
  const raw=await generate(env,model,[
   {role:"system",content:"Generate a playable Roblox Studio starter game. Return ONLY JSON {title,summary,files}. files array 2-12 objects {name,container,kind,source}. container is ServerScriptService, StarterPlayerScripts, ReplicatedStorage. kind is script, local, module. Include a working server-authoritative gameplay loop, client UI/controller, and shared module only if needed. Validate RemoteEvents server-side. No require(asset IDs), external URLs, backdoors, obfuscation, or data exfiltration. Luau only. Each source <=14000 chars."},
   {role:"user",content:prompt}
- ],12000);
+ ],12000,lora);
  const project=parseJson(raw),allowed=new Set(["ServerScriptService","StarterPlayerScripts","ReplicatedStorage"]);
  if(!Array.isArray(project.files)) throw new Error("Generated project has no files");
  const files=project.files.slice(0,12).map((f,i)=>({
@@ -79,9 +81,9 @@ export class ChatSession {
  }
  async run(body) {
   try {
-   const model=modelId(body.model),history=Array.isArray(body.history)?body.history.slice(-10).map(m=>({role:m.role==="assistant"?"assistant":"user",content:str(m.content,5000)})):[];
+   const model=modelId(body.model),lora=adapterId(body.lora,model),history=Array.isArray(body.history)?body.history.slice(-10).map(m=>({role:m.role==="assistant"?"assistant":"user",content:str(m.content,5000)})):[];
    const prompt=str(body.prompt,12000);
-   const stream=await this.env.AI.run(model,{messages:[{role:"system",content:SYSTEM},...history,{role:"user",content:prompt}],stream:true,max_tokens:6000});
+   const stream=await this.env.AI.run(model,{messages:[{role:"system",content:SYSTEM},...history,{role:"user",content:prompt}],stream:true,max_tokens:6000,...(lora?{lora}:{})});
    if(!stream || !stream.getReader) throw new Error("Model streaming is unavailable for this model");
    const reader=stream.getReader(),decoder=new TextDecoder();let pending="";
    while(true){
@@ -125,12 +127,12 @@ export default {
   }
   if(url.pathname==="/v1/model" && request.method==="POST"){
    try{const b=await readBody(request),prompt=str(b.prompt,2000);if(!prompt)return json({error:"prompt required"},400);
-    const mesh=await generateMesh(env,modelId(b.model),prompt);return json({mesh});
+    const selected=modelId(b.model),mesh=await generateMesh(env,selected,prompt,adapterId(b.lora,selected));return json({mesh});
    }catch(e){return json({error:e.message},502);}
   }
   if(url.pathname==="/v1/game" && request.method==="POST"){
    try{const b=await readBody(request),prompt=str(b.prompt,6000);if(!prompt)return json({error:"prompt required"},400);
-    return json(await generateGame(env,modelId(b.model),prompt));
+    const selected=modelId(b.model);return json(await generateGame(env,selected,prompt,adapterId(b.lora,selected)));
    }catch(e){return json({error:e.message},502);}
   }
   return json({error:"Not found"},404);
