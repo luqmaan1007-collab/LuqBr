@@ -309,9 +309,35 @@ engcode build main.eng -o my-program
 
 Try examples/procedures-and-types.eng for the procedure and schema syntax.
 
+## 68,000 generated words built into the Go compiler
+
+The Go compiler embeds the same generated 68,000-word catalogue as the Python generator. A generated word can be used as a complete ENGCODE instruction: put the word first on a line, then put the text it should process. The compiler applies that word's assigned operation and lowers the result into the normal ENGCODE intermediate representation. This works with `engcode check`, `engcode run`, and `engcode build`; compiled native programs do not need Python or the JSON vocabulary file at runtime.
+
+Example (the generated assignment for `aachen` is `uppercase`):
+
+```eng
+aachen Hello from ENGCODE
+say "The generated word command ran."
+```
+
+All 68,000 words and their assigned actions are listed in the generated table below. The actions are `print`, `uppercase`, `lowercase`, `titlecase`, `reverse`, `shout`, `count_chars`, and `count_words`. These are safe text operations; a word does not execute arbitrary Python, shell commands, or native code.
+
+Build and use the integrated compiler:
+
+```sh
+cd engcode
+go test ./...
+go build -o bin/engcode ./cmd/engcode
+./bin/engcode check examples/hello.eng
+./bin/engcode run examples/hello.eng
+./bin/engcode build examples/hello.eng -o hello
+```
+
+The Python tool remains the vocabulary generator and standalone word-file runner. GitHub Actions regenerates the JSON catalogue, copies it into the Go compiler's embedded data, updates this README's complete word/action table, and tests both implementations.
+
 ## 68,000-word Python command executor
 
-ENGCODE includes a separate, safe Python word executor. A GitHub Actions workflow downloads Princeton WordNet 3.0, selects 68,000 unique English lemmas using a reproducible random seed, assigns each word one text operation, and writes the complete word-by-word catalogue below. Every generated word is executable by the Python runner; the action assigned to it is shown beside it.
+ENGCODE includes a safe Python word generator and standalone runner; the same 68,000-word command catalogue is also embedded in the Go compiler. A GitHub Actions workflow downloads Princeton WordNet 3.0, selects 68,000 unique English lemmas using a reproducible random seed, assigns each word one text operation, and writes the complete word-by-word catalogue below. Every generated word is executable by the Python runner; the action assigned to it is shown beside it.
 
 This is a **random command vocabulary**, not a claim that every word has its normal dictionary meaning as a programming operation. For example, a generated word assigned `uppercase` converts its following text to uppercase. The executor does not run arbitrary Python, shell commands, or downloaded code.
 
