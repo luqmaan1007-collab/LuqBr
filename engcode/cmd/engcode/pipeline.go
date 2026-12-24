@@ -15,6 +15,7 @@ func parseSourceIR(path string, target IRTarget) (IRModule, error) {
 	if err != nil { return IRModule{}, err }
 	loaded, err = expandENGDeclarations(loaded)
 	if err != nil { return IRModule{}, err }
+	loaded = normalizeEnglishVocabulary(loaded)
 	p := parser{lines: strings.Split(loaded, "\n")}
 	ast, err := p.block("")
 	if err != nil { return IRModule{}, err }
