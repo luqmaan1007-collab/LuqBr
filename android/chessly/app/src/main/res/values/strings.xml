@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">Chessly AI</string>
     <!-- Replace with the package id of your own Chessly app before enabling integration. -->
-    <string name="chessly_target_package">com.yourcompany.chessly</string>
+    <string name="chessly_target_package">com.chess</string>
     <string name="accessibility_description">Chessly AI authorized-app companion controls</string>
 </resources>
