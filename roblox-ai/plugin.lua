@@ -61,7 +61,7 @@ refreshPermission()
 permissionButton.MouseButton1Click:Connect(function()
     permission="ask"; plugin:SetSetting("LuqBrLuauPermission","ask"); refreshPermission()
 end)
-local output=make("TextBox",{Size=UDim2.new(1,0,1,-190),BackgroundColor3=Color3.fromRGB(13,16,22),
+local output=make("TextBox",{Size=UDim2.new(1,0,0,245),BackgroundColor3=Color3.fromRGB(13,16,22),
     TextColor3=Color3.fromRGB(224,232,245),TextXAlignment=Enum.TextXAlignment.Left,
     TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true,ClearTextOnFocus=false,
     MultiLine=true,TextEditable=false,Font=Enum.Font.Code,TextSize=12,
@@ -73,7 +73,7 @@ local actions=make("Frame",{Size=UDim2.new(1,0,0,34),BackgroundTransparency=1})
 local horizontal=Instance.new("UIListLayout")
 horizontal.FillDirection=Enum.FillDirection.Horizontal; horizontal.Padding=UDim.new(0,6); horizontal.Parent=actions
 local function actionButton(txt)
-    return make("TextButton",{Size=UDim2.new(0.25,-5,1,0),BackgroundColor3=Color3.fromRGB(54,105,174),
+    return make("TextButton",{Size=UDim2.new(0.2,-5,1,0),BackgroundColor3=Color3.fromRGB(54,105,174),
         TextColor3=Color3.new(1,1,1),Text=txt,Font=Enum.Font.GothamBold,TextSize=11},actions)
 end
 local chatButton=actionButton("CHAT")
