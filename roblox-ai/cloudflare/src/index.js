@@ -66,12 +66,14 @@ export class ChatSession {
    const body=await readBody(request);
    if(this.state.started) return json({error:"Session already started"},409);
    this.state.started=true;
+   await this.ctx.storage.put("chat",this.state);
    this.ctx.waitUntil(this.run(body));
    return json({ok:true});
   }
   if(request.method==="GET" && url.pathname==="/poll"){
    const after=Math.max(0,Number(url.searchParams.get("after")||0));
-   return json({chunks:this.state.chunks.slice(after),next:this.state.chunks.length,done:this.state.done,error:this.state.error});
+   const saved=await this.ctx.storage.get("chat") || this.state;
+   return json({chunks:saved.chunks.slice(after),next:saved.chunks.length,done:saved.done,error:saved.error});
   }
   return json({error:"Not found"},404);
  }
@@ -89,12 +91,12 @@ export class ChatSession {
     for(const line of lines){
      const trimmed=line.trim();if(!trimmed||trimmed==="data: [DONE]")continue;
      const raw=trimmed.startsWith("data:")?trimmed.slice(5).trim():trimmed;
-     try {const item=JSON.parse(raw);const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece)this.state.chunks.push(piece);}
+     try {const item=JSON.parse(raw);const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece){this.state.chunks.push(piece);await this.ctx.storage.put("chat",this.state);}}
      catch { if(!trimmed.startsWith("data:")) this.state.chunks.push(trimmed); }
     }
    }
    if(pending.trim()){
-    try{const item=JSON.parse(pending.replace(/^data:\s*/,""));const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece)this.state.chunks.push(piece);}catch{}
+    try{const item=JSON.parse(pending.replace(/^data:\s*/,""));const piece=item.response||item.choices?.[0]?.delta?.content||item.text||"";if(piece){this.state.chunks.push(piece);await this.ctx.storage.put("chat",this.state);}}catch{}
    }
   } catch(e) { this.state.error=e.message;this.state.chunks.push("\n[API error] "+e.message); }
   finally {this.state.done=true;}
