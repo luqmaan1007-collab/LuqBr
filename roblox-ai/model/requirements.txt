@@ -2,3 +2,5 @@ torch>=2.2
 transformers>=4.44
 datasets>=2.20
 accelerate>=0.33
+peft>=0.12
+huggingface_hub>=0.24
