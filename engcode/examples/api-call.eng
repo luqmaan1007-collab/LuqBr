@@ -1,0 +1,6 @@
+# Direct API calls work in the Go runtime and native C builds.
+# Set EXAMPLE_API_TOKEN in your shell before running if authentication is needed.
+api GET "https://httpbin.org/get"
+api POST "https://httpbin.org/post" with "{\"language\":\"ENGCODE\",\"version\":1}"
+# Authenticated requests read the secret from the environment, not this file.
+# api GET "https://api.example.com/private" using "EXAMPLE_API_TOKEN"
