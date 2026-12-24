@@ -4,7 +4,7 @@ ENGCODE is an English-first, compiled programming language. Programs use readabl
 
 ## Build the compiler
 
-Requires Go 1.23+, a C compiler (`cc`, GCC, or Clang), and libcurl development files for native programs that use API calls.
+Requires Go 1.23+, a C compiler (`cc`, GCC, or Clang), and libcurl development files for native C builds (`libcurl4-openssl-dev` on Debian/Ubuntu).
 
 ```sh
 cd engcode
