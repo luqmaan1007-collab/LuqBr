@@ -1,26 +1,22 @@
-# Storage Sentinel (Apple Silicon)
+# Storage Sentinel — Apple Silicon
 
-A native SwiftUI macOS utility for read-only storage and Trash diagnostics.
+Native SwiftUI diagnostic app for macOS 13+ / Apple Silicon (arm64).
 
-## What it does
-- Reads startup-volume total and available capacity using Foundation volume resource values.
-- Shows the macOS important-usage estimate when available.
-- Measures app bundle sizes in `/Applications` and `~/Applications`.
-- Counts visible items in the current user's `~/.Trash`.
-- Provides shortcuts to Storage Settings, Trash, and Full Disk Access settings.
+## What it inspects
+- Startup-volume capacity metadata and alternate macOS available-capacity measures.
+- APFS volume/container information using read-only `diskutil info` and `diskutil apfs list -plist`.
+- User Trash (`~/.Trash`) item count and approximate file sizes.
+- Common iCloud Drive / File Provider directory presence as clues for files that reappear.
+- Approximate sizes for common user folders and /Applications.
+- Findings with severity, explanation, and safe next steps. Exportable text report.
 
-## Safety guarantees
-This version does **not** delete, move, empty, repair, or rewrite any files. It does not run shell commands, request administrator privileges, or request Full Disk Access automatically. It does not inspect other users' Trash or external-volume Trash.
+## Data protection
+The app is diagnostic-only. It does not delete, move, rename, modify, repair, change permissions, empty Trash, remove APFS snapshots, or execute privileged commands. The user must review any suggested action independently and back up data before using macOS repair utilities.
 
-App bundle sizes are not total application data: shared containers, caches, documents, APFS snapshots, local backups and macOS system data may be stored elsewhere. The app deliberately does not claim that adding app bundle sizes should equal used disk space.
+Folder-size figures are estimates, not a forensic APFS accounting. Hidden items, permissions, package internals, snapshots, shared blocks and cloud placeholders can make totals differ. App bundle sizes alone do not account for all storage.
 
-## Build locally
-Requires macOS 13+ and Xcode command-line tools:
+## Build
+On a Mac with Xcode command line tools:
+`bash macos/StorageSentinel/scripts/build-dmg.sh`
 
-```sh
-cd macos/StorageSentinel
-swift build -c release
-```
-
-## DMG
-GitHub Actions workflow `.github/workflows/macos-storage-sentinel.yml` builds an arm64 app bundle and uploads a DMG artifact. The app is ad-hoc signed, not Developer ID notarized; Gatekeeper may require the user to approve opening it.
+GitHub Actions builds an arm64 DMG and uploads it as an artifact. The app is ad-hoc signed for testing, not Developer ID signed or notarized; right-click → Open may be required.

@@ -6,6 +6,11 @@ on:
     paths:
       - "macos/StorageSentinel/**"
       - ".github/workflows/macos-storage-sentinel.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "macos/StorageSentinel/**"
+      - ".github/workflows/macos-storage-sentinel.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,32 +21,16 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: Build universal-compatible arm64 app
-        working-directory: macos/StorageSentinel
+      - name: Build Apple Silicon app and DMG
+        run: bash macos/StorageSentinel/scripts/build-dmg.sh
+      - name: Verify disk image
         run: |
-          swift build -c release --arch arm64
-          APP="$RUNNER_TEMP/Storage Sentinel.app"
-          mkdir -p "$APP/Contents/MacOS"
-          cp .build/arm64-apple-macosx/release/StorageSentinel "$APP/Contents/MacOS/StorageSentinel"
-          cat > "$APP/Contents/Info.plist" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>CFBundleExecutable</key><string>StorageSentinel</string>
-          <key>CFBundleIdentifier</key><string>com.luqbr.storagesentinel</string>
-          <key>CFBundleName</key><string>Storage Sentinel</string>
-          <key>CFBundlePackageType</key><string>APPL</string>
-          <key>CFBundleShortVersionString</key><string>1.0.0</string>
-          <key>LSMinimumSystemVersion</key><string>13.0</string>
-          <key>NSHighResolutionCapable</key><true/>
-          </dict></plist>
-          PLIST
-          codesign --force --deep --sign - "$APP"
-          mkdir -p "$RUNNER_TEMP/dmg"
-          cp -R "$APP" "$RUNNER_TEMP/dmg/"
-          hdiutil create -volname "Storage Sentinel" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "$RUNNER_TEMP/Storage-Sentinel-macOS-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+          test -s dist/StorageSentinel.dmg
+          hdiutil verify dist/StorageSentinel.dmg
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
         with:
-          name: Storage-Sentinel-macOS-arm64-dmg
-          path: ${{ runner.temp }}/Storage-Sentinel-macOS-arm64.dmg
+          name: StorageSentinel-macOS-arm64
+          path: dist/StorageSentinel.dmg
           if-no-files-found: error
+          retention-days: 30
