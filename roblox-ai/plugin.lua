@@ -9,6 +9,7 @@ local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
     DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 430, 650, 340, 420))
 widget.Title = "LuqBr AI Studio"
 local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8787"
+local apiToken = plugin:GetSetting("LuqBrApiToken") or ""
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
 local history, busy = {}, false
 
@@ -36,6 +37,12 @@ local urlBox=make("TextBox",{Size=UDim2.new(1,0,0,32),BackgroundColor3=Color3.fr
     Font=Enum.Font.Code,TextSize=12})
 urlBox.FocusLost:Connect(function()
     apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
+end)
+local tokenBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Optional API access token",
+    Text=apiToken,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=11})
+tokenBox.FocusLost:Connect(function()
+    apiToken=tokenBox.Text; plugin:SetSetting("LuqBrApiToken",apiToken)
 end)
 local permissionButton=make("TextButton",{Size=UDim2.new(1,0,0,32),
     BackgroundColor3=Color3.fromRGB(61,75,110),TextColor3=Color3.new(1,1,1),
@@ -69,7 +76,7 @@ local runButton=actionButton("RUN SELECTED")
 local function append(s) output.Text=output.Text..s end
 local function request(path,method,payload)
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
-        Headers={["Content-Type"]="application/json"},
+        Headers={["Content-Type"]="application/json",["Authorization"]=apiToken~="" and ("Bearer "..apiToken) or nil},
         Body=payload and HttpService:JSONEncode(payload) or nil})
     if not response.Success then error("API HTTP "..tostring(response.StatusCode)..": "..response.Body) end
     return HttpService:JSONDecode(response.Body)
