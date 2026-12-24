@@ -29,7 +29,7 @@ ACTIONS = (
 )
 RESERVED = {
     "say", "ask", "answer", "if", "otherwise", "finish", "repeat",
-    "times", "function", "type", "field", "call", "use", "include",
+    "times", "function", "type", "field", "call", "use", "include", "api",
 }
 
 
