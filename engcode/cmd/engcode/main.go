@@ -147,7 +147,7 @@ func emitIR(module IRModule,b *bytes.Buffer) error {
 			case "answer":fmt.Fprintf(b,"%sprintf(\"%%s\\n\", answer);\n",indent)
 			case "http-request":
                 if len(ins.Args)!=5 { return fmt.Errorf("invalid HTTP request in native IR") }
-                fmt.Fprintf(b,"%seng_api(%s,%s,%s,%s);\\n",indent,strconv.Quote(ins.Args[1]),strconv.Quote(ins.Args[2]),strconv.Quote(ins.Args[3]),strconv.Quote(ins.Args[4]))
+                fmt.Fprintf(b,"%seng_api(%s,%s,%s,%s);\n",indent,strconv.Quote(ins.Args[1]),strconv.Quote(ins.Args[2]),strconv.Quote(ins.Args[3]),strconv.Quote(ins.Args[4]))
 			case "if-start":fmt.Fprintf(b,"%sif (eng_yes(answer)) {\n",indent);depth++
 			case "if-else":depth--;indent=strings.Repeat("    ",depth);fmt.Fprintf(b,"%s} else {\n",indent);depth++
 			case "if-end":depth--;fmt.Fprintf(b,"%s}\n",strings.Repeat("    ",depth))
