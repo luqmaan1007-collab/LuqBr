@@ -33,7 +33,7 @@ local function label(txt,h)
 end
 label("LuqBr AI  •  Roblox game builder",30).Font=Enum.Font.GothamBold
 local urlBox=make("TextBox",{Size=UDim2.new(1,0,0,32),BackgroundColor3=Color3.fromRGB(35,40,52),
-    TextColor3=Color3.new(1,1,1),PlaceholderText="Public Cloudflare Worker URL",Text=apiUrl,ClearTextOnFocus=false,
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Public Hugging Face Space URL",Text=apiUrl,ClearTextOnFocus=false,
     Font=Enum.Font.Code,TextSize=12})
 urlBox.FocusLost:Connect(function()
     apiUrl=urlBox.Text:gsub("/+$",""); plugin:SetSetting("LuqBrApiUrl",apiUrl)
