@@ -19,7 +19,7 @@ struct Finding: Identifiable {
     let action: String
     let repair: RepairKind
     init(severity: Severity, title: String, detail: String, action: String, repair: RepairKind = .none) { self.severity = severity; self.title = title; self.detail = detail; self.action = action; self.repair = repair }
-    enum RepairKind { case none, diskUtility, trash, syncLocations, storageSettings }
+    enum RepairKind: Equatable { case none, diskUtility, trash, syncLocations, storageSettings }
     enum Severity { case error, warning, info
         var symbol: String { switch self { case .error: "exclamationmark.octagon.fill"; case .warning: "exclamationmark.triangle.fill"; case .info: "info.circle.fill" } }
         var label: String { switch self { case .error: "Error"; case .warning: "Warning"; case .info: "Info" } }
