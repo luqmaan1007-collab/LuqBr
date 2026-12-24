@@ -57,6 +57,30 @@ const server=http.createServer(async(req,res)=>{
  if(m&&req.method==="GET"){const s=sessions.get(m[1]);if(!s)return send(res,404,{error:"Session expired"});const n=Math.max(0,Number(u.searchParams.get("after")||0));return send(res,200,{chunks:s.chunks.slice(n),next:s.chunks.length,done:s.done,error:s.error});}
  if(u.pathname==="/v1/model"&&req.method==="POST"){try{const b=await body(req),p=text(b.prompt,2000);if(!p)return send(res,400,{error:"prompt required"});return send(res,200,{blueprint:await makeModel(p)});}catch(e){return send(res,502,{error:e.message});}}
  if(u.pathname==="/v1/plan"&&req.method==="POST"){try{const b=await body(req),p=text(b.prompt,6000);return send(res,200,{plan:{title:text(b.title,80)||"New Roblox Game",prompt:p,systems:["Core gameplay loop","Round/progression system","Server-authoritative rewards","UI and onboarding","Testing checklist"],status:"planning"}});}catch(e){return send(res,400,{error:e.message});}}
+
+ if(u.pathname==="/v1/game"&&req.method==="POST"){
+  try{
+   const b=await body(req),prompt=text(b.prompt,6000);
+   if(!prompt)return send(res,400,{error:"prompt required"});
+   const raw=await completion([
+    {role:"system",content:"Create a small but playable Roblox Studio game project. Return only JSON with title, summary, files. files is an array of 2 to 8 objects: name, container (ServerScriptService, StarterPlayerScripts, or ReplicatedStorage), kind (script, local, module), source (valid Luau). Include a server-authoritative gameplay loop and a client UI/controller where useful. Use only Roblox APIs, no external URLs, no require asset ids, no hidden admin backdoors, no obfuscation, no data exfiltration. Keep each source under 12000 characters."},
+    {role:"user",content:prompt}
+   ],false);
+   const i=raw.indexOf("{"),j=raw.lastIndexOf("}");
+   if(i<0||j<=i)throw Error("Model returned invalid project JSON");
+   const project=JSON.parse(raw.slice(i,j+1));
+   if(!Array.isArray(project.files))throw Error("Project has no files");
+   const allowed=new Set(["ServerScriptService","StarterPlayerScripts","ReplicatedStorage"]);
+   const files=project.files.slice(0,8).map((f,n)=>({
+    name:text(f.name,60)||"Generated"+(n+1),
+    container:allowed.has(f.container)?f.container:"ServerScriptService",
+    kind:["script","local","module"].includes(f.kind)?f.kind:"script",
+    source:text(f.source,12000)
+   })).filter(f=>f.source.length>0);
+   if(!files.length)throw Error("Project contained no usable scripts");
+   return send(res,200,{title:text(project.title,80)||"Generated Roblox Game",summary:text(project.summary,300),files});
+  }catch(e){return send(res,502,{error:e.message});}
+ }
  return send(res,404,{error:"Not found"});
 });
 setInterval(()=>{const cutoff=Date.now()-600000;for(const [id,s] of sessions)if(s.done&&s.updated<cutoff)sessions.delete(id);},60000).unref();
