@@ -99,15 +99,15 @@ chatButton.MouseButton1Click:Connect(function()
     append("\n\nYOU: "..prompt.."\nAI: ")
     local ok,err=pcall(function()
         local session=request("/v1/chat","POST",modelPayload({prompt=prompt,history=history}))
-        local after,started=0,os.clock()
+        local after,started,streamed=0,os.clock(),""
         while os.clock()-started<180 do
             local page=request("/v1/chat/"..session.sessionId.."/stream?after="..after)
-            for _,chunk in ipairs(page.chunks or {}) do append(chunk); after=after+1 end
+            for _,chunk in ipairs(page.chunks or {}) do append(chunk); streamed=streamed..chunk; after=after+1 end
             if page.done then break end
             task.wait(0.35)
         end
         table.insert(history,{role="user",content=prompt})
-        table.insert(history,{role="assistant",content="(See streamed transcript above.)"})
+        table.insert(history,{role="assistant",content=streamed})
         while #history>12 do table.remove(history,1) end
     end)
     if not ok then append("\n[Error] "..tostring(err)) end
