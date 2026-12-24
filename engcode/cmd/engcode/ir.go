@@ -85,6 +85,7 @@ func VerifyIR(m IRModule) error {
 					switch ins.Args[0] {
 					case "say","ask": if len(ins.Args)!=2{return fmt.Errorf("%s expects one text argument",ins.Args[0])}
 					case "answer": if len(ins.Args)!=1{return fmt.Errorf("answer takes no arguments")}
+					case "http-request": if len(ins.Args)!=5 || (ins.Args[1]!="GET" && ins.Args[1]!="POST" && ins.Args[1]!="PUT" && ins.Args[1]!="PATCH" && ins.Args[1]!="DELETE") || strings.TrimSpace(ins.Args[2])=="" { return fmt.Errorf("invalid http-request effect") }
 					case "if-start": if len(ins.Args)!=1{return fmt.Errorf("if-start takes no arguments")};regions=append(regions,"if")
 					case "if-else": if len(ins.Args)!=1||len(regions)==0||regions[len(regions)-1]!="if"{return fmt.Errorf("unmatched if-else")}
 					case "if-end": if len(ins.Args)!=1||len(regions)==0||regions[len(regions)-1]!="if"{return fmt.Errorf("unmatched if-end")};regions=regions[:len(regions)-1]

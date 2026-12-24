@@ -1,39 +1,38 @@
-# ENGCODE English command vocabulary (version 0.2)
-# This is a grammar vocabulary, not a complete English dictionary.
-# Words are recognized only in the documented instruction patterns.
+# ENGCODE English instruction vocabulary (version 0.3)
+# Synonyms are normalized by the compiler before grammar parsing.
+# Only documented instruction patterns are executable; this is not a full
+# English dictionary and does not make arbitrary prose executable.
 
 CORE_OUTPUT:
-  say, display, print, show
-CORE_INPUT:
-  ask, request, read
-CONDITIONAL:
-  if, otherwise, finish, yes
-REPETITION:
-  repeat, times
-PROJECT:
-  use, window, canvas, background
-GRAPHICS_2D:
-  rectangle, circle, line, sprite, text, image, fill, outline, position, size
-GRAPHICS_3D:
-  cube, sphere, plane, model, camera, light, material, rotate, scale
-GAME:
-  game, rhythm, runner, level, speed, ground, gravity, jump, finish
-PHYSICS:
-  gravity, velocity, collision, friction, bounce, mass, force
-INPUT:
-  key, move, press, release, tap
-WEB:
-  Web, JavaScript, React, Graphics2D, Graphics3D, Game
+  say, display, print, show, tell, write, announce, speak, output, echo, present, state
+  Canonical form: say "quoted text" | say the answer
 
-SYNONYMS:
-  display -> say
-  print -> say
-  show -> say
-  request -> ask
-  read -> ask
+CORE_INPUT:
+  ask, request, read, prompt, input, question, collect, gather
+  Canonical form: ask "quoted prompt"
+
+REPETITION:
+  repeat, loop, iterate, reiterate, cycle
+  Canonical form: repeat N times ... finish repeat
+  Closing forms: finish repeat, end repeat, close repeat, finish loop, end loop, close loop
+
+CONDITIONAL:
+  if, when, otherwise, else, alternatively
+  Canonical form: if the answer is yes ... otherwise ... finish if
+  Accepted openers: if the answer is yes; when the answer is yes;
+                    if answer is yes; when answer is yes
+  Closing forms: finish if, end if, close if, finish conditional,
+                 end conditional, close conditional
+
+BLOCK_CLOSERS:
+  finish, end, close
 
 DESIGN:
-  ENGCODE accepts structured English instructions with a defined grammar.
-  It does not interpret arbitrary natural-language sentences.
-  New vocabulary is added through grammar rules and tests, not by scraping
-  an unlicensed or uncurated full dictionary.
+  Synonyms are mapped to a canonical instruction, not separate machine
+  operations. Unknown words remain errors rather than silently doing the
+  wrong thing. Words inside quoted strings and comments are never rewritten.
+  This version adds executable synonyms to the existing say/ask/repeat/if
+  grammar. It does not claim that every English word is executable.
+  A 68,000-word dictionary requires a licensed, versioned lexical source,
+  sense/part-of-speech metadata, inflection rules, and tests; raw dictionary
+  entries must not be treated as commands.

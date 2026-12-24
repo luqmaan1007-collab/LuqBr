@@ -1,0 +1,6 @@
+# Direct API calls work in the Go runtime and native C builds.
+# This local endpoint is used by CI for a deterministic native C smoke test.
+api GET "http://127.0.0.1:8765/"
+# JSON requests and authentication examples:
+# api POST "https://api.example.com/items" with "{\"language\":\"ENGCODE\"}"
+# api GET "https://api.example.com/private" using "EXAMPLE_API_TOKEN"

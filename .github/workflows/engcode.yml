@@ -33,7 +33,7 @@ jobs:
           go-version: "1.23"
           cache-dependency-path: engcode/go.mod
       - name: Install native compiler
-        run: sudo apt-get update && sudo apt-get install -y build-essential
+        run: sudo apt-get update && sudo apt-get install -y build-essential libcurl4-openssl-dev
       - name: Test compiler
         working-directory: engcode
         run: go test ./...
@@ -67,6 +67,19 @@ jobs:
         run: |
           ./dist/engcode build examples/hello.eng -o dist/hello
           ./dist/engcode build examples/decision.eng -o dist/decision
+          ./dist/engcode build examples/api-call.eng -o dist/api-call
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/engcode-api-server.log 2>&1 &
+          API_SERVER_PID=$!
+          trap 'kill "$API_SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:8765/ >/dev/null; then break; fi
+            sleep 1
+          done
+          ./dist/api-call | tee /tmp/engcode-native-api-output.txt
+          grep -q "HTTP 200" /tmp/engcode-native-api-output.txt
+          ./dist/engcode web build examples/api-call.eng -o dist/api-call-web
+          node --check dist/api-call-web/src/api.js
+          grep -q "fetch(call.url" dist/api-call-web/src/api.js
           printf 'yes\n' | ./dist/decision
       - name: Compile ENGCODE rhythm platformer
         working-directory: engcode
@@ -127,6 +140,8 @@ jobs:
             engcode/dist/engcode
             engcode/dist/hello
             engcode/dist/decision
+            engcode/dist/api-call
+            engcode/dist/api-call-web/**
             engcode/dist/geometry-runner/**
             engcode/dist/last-light/**
           if-no-files-found: error
@@ -176,12 +191,21 @@ jobs:
         with:
           go-version: "1.23"
           cache-dependency-path: engcode/go.mod
+      - name: Set up Android NDK
+        if: matrix.goos == 'android'
+        uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        if: matrix.goos == 'android'
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "CC=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
       - name: Cross-compile ENGCODE runtime
         working-directory: engcode
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: "0"
+          CGO_ENABLED: ${{ matrix.goos == 'android' && '1' || '0' }}
         run: |
           mkdir -p dist
           go build -trimpath -ldflags="-s -w" -o "dist/engcode-${{ matrix.suffix }}" ./cmd/engcode

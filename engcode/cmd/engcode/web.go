@@ -9,7 +9,9 @@ import (
  "strings"
 )
 
+type webAPICall struct { Method string `json:"method"`; URL string `json:"url"`; Body string `json:"body,omitempty"`; TokenEnv string `json:"tokenEnv,omitempty"` }
 type webProject struct {
+ APIs []webAPICall `json:"apis,omitempty"`
  Title string `json:"title"`
  Width int `json:"width"`
  Height int `json:"height"`
@@ -38,6 +40,10 @@ func buildWeb(source,out string) error {
   line=strings.TrimSpace(line);if line==""||strings.HasPrefix(line,"#"){continue}
   f:=strings.Fields(line)
   switch {
+  case strings.HasPrefix(line,"api "):
+   method, endpoint, body, tokenEnv, parseErr := parseAPIStatement(line)
+   if parseErr != nil { return fmt.Errorf("line %d: %w",n+1,parseErr) }
+   p.APIs=append(p.APIs,webAPICall{Method:method,URL:endpoint,Body:body,TokenEnv:tokenEnv})
   case strings.HasPrefix(line,"window "):
    v,e:=strconv.Unquote(strings.TrimSpace(strings.TrimPrefix(line,"window ")));if e!=nil{return fmt.Errorf("line %d: window title must be quoted",n+1)};p.Title=v
   case strings.HasPrefix(line,"canvas "):
@@ -95,6 +101,26 @@ func buildWeb(source,out string) error {
  if err=os.WriteFile(filepath.Join(out,"index.html"),[]byte(html),0644);err!=nil{return err}
  app:="import project from './game.json';\nimport { startGame } from './engcode.js';\nstartGame(project, document.getElementById('root'));\n"
  if p.React {app="import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport project from './game.json';\nimport { GameView } from './engcode.js';\ncreateRoot(document.getElementById('root')).render(React.createElement(GameView,{project}));\n"}
+ apiData,err:=json.Marshal(p.APIs);if err!=nil{return err}
+ apiJS:=fmt.Sprintf(`export const apiCalls = %s;
+export async function runAPIs(root) {
+ const out=document.createElement('pre');
+ out.style.cssText='white-space:pre-wrap;max-width:92vw;overflow-wrap:anywhere';
+ root.append(out);
+ for (const call of apiCalls) {
+  try {
+   const headers={Accept:'application/json, text/plain, */*'};
+   const options={method:call.method,headers};
+   if(call.body){headers['Content-Type']='application/json';options.body=call.body;}
+   if(call.tokenEnv){const token=window.prompt('API token for '+call.tokenEnv);if(token)headers.Authorization='Bearer '+token;}
+   const response=await fetch(call.url,options);
+   out.textContent += '\nHTTP '+response.status+'\n'+await response.text();
+  } catch(e) { out.textContent += '\nAPI error: '+e.message+' (CORS/network policy may block this request)'; }
+ }
+}
+`,string(apiData))
+ if err=os.WriteFile(filepath.Join(out,"src","api.js"),[]byte(apiJS),0644);err!=nil{return err}
+ app += "\nimport { runAPIs } from './api.js';\nrunAPIs(document.getElementById('root'));\n"
  if err=os.WriteFile(filepath.Join(out,"src","main.js"),[]byte(app),0644);err!=nil{return err}
  pkg:="{\"name\":\"engcode-web-game\",\"private\":true,\"type\":\"module\",\"scripts\":{\"dev\":\"vite --host 0.0.0.0\",\"build\":\"vite build\",\"preview\":\"vite preview --host 0.0.0.0\"},\"dependencies\":{\"vite\":\"^6.0.0\",\"react\":\"^18.3.1\",\"react-dom\":\"^18.3.1\"}}"
  if p.React {pkg="{\"name\":\"engcode-web-game\",\"private\":true,\"type\":\"module\",\"scripts\":{\"dev\":\"vite --host 0.0.0.0\",\"build\":\"vite build\",\"preview\":\"vite preview --host 0.0.0.0\"},\"dependencies\":{\"@vitejs/plugin-react\":\"^4.3.4\",\"vite\":\"^6.0.0\",\"react\":\"^18.3.1\",\"react-dom\":\"^18.3.1\"}}"}

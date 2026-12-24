@@ -11,6 +11,10 @@ ENGCODE separates its language APIs from implementation backends. A library is u
 - `UI`: game UI, layout, text and accessibility.
 - `Web.HTML`, `Web.CSS`, `Web.JavaScript`, `Web.React`: browser-target APIs only.
 
+## HTTP APIs from ENGCODE source
+
+See [API.md](API.md) for direct HTTP GET/POST/PUT/PATCH/DELETE statements, JSON request bodies, and Bearer-token authentication via environment variables.
+
 ## Candidate native backends and libraries
 
 | Area | Candidate libraries | Intended use |

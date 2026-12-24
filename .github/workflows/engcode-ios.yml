@@ -1,0 +1,56 @@
+name: ENGCODE Android and iOS API SDKs
+
+on:
+  push:
+    paths:
+      - "engcode/mobileapi/**"
+      - ".github/workflows/engcode-ios.yml"
+  pull_request:
+    paths:
+      - "engcode/mobileapi/**"
+      - ".github/workflows/engcode-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-framework:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: engcode/go.mod
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Install Go mobile binding tools
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gomobile init
+      - name: Test shared API runtime
+        working-directory: engcode
+        run: go test ./mobileapi ./cmd/engcode
+      - name: Add Go mobile module to the build graph
+        working-directory: engcode
+        run: go get golang.org/x/mobile@latest
+      - name: Build iOS XCFramework
+        working-directory: engcode
+        run: |
+          mkdir -p dist
+          gomobile bind -target=ios -o dist/ENGCODEAPI.xcframework ./mobileapi
+          gomobile bind -target=android -o dist/engcode-api.aar ./mobileapi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engcode-mobile-api-sdks
+          path: |
+            engcode/dist/ENGCODEAPI.xcframework
+            engcode/dist/engcode-api.aar
+          if-no-files-found: error
+          retention-days: 14
