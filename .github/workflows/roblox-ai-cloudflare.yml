@@ -1,10 +1,11 @@
-name: Check LuqBr Cloudflare Worker
+name: Check LuqBr Hugging Face API
 on:
   push:
     branches:
       - feature/roblox-ai-studio
     paths:
-      - "roblox-ai/cloudflare/**"
+      - "roblox-ai/huggingface/**"
+      - "roblox-ai/plugin.lua"
       - ".github/workflows/roblox-ai-cloudflare.yml"
   workflow_dispatch:
 permissions:
@@ -14,10 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-python@v5
         with:
-          node-version: 22
-      - run: npm install
-        working-directory: roblox-ai/cloudflare
-      - run: npx wrangler deploy --dry-run
-        working-directory: roblox-ai/cloudflare
+          python-version: "3.11"
+      - run: python -m compileall -q roblox-ai/huggingface
