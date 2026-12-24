@@ -1,0 +1,34 @@
+name: Deploy LuqBr AI to Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/roblox-ai-studio
+    paths:
+      - "roblox-ai/cloudflare/**"
+      - ".github/workflows/roblox-ai-cloudflare.yml"
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: ${{ secrets.CF_API_TOKEN != '' && secrets.CF_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: roblox-ai/cloudflare
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: roblox-ai/cloudflare/package-lock.json
+      - run: npm install
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+      - name: Show endpoint setup
+        run: |
+          echo "Worker deployed. Default URL: https://luqbr-roblox-ai.<your-workers-subdomain>.workers.dev"
+          echo "Open Roblox Studio > Plugins > LuqBr AI and paste your deployed workers.dev URL."
