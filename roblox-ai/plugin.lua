@@ -10,6 +10,7 @@ local widget = plugin:CreateDockWidgetPluginGui("LuqBrAIStudioWidget",
 widget.Title = "LuqBr AI Studio"
 local apiUrl = plugin:GetSetting("LuqBrApiUrl") or "http://127.0.0.1:8787"
 local apiToken = plugin:GetSetting("LuqBrApiToken") or ""
+local modelId = plugin:GetSetting("LuqBrModel") or "@cf/qwen/qwen2.5-coder-32b-instruct"
 local permission = plugin:GetSetting("LuqBrLuauPermission") or "ask"
 local history, busy = {}, false
 
@@ -44,6 +45,12 @@ local tokenBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.
 tokenBox.FocusLost:Connect(function()
     apiToken=tokenBox.Text; plugin:SetSetting("LuqBrApiToken",apiToken)
 end)
+local modelBox=make("TextBox",{Size=UDim2.new(1,0,0,30),BackgroundColor3=Color3.fromRGB(35,40,52),
+    TextColor3=Color3.new(1,1,1),PlaceholderText="Cloudflare model ID",
+    Text=modelId,ClearTextOnFocus=false,Font=Enum.Font.Code,TextSize=11})
+modelBox.FocusLost:Connect(function()
+    modelId=modelBox.Text; plugin:SetSetting("LuqBrModel",modelId)
+end)
 local permissionButton=make("TextButton",{Size=UDim2.new(1,0,0,32),
     BackgroundColor3=Color3.fromRGB(61,75,110),TextColor3=Color3.new(1,1,1),
     Font=Enum.Font.GothamSemibold,TextSize=12})
@@ -73,7 +80,9 @@ local chatButton=actionButton("CHAT")
 local modelButton=actionButton("3D MODEL")
 local gameButton=actionButton("BUILD GAME")
 local runButton=actionButton("RUN SELECTED")
+local connectButton=actionButton("CONNECT")
 local function append(s) output.Text=output.Text..s end
+local function modelPayload(payload) payload.model=modelId; return payload end
 local function request(path,method,payload)
     local response=HttpService:RequestAsync({Url=apiUrl..path,Method=method or "GET",
         Headers={["Content-Type"]="application/json",["Authorization"]=apiToken~="" and ("Bearer "..apiToken) or nil},
@@ -89,7 +98,7 @@ chatButton.MouseButton1Click:Connect(function()
     busy=true; chatButton.Text="..."
     append("\n\nYOU: "..prompt.."\nAI: ")
     local ok,err=pcall(function()
-        local session=request("/v1/chat","POST",{prompt=prompt,history=history})
+        local session=request("/v1/chat","POST",modelPayload({prompt=prompt,history=history}))
         local after,started=0,os.clock()
         while os.clock()-started<180 do
             local page=request("/v1/chat/"..session.sessionId.."/stream?after="..after)
@@ -139,7 +148,7 @@ local function insertBlueprint(b)
     if not ok or not meshPart then editable:Destroy(); error("Roblox mesh conversion failed: "..tostring(meshPart)) end
     meshPart.Name=b.name or "LuqBrGeneratedMesh"
     meshPart.Anchored=true
-    meshPart.Size=Vector3.new(1,1,1)
+    -- Preserve the generated mesh dimensions; do not squash its bounds.
     if palette[b.color] then meshPart.BrickColor=BrickColor.new(palette[b.color]) end
     meshPart.Material=Enum.Material.SmoothPlastic
     meshPart.CFrame=CFrame.new(0,5,0)
@@ -158,10 +167,10 @@ modelButton.MouseButton1Click:Connect(function()
     local prompt=promptBox.Text
     if prompt=="" then return end
     busy=true; modelButton.Text="BUILDING"
-    local ok,result=pcall(function() return request("/v1/model","POST",{prompt=prompt}) end)
-    if ok and result.blueprint then
-        local built,err=pcall(insertBlueprint,result.blueprint)
-        if built then append("\n[Inserted model into Workspace: "..tostring(result.blueprint.name).."]")
+    local ok,result=pcall(function() return request("/v1/model","POST",modelPayload({prompt=prompt})) end)
+    if ok and result.mesh then
+        local built,err=pcall(insertBlueprint,result.mesh)
+        if built then append("\n[Inserted polygon mesh into Workspace: "..tostring(result.mesh.name).."]")
         else append("\n[Build error] "..tostring(err)) end
     else append("\n[Model error] "..tostring(result)) end
     busy=false; modelButton.Text="3D MODEL"
@@ -215,7 +224,7 @@ gameButton.MouseButton1Click:Connect(function()
     local prompt=promptBox.Text
     if prompt=="" then append("\nDescribe the game you want to build first."); return end
     busy=true; gameButton.Text="GENERATING"
-    local ok,result=pcall(function() return request("/v1/game","POST",{prompt=prompt}) end)
+    local ok,result=pcall(function() return request("/v1/game","POST",modelPayload({prompt=prompt})) end)
     if not ok or not result.files then
         append("\n[Game generation error] "..tostring(ok and result.error or result))
         busy=false; gameButton.Text="BUILD GAME"; return
@@ -250,4 +259,18 @@ gameButton.MouseButton1Click:Connect(function()
     busy=false; gameButton.Text="BUILD GAME"
 end)
 
+connectButton.MouseButton1Click:Connect(function()
+    if busy then return end
+    busy=true; connectButton.Text="CHECKING"
+    local ok,result=pcall(function() return request("/health","GET") end)
+    if ok and result.ok then
+        append("\n[Connected to "..tostring(result.provider or result.service).." | default model: "..tostring(result.defaultModel or modelId).."]")
+        local modelsOk,models=pcall(function() return request("/v1/models","GET") end)
+        if modelsOk and models.data then
+            local names={}; for _,item in ipairs(models.data) do table.insert(names,item.id) end
+            append("\nAvailable models: "..table.concat(names,", "))
+        end
+    else append("\n[Connection error] "..tostring(result)) end
+    busy=false; connectButton.Text="CONNECT"
+end)
 openButton.Click:Connect(function() widget.Enabled=not widget.Enabled end)
