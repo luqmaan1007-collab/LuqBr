@@ -56,21 +56,18 @@ This is an initial implementation. Validate generated scripts and meshes in Stud
 
 The primary server is in `roblox-ai/cloudflare`. It uses pretrained model weights hosted by Cloudflare Workers AI; large weight files are not committed to Git. The default is the code-specialized `@cf/qwen/qwen2.5-coder-32b-instruct`. Other supported model IDs can be entered in the Studio plugin. These are provider-trained multilingual models, not a newly trained English-only LuqBr checkpoint. The system prompt constrains the assistant to English and Roblox development.
 
-### Deploy from GitHub Actions
+### Public Cloudflare deployment (no API keys in GitHub or Studio)
 
-Add these repository Actions secrets:
-- `CF_API_TOKEN`: Cloudflare API token with Workers Scripts edit and Workers AI permissions.
-- `CF_ACCOUNT_ID`: Cloudflare account ID.
-- `LUQBR_API_TOKEN`: a long random API bearer token used by the Studio plugin.
+The Worker is intentionally public: the Roblox Studio plugin does not ask for an API key, bearer token, or Cloudflare credentials. Cloudflare Workers AI runs through the Worker private AI binding. The public API applies an approximate per-IP limit of 8 inference requests per minute using Cloudflare Rate Limiting. Because this endpoint is public, anyone who discovers its URL can use the shared AI allowance; monitor usage and disable the Worker if abused.
 
-Run the **Deploy LuqBr AI to Cloudflare** workflow, or push a change to this branch under `roblox-ai/cloudflare/`. The workflow deploys Worker `luqbr-roblox-ai` and provisions its API_TOKEN secret. Cloudflare account setup and usage/billing limits remain under the account owner's control. Workers AI has a daily free allocation and paid usage above it; check current Cloudflare pricing before heavy use.
+Deploy without creating API-token secrets:
+1. Open Cloudflare Dashboard > Workers & Pages > Create application > GitHub.
+2. Connect repository luqmaan1007-collab/LuqBr and select branch feature/roblox-ai-studio.
+3. Set the Worker root directory to roblox-ai/cloudflare.
+4. Use the Wrangler configuration in that directory and deploy. Cloudflare Git integration builds and deploys on pushes; it authenticates through the dashboard connection, not a token committed to this repository.
+5. Copy the generated workers.dev URL into the plugin Public Cloudflare Worker URL field. No token field is needed.
 
-After deployment, copy the worker URL from the workflow log or Cloudflare dashboard. In Studio, open Plugins > LuqBr AI and enter:
-- API URL: your `https://luqbr-roblox-ai.<account-subdomain>.workers.dev` URL
-- API access token: the exact `LUQBR_API_TOKEN` value
-- Cloudflare model ID: one of the model IDs returned by the CONNECT button.
-
-The **CONNECT** button checks the API and lists model IDs. The plugin stores URL, token, model ID, and optional LoRA adapter ID in local plugin settings. To use a custom adapter, select the Mistral LoRA base model and enter the fine-tune ID in the optional adapter field after uploading your adapter weights to Workers AI.
+Cloudflare documents Git-based Worker deployment at https://developers.cloudflare.com/workers/ci-cd/builds/ and rate limiting at https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/. Workers AI inference uses the account AI binding and may consume free allocation or paid usage. A public endpoint cannot guarantee that only you use the allowance.
 
 ### Polygon mesh generation
 
