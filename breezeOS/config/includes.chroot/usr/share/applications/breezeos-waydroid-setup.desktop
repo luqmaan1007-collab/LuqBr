@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Waydroid
+Comment=Install Android container support
+Exec=xfce4-terminal --command="sudo /usr/local/sbin/breezeos-waydroid-setup"
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;
