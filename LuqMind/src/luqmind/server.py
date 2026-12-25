@@ -14,7 +14,7 @@ from .local_model import LocalModel
 MAX_BODY = 2_000_000
 PUBLIC_MODEL = "luqmind-v1"
 PARAMETER_TARGET = 4_000_000_000_000
-TRAINING_TOKEN_TARGET = 400_000_000_000
+TRAINING_TOKEN_TARGET = 2_000_000_000_000
 
 class KeyStore:
     def __init__(self, path):
