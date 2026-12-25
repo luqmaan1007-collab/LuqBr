@@ -1,90 +1,77 @@
-# LuqMind PhotonCore
+# LuqMind PhotonCore training system
 
-## Design targets
+## Mission
 
-- Model capacity target: 4,000,000,000,000 learned parameters
-- Training target: 400,000,000,000 verified tokens
-- Compute direction: photonic matrix-vector and matrix-matrix acceleration
-- Conventional CPU/GPU dependency: none in the photonic compute datapath
-- System status: research architecture; not fabricated, validated, or production-ready
+Train LuqMind toward 4,000,000,000,000 parameters on 2,000,000,000,000 verified tokens using a photonic compute fabric. The compute datapath is optical. No CPU or GPU performs model tensor operations. This is a proposed design, not an operating machine.
 
-## System architecture
+## Compute architecture
 
-PhotonCore is a proposed rack-scale photonic accelerator. It is not a single chip and it does not eliminate energy, memory, control, or data movement requirements.
+### 1. Optical tensor engine
 
-### Compute plane
+- Coherent laser bank supplies stable carriers across multiple wavelengths.
+- Input modulators encode activation tiles as optical amplitudes and phases.
+- Reconfigurable Mach-Zehnder interferometer meshes execute tiled linear transforms.
+- Wavelength-division multiplexing carries independent channels through the same optical fabric.
+- Balanced photodetectors and high-resolution converters measure outputs.
+- Closed-loop calibration compensates phase drift, temperature changes, and component variation.
 
-1. Coherent optical source bank generates wavelength-multiplexed carriers.
-2. Silicon-photonic input modulators encode activation vectors.
-3. Programmable Mach-Zehnder interferometer meshes perform linear transforms.
-4. Wavelength-division multiplexing increases channel parallelism.
-5. Balanced photodetectors convert optical outputs to electrical measurements.
-6. Calibration loops compensate phase drift, thermal drift, insertion loss, and device variation.
+### 2. Nonlinear and attention engine
 
-### Memory plane
+Transformer training also needs operations that are not a simple optical matrix multiplication. Dedicated mixed-signal ASIC blocks implement normalization, activation functions, rotary position transforms, masking, softmax reductions, loss calculation, and gradient clipping. These blocks are fixed-function/custom logic, not general-purpose CPUs or GPUs. Optical/electrical boundaries and their energy cost must be included in every benchmark.
 
-- Distributed non-volatile checkpoint storage holds model weights and optimizer state.
-- Near-compute weight banks stream tiles to photonic engines.
-- Versioned checkpoints are written atomically with checksums.
-- Error correction and redundant copies protect stored state.
-- Weight updates are applied by the training control plane and verified before activation.
+### 3. Training update engine
 
-### Control and training plane
+A custom optimizer ASIC performs gradient accumulation and parameter updates. Distributed non-volatile memory stores weights, gradients, optimizer state, and checkpoints. Updates are versioned and committed atomically. The design must select and validate an optimizer and numeric format before any large run; the architecture does not assume that analog optical values can be stored as exact model weights.
 
-A photonic matrix engine does not by itself implement a complete transformer training system. The surrounding system must perform tokenization, attention orchestration, normalization, nonlinear operations, loss calculation, gradient accumulation, optimizer updates, scheduling, and checkpoint management.
+### 4. Token data plane
 
-The first prototype uses a software reference implementation to validate tensor layouts and numerical behavior. Hardware control may use embedded microcontrollers, FPGA fabric, or custom ASIC control logic. Those are control components, not GPU compute engines.
+- A dedicated ingest appliance validates source manifests, licenses, and dataset hashes.
+- A deterministic tokenizer service emits token IDs and signed shard manifests.
+- Optical encoders map token/activation streams into modulator inputs.
+- A token-accounting controller records only tokens that completed the defined training step and were included in a committed checkpoint.
+- Duplicate, rejected, padded, replayed, and failed tokens are excluded from the verified-token total.
+- Each training epoch records dataset hash, tokenizer version, shard ID, token count, checkpoint hash, and validation status.
 
-## Proposed rack topology
+The ingest and tokenizer controllers are not model-compute engines. The full system still consumes physical power and requires memory, cooling, networking, and maintenance.
 
-- Optical compute trays connected through fiber backplanes
-- Redundant laser and thermal-management modules
-- Distributed memory shelves
-- Optical switching fabric
-- Independent management and safety controller
-- Redundant power distribution and emergency shutdown
+## 4T model capacity
 
-## Numerical requirements
+The target configuration is a design target only. Four trillion BF16 weights alone occupy approximately 8 TB. Training additionally needs activations, gradients, optimizer state, communication buffers, redundancy, and checkpoints. The memory system must be sized from a validated optimizer and parallelism plan rather than from weight size alone.
 
-Photonic arithmetic is analog and subject to noise, drift, quantization, and conversion overhead. Training requires a measured error budget for forward and backward passes. Mixed-precision training must be validated against a digital reference before scaling.
+## 2T verified-token plan
 
-Required measurements:
-- Effective MAC/s at the system boundary
-- Energy per useful operation including lasers, conversion, cooling, and control
-- End-to-end throughput on transformer blocks
-- Forward and backward numerical error
-- Calibration interval and drift
-- Optical link utilization
-- Checkpoint read/write throughput
-- Hardware availability and fault recovery
+The target is 2,000,000,000,000 unique, accepted training-token presentations under a published counting policy. A token is not counted merely because it was downloaded, tokenized, queued, or sent to a device. It is counted only after a successful training step and durable checkpoint/ledger commit.
 
-## Scale constraints
+The ledger must support:
+- immutable dataset and tokenizer identities
+- per-shard token counts and deduplication evidence
+- completed-step records
+- checkpoint SHA-256 and model configuration hash
+- rejected/failed/replayed token accounting
+- independent audit and reproducible totals
 
-Four trillion BF16 parameters require approximately 8 TB for raw weights alone. Training requires additional memory for gradients, optimizer state, activations, temporary buffers, redundancy, and checkpoints. The 400-billion-token target requires a verified corpus pipeline, deduplication, data governance, and auditable token accounting.
+## Training sequence
 
-No performance, energy, cost, training-time, or production-readiness claim is made until measured on fabricated hardware.
+1. Fabricate and electrically/optically characterize a small photonic mesh.
+2. Validate matrix operations against a high-precision reference.
+3. Build the nonlinear, attention, optimizer, and memory ASIC blocks.
+4. Train a small transformer end-to-end on the integrated system.
+5. Measure loss curves, convergence, numerical error, throughput, and energy at the wall.
+6. Run reliability tests and verify checkpoint recovery.
+7. Scale the fabric in replicated optical trays.
+8. Start the large run only after capacity, thermal, power, and data-pipeline gates pass.
+9. Publish signed checkpoint manifests and an independently audited token ledger throughout training.
 
-## Development gates
+## Hard acceptance gates
 
-1. Build a numerical simulator for a single optical linear layer.
-2. Validate a small photonic mesh against a high-precision reference.
-3. Characterize noise, drift, calibration, and conversion losses.
-4. Demonstrate a complete transformer block with measured forward/backward error.
-5. Fabricate and characterize a small silicon-photonic test chip.
-6. Integrate memory, control, thermal, power, and safety subsystems.
-7. Demonstrate sustained training on a small model.
-8. Scale through replicated trays only after measured efficiency and reliability gates pass.
-9. Independently audit model parameters, training tokens, checkpoints, and evaluation results.
+A run may claim training progress only when hardware telemetry, committed checkpoints, and token ledger entries agree. A target is achieved only when the final checkpoint is independently verified to contain the configured parameter count and the ledger proves 2T eligible tokens were processed.
 
-## Production acceptance criteria
+## Current status
 
-Production status requires:
-- Fabricated and independently characterized hardware
-- Verified end-to-end training and inference
-- Fault tolerance and recovery tests
-- Thermal, electrical, optical, and laser safety certification
-- Security review and signed firmware
-- Reproducible manufacturing and service procedures
-- Measured capacity and performance under sustained load
+- Physical photonic hardware fabricated: no
+- Optical training run completed: no
+- 4T trained checkpoint: no
+- 2T verified tokens processed: no
+- Production readiness: no
 
-Until these criteria are met, PhotonCore is a proposed engineering architecture, not a production-ready device.
+The repository contains a design and software-side verification approach. It cannot fabricate the device or run the training job by itself.
