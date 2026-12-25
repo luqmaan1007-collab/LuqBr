@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
         self.wfile.flush()
 
-    def _agent_stream(self, messages, tool_calls):
+    def _agent_stream(self, messages, tool_calls, max_tokens=None):
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         run_id = str(uuid.uuid4())
@@ -116,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._event("run.error", {"message": "Agent tool execution failed"})
                 return
         response_messages = messages + tool_context
-        for piece in self.server.model.stream(response_messages, self.server.max_tokens):
+        token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
+        for piece in self.server.model.stream(response_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
         self._event("run.completed", {"run_id": run_id, "status": "completed"})
@@ -253,10 +254,11 @@ class Handler(BaseHTTPRequestHandler):
             normalized.append({"role": message["role"], "content": message["content"][:20000]})
         return normalized
 
-    def _stream(self, messages):
+    def _stream(self, messages, max_tokens=None):
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
-        for piece in self.server.model.stream(messages, self.server.max_tokens):
+        token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
+        for piece in self.server.model.stream(messages, token_limit):
             if not piece:
                 continue
             event = {
@@ -315,6 +317,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = self._read_json()
+            requested_tokens = payload.get("max_tokens", self.server.max_tokens)
+            if isinstance(requested_tokens, bool) or not isinstance(requested_tokens, int) or requested_tokens < 1:
+                raise ValueError("max_tokens must be a positive integer")
+            requested_tokens = min(requested_tokens, 512)
             if path in {"/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
                 messages = []
             else:
@@ -391,18 +397,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": {"message": "tool_calls must be an array with at most five entries", "type": "invalid_request_error"}})
                 return
             try:
-                self._agent_stream(messages, tool_calls)
+                self._agent_stream(messages, tool_calls, requested_tokens)
             except Exception:
                 self.close_connection = True
             return
         if payload.get("stream", False):
             try:
-                self._stream(messages)
+                self._stream(messages, requested_tokens)
             except Exception:
                 self.close_connection = True
             return
         try:
-            answer = "".join(self.server.model.stream(messages, self.server.max_tokens))
+            answer = "".join(self.server.model.stream(messages, requested_tokens))
         except Exception:
             self._json(500, {"error": {"message": "Local LuqMind inference failed", "type": "inference_error"}})
             return
