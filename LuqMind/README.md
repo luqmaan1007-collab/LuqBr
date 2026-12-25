@@ -2,7 +2,7 @@
 
 LuqMind is an independent experimental language-model project with its own byte-level tokenizer, causal transformer, training script, local inference runtime, API-key manager, and OpenAI-compatible chat API.
 
-The current model is a small prototype trained from the text files in `data/`. The research targets are 4 trillion learned parameters and 2 trillion verified training tokens. Neither target has been achieved. The API reports the actual parameter count and training metadata from the model artifact. Verified training totals are tracked separately and require checkpoint and dataset hashes.
+The current model is a small prototype trained from the text and JSONL conversation files in `data/`. The starter corpus is split into `chat.jsonl`, `code.jsonl`, and `math.jsonl`; these are seed examples, not a large or benchmark-grade dataset. The research targets are 4 trillion learned parameters and 2 trillion verified training tokens. Neither target has been achieved. The API reports the actual parameter count and training metadata from the model artifact. Verified training totals are tracked separately and require checkpoint and dataset hashes.
 
 ## Local setup
 
@@ -24,14 +24,14 @@ export LUQMIND_PORT="8787"
 luqmind-server
 ```
 
-The API loads LuqMind's own weights. It does not forward prompts to an external AI provider. The optional PyTorch dependency is used for training and inference.
+The API loads LuqMind's own weights. It does not forward prompts to an external AI provider. Conversations use explicit control tokens: `IM_START` begins a message, `IM_SEP` separates the role from its content, `IM_END` closes a non-final message, and `FIM_SUFFIX` marks the end of the assistant turn. Generation stops on the assistant end-of-turn marker or a valid stop token. The optional PyTorch dependency is used for training and inference.
 
 ## Six-hour temporary GitHub Actions gateway
 
 Open the repository's Actions tab and run **LuqMind Train and Six-Hour Gateway**. Before running it, add a repository Actions secret named `LUQMIND_ADMIN_KEY` with a random value at least 32 characters long.
 
 The workflow:
-1. Trains the local transformer from `data/*.txt`.
+1. Trains the local transformer from `data/*.txt` and structured JSONL conversations in `data/`.
 2. Saves the trained model as a short-retention Actions artifact.
 3. Starts the LuqMind API using those local weights.
 4. Creates a temporary HTTPS tunnel and writes its gateway URL to the workflow summary.
@@ -73,7 +73,7 @@ The dashboard is static and does not store the admin key or generated app keys i
 
 ## Model limitations
 
-The current network is a small byte-level causal transformer with a 257-token vocabulary. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
+The current network is a small byte-level causal transformer with a 261-token vocabulary, including explicit conversation control tokens. Training examples are grouped into chat, coding, and mathematics domains. The model still needs a much larger, carefully licensed and quality-filtered corpus, held-out evaluation sets, instruction tuning, and preference evaluation before it can compete with leading systems. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
 
 The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model. PhotonCore currently includes a NumPy optical-compute simulator and a hardware interface contract; no photonic hardware is connected or fabricated. The simulator is not a CPU/GPU-free production accelerator.
 
