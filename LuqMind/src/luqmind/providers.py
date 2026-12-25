@@ -55,7 +55,14 @@ def generate_audio(text, voice="alloy", format="mp3"):
     payload = {"input": str(text)[:12000], "voice": voice, "response_format": format}
     if model:
         payload["model"] = model
-    return _post(endpoint.rstrip("/") + "/audio/speech", key, payload, 300)
+    request = urllib.request.Request(endpoint.rstrip("/") + "/audio/speech", data=json.dumps(payload).encode("utf-8"), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            data = response.read(20_000_000)
+            mime = response.headers.get("Content-Type", "audio/mpeg")
+            return {"audio_base64": base64.b64encode(data).decode("ascii"), "mime_type": mime, "model": model}
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("Audio provider returned HTTP " + str(exc.code) + ": " + exc.read(2000).decode("utf-8", "replace")) from exc
 
 def generate_video(prompt, options=None):
     endpoint, key, model = _config("video")
