@@ -164,8 +164,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def _stream(self, messages):
         self._headers(200, "text/event-stream; charset=utf-8")
-        self.send_header if False else None
-        self.wfile.write(b"")
         self.wfile.flush()
         for piece in self.server.model.stream(messages, self.server.max_tokens):
             if not piece:
