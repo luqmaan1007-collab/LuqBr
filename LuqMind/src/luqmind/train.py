@@ -107,6 +107,8 @@ def main():
         "config": config,
         "parameter_count": parameter_count,
         "training_steps": step,
+        "batch_size": args.batch_size,
+        "training_tokens_processed": step * args.batch_size * args.block_size,
         "training_bytes": int(len(data)),
         "training_files": file_count,
         "training_seconds": round(time.monotonic() - started, 2),
