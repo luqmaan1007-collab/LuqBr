@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import mimetypes
 import os
 import secrets
 import sqlite3
@@ -10,6 +11,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .local_model import LocalModel
+from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
+from .mcp import call_tool, list_tools
 
 MAX_BODY = 2_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -81,6 +84,41 @@ class Handler(BaseHTTPRequestHandler):
         if status != 204:
             self.wfile.write(body)
 
+    def _event(self, name, payload):
+        body = ("event: " + name + "\ndata: " + json.dumps(payload, ensure_ascii=False) + "\n\n").encode("utf-8")
+        self.wfile.write(body)
+        self.wfile.flush()
+
+    def _agent_stream(self, messages, tool_calls):
+        self._headers(200, "text/event-stream; charset=utf-8")
+        self.wfile.flush()
+        run_id = str(uuid.uuid4())
+        self._event("run.started", {"run_id": run_id, "status": "running"})
+        tool_context = []
+        for item in tool_calls:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                self._event("run.error", {"message": "Each tool call needs a name and arguments"})
+                return
+            name = item["name"]
+            arguments = item.get("arguments", {})
+            self._event("tool.started", {"name": name, "status": "running"})
+            try:
+                result = call_tool(name, arguments)
+                structured = result.get("structuredContent", {})
+                tool_context.append({"role": "user", "content": "Tool result from " + name + ": " + json.dumps(structured, ensure_ascii=False)})
+                self._event("tool.completed", {"name": name, "status": "completed", "result": structured})
+            except Exception as exc:
+                self._event("tool.failed", {"name": name, "status": "failed", "message": str(exc)})
+                self._event("run.error", {"message": "Agent tool execution failed"})
+                return
+        response_messages = messages + tool_context
+        for piece in self.server.model.stream(response_messages, self.server.max_tokens):
+            if piece:
+                self._event("assistant.delta", {"content": piece})
+        self._event("run.completed", {"run_id": run_id, "status": "completed"})
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+
     def do_OPTIONS(self):
         self._json(204, {})
 
@@ -126,6 +164,24 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
+            return
+        if path.startswith("/v1/files/"):
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
+                return
+            asset_id = path.removeprefix("/v1/files/").strip()
+            if len(asset_id) != 32 or any(char not in "0123456789abcdef" for char in asset_id):
+                self._json(404, {"error": {"message": "File not found", "type": "not_found"}})
+                return
+            archive = asset_directory() / (asset_id + ".zip")
+            if not archive.is_file():
+                self._json(404, {"error": {"message": "File not found or expired", "type": "not_found"}})
+                return
+            body = archive.read_bytes()
+            self._headers(200, "application/zip", len(body))
+            self.send_header("Content-Disposition", 'attachment; filename="luqmind-' + asset_id + '.zip"')
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path == "/v1/keys":
             if not self._admin_required():
@@ -209,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(201, self.server.key_store.create(name.strip()))
             return
-        if path != "/v1/chat/completions":
+        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/3d/mesh", "/v1/roblox/scene", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -217,12 +273,71 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = self._read_json()
-            messages = self._messages(payload)
+            if path in {"/v1/files", "/v1/3d/mesh", "/v1/roblox/scene", "/mcp"}:
+                messages = []
+            else:
+                messages = self._messages(payload) if path in {"/v1/chat/completions", "/v1/agent/runs"} else []
         except OverflowError as exc:
             self._json(413, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         except ValueError as exc:
             self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/mcp":
+            request_id = payload.get("id")
+            method = payload.get("method")
+            params = payload.get("params", {})
+            if payload.get("jsonrpc") != "2.0" or not isinstance(method, str):
+                self._json(400, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid JSON-RPC request"}})
+                return
+            if method == "notifications/initialized":
+                self._json(202, {"accepted": True})
+                return
+            if method == "initialize":
+                self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": {"protocolVersion": "2025-03-26", "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "luqmind-mcp", "version": "1.0.0"}}})
+                return
+            if method == "tools/list":
+                self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": list_tools()})
+                return
+            if method == "tools/call":
+                try:
+                    result = call_tool(params.get("name"), params.get("arguments", {}))
+                    self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": result})
+                except Exception as exc:
+                    self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": str(exc)}], "isError": True}})
+                return
+            self._json(200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Method not found"}})
+            return
+        if path == "/v1/files":
+            try:
+                result = package_project(payload.get("files"), payload.get("name", "luqmind-project"))
+                self._json(201, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/3d/mesh":
+            try:
+                result = create_mesh_asset(payload.get("name", "luqmind-mesh"), payload.get("mesh"), payload.get("material"))
+                self._json(201, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/roblox/scene":
+            try:
+                result = create_roblox_scene(payload.get("prompt", ""), payload.get("spec"))
+                self._json(201, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/agent/runs":
+            tool_calls = payload.get("tool_calls", [])
+            if not isinstance(tool_calls, list) or len(tool_calls) > 5:
+                self._json(400, {"error": {"message": "tool_calls must be an array with at most five entries", "type": "invalid_request_error"}})
+                return
+            try:
+                self._agent_stream(messages, tool_calls)
+            except Exception:
+                self.close_connection = True
             return
         if payload.get("stream", False):
             try:
@@ -279,7 +394,9 @@ def main():
     server.max_tokens = max(1, min(int(os.getenv("LUQMIND_MAX_TOKENS", "160")), 512))
     print(f"LuqMind local API listening on http://{host}:{port}", flush=True)
     print("Inference backend: independent local LuqMind weights", flush=True)
-    print("API: /v1/chat/completions | Models: /v1/models | Keys: /v1/keys | Health: /health", flush=True)
+    server.asset_dir = asset_directory()
+    print("API: /v1/chat/completions | Agent: /v1/agent/runs | MCP: /mcp | Files: /v1/files | Roblox: /v1/roblox/scene | 3D: /v1/3d/mesh", flush=True)
+    print("Models: /v1/models | Keys: /v1/keys | Health: /health", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
