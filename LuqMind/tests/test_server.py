@@ -3,21 +3,31 @@ import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
-from unittest.mock import Mock
 from luqmind.server import Handler, KeyStore, LuqMindHTTPServer
+
+class FakeModel:
+    metadata = {
+        "parameter_count": 1234,
+        "training_bytes": 2048,
+        "training_steps": 10
+    }
+
+    def stream(self, messages, max_tokens):
+        yield "LuqMind "
+        yield "local response"
 
 class ServerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.server = LuqMindHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.api_key = "a" * 32
         self.server.admin_key = "b" * 40
         self.server.key_store = KeyStore(self.temp.name + "/keys.sqlite3")
-        self.server.client = Mock()
-        self.server.client.chat.return_value = "LuqMind test response"
+        self.server.model = FakeModel()
+        self.server.max_tokens = 20
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        self.key = self.server.key_store.create("test")["key"]
 
     def tearDown(self):
         self.connection.close()
@@ -40,17 +50,19 @@ class ServerTests(unittest.TestCase):
         status, payload = self.request_json("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["backend"], "local")
 
-    def test_models_requires_key_and_reports_unverified_targets(self):
+    def test_models_requires_key_and_reports_actual_model_metadata(self):
         status, _ = self.request_json("GET", "/v1/models")
         self.assertEqual(status, 401)
-        status, payload = self.request_json("GET", "/v1/models", key=self.server.api_key)
+        status, payload = self.request_json("GET", "/v1/models", key=self.key)
         self.assertEqual(status, 200)
         model = payload["data"][0]
         self.assertEqual(model["parameter_target"], 7_000_000_000_000)
-        self.assertIsNone(model["trained_parameter_count"])
+        self.assertEqual(model["trained_parameter_count"], 1234)
         self.assertEqual(model["training_token_target"], 500_000_000_000)
         self.assertEqual(model["verified_training_tokens"], 0)
+        self.assertFalse(model["external_model_provider"])
 
     def test_create_list_and_revoke_api_key(self):
         status, _ = self.request_json("POST", "/v1/keys", {"name": "No admin"}, key="wrong")
@@ -60,7 +72,7 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(created["key"].startswith("lm_"))
         status, listing = self.request_json("GET", "/v1/keys", key=self.server.admin_key)
         self.assertEqual(status, 200)
-        self.assertEqual(len(listing["data"]), 1)
+        self.assertEqual(len(listing["data"]), 2)
         self.assertNotIn("key", listing["data"][0])
         status, _ = self.request_json("GET", "/v1/models", key=created["key"])
         self.assertEqual(status, 200)
@@ -70,12 +82,21 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertTrue(revoked["revoked"])
 
-    def test_chat_completions_gateway(self):
+    def test_chat_completions_uses_local_model(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": False}
-        status, payload = self.request_json("POST", "/v1/chat/completions", body, self.server.api_key)
+        status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
         self.assertEqual(status, 200)
-        self.assertEqual(payload["choices"][0]["message"]["content"], "LuqMind test response")
-        self.server.client.chat.assert_called_once()
+        self.assertEqual(payload["choices"][0]["message"]["content"], "LuqMind local response")
+
+    def test_chat_completions_streams_server_sent_events(self):
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True}
+        self.connection.request("POST", "/v1/chat/completions", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
+        response = self.connection.getresponse()
+        stream = response.read().decode("utf-8")
+        self.assertEqual(response.status, 200)
+        self.assertIn("text/event-stream", response.getheader("Content-Type"))
+        self.assertIn("LuqMind ", stream)
+        self.assertIn("data: [DONE]", stream)
 
 if __name__ == "__main__":
     unittest.main()
