@@ -468,7 +468,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/3d/generate":
             try:
-                self._json(200, generate_3d(payload.get("prompt", ""), payload.get("options", {})))
+                result = generate_3d(payload.get("prompt", ""), payload.get("options", {}))
+                if isinstance(result, dict) and isinstance(result.get("vertices"), list) and isinstance(result.get("faces"), list):
+                    packaged = create_mesh_asset(payload.get("name", "LuqBotMesh"), {"vertices": result["vertices"], "faces": result["faces"]}, payload.get("material"), payload.get("prompt", ""), "learned")
+                    result["download"] = packaged.get("download")
+                    result["package"] = packaged
+                self._json(200, result)
             except Exception as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "3d_generation_error"}})
             return
