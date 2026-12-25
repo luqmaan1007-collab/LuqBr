@@ -159,7 +159,7 @@ def main():
         "device": device,
         "external_model_provider": False
     }
-    (output / "model.json").write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+    (output / "model.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(metadata), flush=True)
 
 if __name__ == "__main__":
