@@ -50,6 +50,7 @@ jobs:
     steps:
       - name: Check gateway admin secret
         id: gate
+        working-directory: .
         env:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
         run: |
@@ -74,7 +75,7 @@ jobs:
       - name: Train LuqMind from repository data
         if: steps.gate.outputs.enabled == 'true'
         env:
-          TRAINING_MINUTES: ${{ inputs.training_minutes }}
+          TRAINING_MINUTES: ${{ inputs.training_minutes || '10' }}
         run: |
           python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
       - uses: actions/upload-artifact@v4
@@ -117,7 +118,7 @@ jobs:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
-          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens }}
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
           LUQMIND_CORS_ORIGIN: "*"
         run: |
           test "${#LUQMIND_ADMIN_KEY}" -ge 32
