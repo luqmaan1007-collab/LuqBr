@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                 "parameter_target": 7_000_000_000_000,
                 "trained_parameter_count": metadata["parameter_count"],
                 "training_token_target": 500_000_000_000,
-                "verified_training_tokens": 0,
+                "verified_training_tokens": metadata["training_tokens_processed"],
                 "training_bytes": metadata["training_bytes"],
                 "training_steps": metadata["training_steps"],
                 "external_model_provider": False
