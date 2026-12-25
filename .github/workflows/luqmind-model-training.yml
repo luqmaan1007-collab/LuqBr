@@ -1,4 +1,4 @@
-name: LuqMind model training
+name: LuqBot model training
 
 on:
   workflow_dispatch:
@@ -7,15 +7,20 @@ on:
         description: Language model training steps
         required: true
         default: "700"
-      geometry_steps:
-        description: 3D point-cloud training steps
+      mesh_steps:
+        description: Mesh Transformer training steps
         required: true
-        default: "1200"
+        default: "3000"
+      mesh_dataset_path:
+        description: Folder containing licensed OBJ training assets
+        required: true
+        default: "LuqMind/training/mesh_dataset"
   push:
     branches:
       - feat/luqmind-v1-runtime
     paths:
       - "LuqMind/training/**"
+      - "LuqMind/src/luqmind/learned_mesh.py"
       - ".github/workflows/luqmind-model-training.yml"
 
 permissions:
@@ -31,7 +36,9 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: python -m pip install --upgrade pip
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Train LuqMind language checkpoint
         run: python LuqMind/training/train_luqmind.py --steps "${{ inputs.language_steps || '700' }}" --output artifacts/luqmind-checkpoint
@@ -42,25 +49,34 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  train-geometry:
+  train-mesh:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - run: python -m pip install --upgrade pip torch
-      - name: Train LuqMind 3D model and create sample
+      - name: Install mesh training dependencies
         run: |
-          python LuqMind/training/train_3d.py --steps "${{ inputs.geometry_steps || '1200' }}" --output artifacts/luqmind-3d
-          python LuqMind/training/generate_3d.py --checkpoint artifacts/luqmind-3d --output artifacts/generated/sample.obj
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Check licensed mesh dataset
+        env:
+          MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
+        run: |
+          test -d "$MESH_DATASET"
+          count=$(find "$MESH_DATASET" -type f -iname '*.obj' | wc -l)
+          echo "Found $count OBJ training meshes"
+          test "$count" -ge 8
+      - name: Train LuqBot mesh Transformer
+        env:
+          MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
+        run: python LuqMind/training/train_mesh.py --data "$MESH_DATASET" --steps "${{ inputs.mesh_steps || '3000' }}" --output artifacts/luqbot-mesh
       - uses: actions/upload-artifact@v4
         with:
-          name: luqmind-3d-model-and-sample
-          path: |
-            artifacts/luqmind-3d/
-            artifacts/generated/
+          name: luqbot-learned-mesh-checkpoint
+          path: artifacts/luqbot-mesh/
           if-no-files-found: error
           retention-days: 30
