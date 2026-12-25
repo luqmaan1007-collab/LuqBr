@@ -6,6 +6,7 @@ import os
 import secrets
 import sqlite3
 import uuid
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,8 +14,11 @@ from urllib.parse import urlparse
 from .local_model import LocalModel
 from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
 from .mcp import call_tool, list_tools
+from .auth import AuthStore
+from .sandbox import MiniSandbox
+from .uploads import save_upload
 
-MAX_BODY = 2_000_000
+MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
 PARAMETER_TARGET = 4_000_000_000_000
 TRAINING_TOKEN_TARGET = 2_000_000_000_000
@@ -129,7 +133,8 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self):
         key = self._bearer()
         store = getattr(self.server, "key_store", None)
-        return bool(key and store and store.valid(key))
+        auth = getattr(self.server, "auth_store", None)
+        return bool(key and ((store and store.valid(key)) or (auth and auth.valid(key))))
 
     def _admin_authorized(self):
         expected = getattr(self.server, "admin_key", "")
@@ -163,7 +168,33 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
+            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local", "capabilities": ["chat", "streaming", "mcp", "polygon-mesh", "roblox-scene", "zip", "sandbox", "file-uploads", "image-ocr-optional"]})
+            return
+        if path == "/auth/me":
+            token = self._bearer()
+            user = self.server.auth_store.user(token) if token else None
+            if not user:
+                self._json(401, {"error": {"message": "Login required", "type": "authentication_error"}})
+            else:
+                self._json(200, {"user": user})
+            return
+        if path.startswith("/v1/uploads/"):
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
+                return
+            upload_id = path.removeprefix("/v1/uploads/").strip()
+            identity = self._bearer()
+            folder = Path(os.getenv("LUQMIND_UPLOAD_DIR", "artifacts/uploads")) / hashlib.sha256(identity.encode()).hexdigest()[:24]
+            matches = list(folder.glob(upload_id + ".*")) if len(upload_id) == 32 else []
+            if not matches:
+                self._json(404, {"error": {"message": "Upload not found", "type": "not_found"}})
+                return
+            target = matches[0]
+            body = target.read_bytes()
+            self._headers(200, mimetypes.guess_type(target.name)[0] or "application/octet-stream", len(body))
+            self.send_header("Content-Disposition", 'attachment; filename="' + target.name + '"')
+            self.end_headers()
+            self.wfile.write(body)
             return
         if path.startswith("/v1/files/"):
             if not self._authorized():
@@ -265,7 +296,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(201, self.server.key_store.create(name.strip()))
             return
-        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/3d/mesh", "/v1/roblox/scene", "/mcp"}:
+        if path in {"/auth/register", "/auth/login"}:
+            try:
+                payload = self._read_json()
+                if path == "/auth/register":
+                    result = self.server.auth_store.register(payload.get("username", ""), payload.get("password", ""))
+                else:
+                    result = self.server.auth_store.login(payload.get("username", ""), payload.get("password", ""))
+                self._json(201 if path.endswith("register") else 200, result)
+            except (ValueError, OverflowError) as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
+            return
+        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -273,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = self._read_json()
-            if path in {"/v1/files", "/v1/3d/mesh", "/v1/roblox/scene", "/mcp"}:
+            if path in {"/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
                 messages = []
             else:
                 messages = self._messages(payload) if path in {"/v1/chat/completions", "/v1/agent/runs"} else []
@@ -308,6 +350,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Method not found"}})
             return
+        if path == "/v1/uploads":
+            try:
+                result = save_upload(payload.get("filename"), payload.get("mime_type", ""), payload.get("data"), os.getenv("LUQMIND_UPLOAD_DIR", "artifacts/uploads"), self._bearer())
+                self._json(201, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/sandbox/exec":
+            try:
+                sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), self._bearer())
+                self._json(200, sandbox.execute(payload.get("command", "")))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "sandbox_error"}})
+            return
         if path == "/v1/files":
             try:
                 result = package_project(payload.get("files"), payload.get("name", "luqmind-project"))
@@ -317,7 +373,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/3d/mesh":
             try:
-                result = create_mesh_asset(payload.get("name", "luqmind-mesh"), payload.get("mesh"), payload.get("material"))
+                result = create_mesh_asset(payload.get("name", "luqmind-mesh"), payload.get("mesh"), payload.get("material"), payload.get("prompt", ""), payload.get("preset"))
                 self._json(201, result)
             except Exception as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
@@ -390,12 +446,13 @@ def main():
     server = LuqMindHTTPServer((host, port), Handler)
     server.admin_key = admin_key
     server.key_store = KeyStore(key_path)
+    server.auth_store = AuthStore(os.getenv("LUQMIND_AUTH_PATH", "~/.luqmind/accounts.sqlite3"))
     server.model = model
     server.max_tokens = max(1, min(int(os.getenv("LUQMIND_MAX_TOKENS", "160")), 512))
     print(f"LuqMind local API listening on http://{host}:{port}", flush=True)
     print("Inference backend: independent local LuqMind weights", flush=True)
     server.asset_dir = asset_directory()
-    print("API: /v1/chat/completions | Agent: /v1/agent/runs | MCP: /mcp | Files: /v1/files | Roblox: /v1/roblox/scene | 3D: /v1/3d/mesh", flush=True)
+    print("API: /v1/chat/completions | Agent: /v1/agent/runs | MCP: /mcp | Files: /v1/files and /v1/uploads | Sandbox: /v1/sandbox/exec | Auth: /auth | Roblox: /v1/roblox/scene | 3D: /v1/3d/mesh", flush=True)
     print("Models: /v1/models | Keys: /v1/keys | Health: /health", flush=True)
     try:
         server.serve_forever()
