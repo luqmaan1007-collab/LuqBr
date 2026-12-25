@@ -14,7 +14,7 @@ def workspace_root(base, identity):
     return root
 
 def safe_path(root, value):
-    relative = PurePosixPath(str(value).replace("\\\\", "/"))
+    relative = PurePosixPath(str(value).replace(chr(92), "/"))
     if relative.is_absolute() or not relative.parts or any(part in {"", ".", ".."} for part in relative.parts):
         raise ValueError("Project paths must be relative and cannot contain traversal segments")
     target = (root / str(relative)).resolve()
@@ -37,7 +37,7 @@ def write_file(root, path, content):
         raise ValueError("Workspace exceeds 2 MB")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
-    return {"path": str(PurePosixPath(str(path).replace("\\\\", "/"))), "bytes": len(data), "written": True}
+    return {"path": str(PurePosixPath(str(path).replace(chr(92), "/"))), "bytes": len(data), "written": True}
 
 def read_file(root, path):
     target = safe_path(root, path)
