@@ -3,6 +3,7 @@ import os
 
 from .assets import create_mesh_asset, create_roblox_scene, package_project
 from .sandbox import MiniSandbox
+from .plugins import plugin_tools, run_plugin
 
 TOOLS = [
     {
@@ -63,7 +64,7 @@ TOOLS = [
 ]
 
 def list_tools():
-    return {"tools": TOOLS}
+    return {"tools": TOOLS + plugin_tools()}
 
 def call_tool(name, arguments):
     if not isinstance(arguments, dict):
@@ -77,6 +78,8 @@ def call_tool(name, arguments):
         result = sandbox.execute(arguments.get("command", ""))
     elif name == "project_create_zip":
         result = package_project(arguments.get("files"), arguments.get("name", "luqmind-project"))
+    elif name in {tool["name"] for tool in plugin_tools()}:
+        result = run_plugin(name, arguments)
     else:
         raise ValueError("Unknown MCP tool: " + str(name))
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "structuredContent": result, "isError": False}
