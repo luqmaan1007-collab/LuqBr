@@ -50,7 +50,7 @@ TOOLS = [
     {
         "name": "project_create_zip",
         "description": "Create a downloadable ZIP from explicitly supplied text files.",
-        "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "files": {"type": "object", "additionalProperties": {"type": "string"}}, "required": ["files"]}
+        "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "files": {"type": "object", "additionalProperties": {"type": "string"}}}, "required": ["files"]}
     }
 ]
 
