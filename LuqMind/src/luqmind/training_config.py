@@ -4,7 +4,7 @@ from pathlib import Path
 
 @dataclass
 class ModelConfig:
-    vocab_size: int = 257
+    vocab_size: int = 261
     block_size: int = 1024
     n_layer: int = 8
     n_head: int = 8
@@ -15,8 +15,8 @@ class ModelConfig:
     ffn_multiplier: float = 4.0
 
     def validate(self):
-        if self.vocab_size != 257:
-            raise ValueError("The built-in byte tokenizer requires vocab_size=257")
+        if self.vocab_size != 261:
+            raise ValueError("The chat tokenizer requires vocab_size=261")
         if min(self.block_size, self.n_layer, self.n_head, self.n_kv_head, self.n_embd) < 1:
             raise ValueError("Model dimensions must be positive")
         if self.n_embd % self.n_head:
@@ -53,4 +53,4 @@ class ModelConfig:
         return cls(**json.loads(Path(path).read_text(encoding="utf-8"))).validate()
 
     def save(self, path):
-        Path(path).write_text(json.dumps(asdict(self), indent=2) + "\n", encoding="utf-8")
+        Path(path).write_text(json.dumps(asdict(self), indent=2) + "\\n", encoding="utf-8")
