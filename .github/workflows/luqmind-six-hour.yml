@@ -91,12 +91,15 @@ jobs:
           if not onnx_model.is_file() or onnx_model.stat().st_size == 0:
               raise SystemExit("Training did not produce a checkpoint")
           summary = {
+              "conversation_format": "LuqMind Chat Tokens v1",
               "checkpoint_bytes": weights.stat().st_size,
               "onnx_bytes": onnx_model.stat().st_size,
               "parameters": metadata["parameter_count"],
               "training_tokens_processed": metadata["training_tokens_processed"],
               "unique_training_bytes": metadata["training_bytes"],
-              "training_data_warning": "The checked-in seed corpus is only a bootstrap sample; processed-token count includes repeated sampling." if metadata["training_bytes"] < 100000000 else None,
+              "training_categories": metadata.get("training_categories", {}),
+              "architecture": metadata["architecture"],
+              "training_data_warning": "The checked-in domain datasets are starter examples only; processed-token count includes repeated sampling." if metadata["training_bytes"] < 100000000 else None,
               "training_steps": metadata["training_steps"],
               "device": metadata["device"],
               "first_stage_parameter_goal": 7000000,
