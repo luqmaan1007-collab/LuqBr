@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       training_minutes:
-        description: Minutes to train the local prototype before gateway startup
+        description: Minutes to train the experimental local model
         required: true
         default: "10"
         type: choice
@@ -41,14 +41,61 @@ concurrency:
 jobs:
   train-model:
     outputs:
-      enabled: ${{ steps.gate.outputs.enabled }}
+      gateway_enabled: ${{ steps.gate.outputs.enabled }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
       run:
         working-directory: LuqMind
     steps:
-      - name: Check gateway admin secret
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: LuqMind/pyproject.toml
+      - name: Install experimental training runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install '.[train]'
+      - name: Train the small reference model
+        env:
+          TRAINING_MINUTES: ${{ inputs.training_minutes || '10' }}
+        run: |
+          python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
+      - name: Verify model artifact and report actual scale
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("artifacts/luqmind")
+          weights = root / "model.pt"
+          metadata = json.loads((root / "model.json").read_text())
+          if not weights.is_file() or weights.stat().st_size == 0:
+              raise SystemExit("Training did not produce a checkpoint")
+          summary = {
+              "checkpoint_bytes": weights.stat().st_size,
+              "parameters": metadata["parameter_count"],
+              "training_tokens_processed": metadata["training_tokens_processed"],
+              "training_steps": metadata["training_steps"],
+              "device": metadata["device"],
+              "target_parameters": 4000000000000,
+              "target_tokens": 2000000000000,
+              "target_achieved": False
+          }
+          print(json.dumps(summary, indent=2))
+          with open("${GITHUB_STEP_SUMMARY}", "a") as stream:
+              stream.write("## LuqMind experimental training\n\n")
+              stream.write("A real small reference-model training run completed. This is not the 4T/2T target.\n\n")
+              stream.write("```json\n" + json.dumps(summary, indent=2) + "\n```\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-reference-checkpoint
+          path: LuqMind/artifacts/luqmind/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check optional gateway secret
         id: gate
         working-directory: .
         env:
@@ -58,37 +105,12 @@ jobs:
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Add the LUQMIND_ADMIN_KEY repository secret (at least 32 characters) and push a LuqMind change to start the gateway." >> "$GITHUB_STEP_SUMMARY"
+            echo "Training completed. Gateway skipped because LUQMIND_ADMIN_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/checkout@v4
-        if: steps.gate.outputs.enabled == 'true'
-      - uses: actions/setup-python@v5
-        if: steps.gate.outputs.enabled == 'true'
-        with:
-          python-version: "3.11"
-      - name: Install local model training runtime
-        if: steps.gate.outputs.enabled == 'true'
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install .
-          python -m pip install torch
-      - name: Train LuqMind from repository data
-        if: steps.gate.outputs.enabled == 'true'
-        env:
-          TRAINING_MINUTES: ${{ inputs.training_minutes || '10' }}
-        run: |
-          python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
-      - uses: actions/upload-artifact@v4
-        if: steps.gate.outputs.enabled == 'true'
-        with:
-          name: luqmind-local-model
-          path: LuqMind/artifacts/luqmind/
-          if-no-files-found: error
-          retention-days: 1
 
   serve-gateway:
     needs: train-model
-    if: needs.train-model.outputs.enabled == 'true'
+    if: needs.train-model.outputs.gateway_enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -104,7 +126,7 @@ jobs:
           python -m pip install torch
       - uses: actions/download-artifact@v4
         with:
-          name: luqmind-local-model
+          name: luqmind-reference-checkpoint
           path: LuqMind/artifacts/luqmind/
       - name: Install temporary HTTPS tunnel
         run: |
@@ -140,17 +162,14 @@ jobs:
               echo "LUQMIND_GATEWAY_URL=$GATEWAY_URL" >> "$GITHUB_ENV"
               echo "## LuqMind temporary gateway" >> "$GITHUB_STEP_SUMMARY"
               echo "$GATEWAY_URL" >> "$GITHUB_STEP_SUMMARY"
-              echo "The gateway is temporary and ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
+              echo "The gateway ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
               break
             fi
             sleep 2
           done
           test -n "$GATEWAY_URL"
       - name: Keep gateway available for nearly six hours
-        run: |
-          echo "Gateway: $LUQMIND_GATEWAY_URL"
-          echo "The gateway is hosted by this temporary GitHub Actions runner."
-          sleep 21500
+        run: sleep 21500
       - name: Gateway logs
         if: always()
         run: |
