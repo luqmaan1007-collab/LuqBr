@@ -54,22 +54,22 @@ class LocalModel:
     def stream(self, messages, max_tokens=160):
         torch = self.torch
         prompt = "\n".join(
-            ("User: " if item["role"] == "user" else "LuqMind: " if item["role"] == "assistant" else "")
-            + item["content"]
+            item["role"].capitalize() + ": " + item["content"]
             for item in messages[-12:]
-        )
+        ) + "\nAssistant:"
         tokens = list(prompt.encode("utf-8")) or [32]
         generated = torch.tensor([tokens[-self.block_size:]], dtype=torch.long, device=self.device)
         decoder = codecs.getincrementaldecoder("utf-8")("replace")
         with torch.inference_mode():
             for _ in range(max(1, min(int(max_tokens), 512))):
                 logits = self.network(generated[:, -self.block_size:])[:, -1, :]
-                logits[:, 256] = -1e9
                 values, indices = torch.topk(logits, k=min(40, logits.size(-1)), dim=-1)
                 probabilities = torch.softmax(values / 0.85, dim=-1)
                 choice = torch.multinomial(probabilities, num_samples=1)
                 next_token = indices.gather(-1, choice)
                 token = int(next_token.item())
+                if token == 256:
+                    break
                 generated = torch.cat((generated, next_token), dim=1)
                 piece = decoder.decode(bytes([token]), final=False)
                 if piece:
