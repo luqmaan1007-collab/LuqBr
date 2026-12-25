@@ -59,7 +59,7 @@ class ServerTests(unittest.TestCase):
         status, payload = self.request_json("GET", "/v1/models", key=self.key)
         self.assertEqual(status, 200)
         model = payload["data"][0]
-        self.assertEqual(model["parameter_target"], 7_000_000_000_000)
+        self.assertEqual(model["parameter_target"], 4_000_000_000_000)
         self.assertEqual(model["trained_parameter_count"], 1234)
         self.assertEqual(model["training_token_target"], 500_000_000_000)
         self.assertEqual(model["verified_training_tokens"], 640)
