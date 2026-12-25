@@ -15,6 +15,7 @@ class FakeModel:
     }
 
     def stream(self, messages, max_tokens):
+        self.calls.append(max_tokens)
         yield "LuqMind "
         yield "local response"
 
