@@ -80,7 +80,7 @@ def permission_status(identity=None):
     user_grants = _user_permissions().get(hashlib.sha256(str(identity).encode()).hexdigest()[:32], {}) if identity else {}
     bridge = bool(os.getenv("LUQMIND_ROBLOX_BRIDGE_URL", "").strip())
     return {
-        "permissions": [{"name": name, "description": description, "granted": name in granted or user_grants.get(name) == "always", "user_choice": user_grants.get(name, "operator" if name in granted else "not_granted"), "requires_studio_bridge": name != "execute_luau"} for name, description in ROBLOX_PERMISSIONS.items()],
+        "permissions": [{"name": name, "description": description, "granted": name in granted or user_grants.get(name) in {"once", "always"}, "user_choice": user_grants.get(name, "operator" if name in granted else "not_granted"), "requires_studio_bridge": name != "execute_luau"} for name, description in ROBLOX_PERMISSIONS.items()],
         "studio_bridge_configured": bridge,
         "note": "Permissions are operator-configured. LuqMind cannot silently grant Roblox Studio permissions or bypass Studio security prompts."
     }
