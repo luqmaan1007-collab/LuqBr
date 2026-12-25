@@ -106,6 +106,15 @@ class Handler(BaseHTTPRequestHandler):
         tool_context = []
         available = list_tools().get("tools", [])
         descriptions = [{"name": item["name"], "description": item["description"], "inputSchema": item.get("inputSchema", {})} for item in available]
+        skill_root = Path(__file__).resolve().parents[2] / "skills"
+        skill_context = []
+        if skill_root.is_dir():
+            for skill_file in sorted(skill_root.glob("*/SKILL.md"))[:40]:
+                try:
+                    skill_context.append(skill_file.read_text(encoding="utf-8")[:5000])
+                except OSError:
+                    pass
+        skill_text = "\n\n".join(skill_context)[:20000]
         planner_system = (
             "You are LuqBot, LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
@@ -116,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             "Do not claim code was run when only static validation happened. "
             "For 3D asset requests, prefer learned_mesh_generate when its checkpoint is available; it generates learned polygon meshes from real OBJ training data. If unavailable, explain that the learned checkpoint and real mesh dataset are missing; offer procedural geometry only as a clearly labeled fallback. Do not claim photorealism without verified high-resolution geometry, UVs and PBR textures. For Roblox Studio requests, use roblox_create_scene to build an importable package and explain that the prebuilt Studio plugin must be installed and HTTP requests enabled. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
-            "Available tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
+            "Installed skills:\n" + skill_text + "\nAvailable tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
         history = [{"role": "system", "content": planner_system}] + messages
         completed = 0
