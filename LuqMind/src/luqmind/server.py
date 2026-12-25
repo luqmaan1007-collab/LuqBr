@@ -113,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
-            "If user asks for Roblox, create the scene package and project files as useful. "
+            "For 3D asset requests, prefer learned_3d_generate when its checkpoint is available; if unavailable, explain the missing trained checkpoint and offer the procedural mesh tool as a separate fallback. For Roblox Studio requests, use roblox_create_scene to build an importable package and explain that the prebuilt Studio plugin must be installed and HTTP requests enabled. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Available tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
