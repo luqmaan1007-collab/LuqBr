@@ -9,8 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .api import APIError, OpenAICompatibleClient
-from .config import Config
+from .local_model import LocalModel
 
 MAX_BODY = 2_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -55,17 +54,17 @@ class LuqMindHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "LuqMindAPI/1.1"
+    server_version = "LuqMindAPI/2.0"
 
     def log_message(self, format_string, *args):
         if os.getenv("LUQMIND_ACCESS_LOG", "0") == "1":
             super().log_message(format_string, *args)
 
-    def _json(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def _headers(self, status, content_type, length=None):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", content_type)
+        if length is not None:
+            self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Access-Control-Allow-Origin", os.getenv("LUQMIND_CORS_ORIGIN", "null"))
@@ -73,6 +72,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.end_headers()
+
+    def _json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._headers(status, "application/json; charset=utf-8", len(body))
         if status != 204:
             self.wfile.write(body)
 
@@ -85,13 +88,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _authorized(self):
         key = self._bearer()
-        if not key:
-            return False
-        legacy = getattr(self.server, "api_key", "")
-        if legacy and hmac.compare_digest(key, legacy):
-            return True
         store = getattr(self.server, "key_store", None)
-        return bool(store and store.valid(key))
+        return bool(key and store and store.valid(key))
 
     def _admin_authorized(self):
         expected = getattr(self.server, "admin_key", "")
@@ -125,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"status": "ok", "service": "luqmind-api"})
+            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
             return
         if path == "/v1/keys":
             if not self._admin_required():
@@ -136,18 +134,59 @@ class Handler(BaseHTTPRequestHandler):
             self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
             return
         if path == "/v1/models":
+            metadata = self.server.model.metadata
             self._json(200, {"object": "list", "data": [{
                 "id": PUBLIC_MODEL,
                 "object": "model",
                 "owned_by": "luqmind",
-                "capabilities": ["chat.completions"],
+                "capabilities": ["chat.completions", "streaming"],
                 "parameter_target": 7_000_000_000_000,
-                "trained_parameter_count": None,
+                "trained_parameter_count": metadata["parameter_count"],
                 "training_token_target": 500_000_000_000,
-                "verified_training_tokens": 0
+                "verified_training_tokens": 0,
+                "training_bytes": metadata["training_bytes"],
+                "training_steps": metadata["training_steps"],
+                "external_model_provider": False
             }]})
             return
         self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
+
+    def _messages(self, payload):
+        messages = payload.get("messages")
+        if not isinstance(messages, list) or not messages or len(messages) > 100:
+            raise ValueError("messages must be a non-empty array with at most 100 entries")
+        normalized = []
+        for message in messages:
+            if not isinstance(message, dict) or message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
+                raise ValueError("Each message needs a supported role and string content")
+            normalized.append({"role": message["role"], "content": message["content"][:20000]})
+        return normalized
+
+    def _stream(self, messages):
+        self._headers(200, "text/event-stream; charset=utf-8")
+        self.send_header if False else None
+        self.wfile.write(b"")
+        self.wfile.flush()
+        for piece in self.server.model.stream(messages, self.server.max_tokens):
+            if not piece:
+                continue
+            event = {
+                "id": "chatcmpl-luqmind",
+                "object": "chat.completion.chunk",
+                "model": PUBLIC_MODEL,
+                "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]
+            }
+            self.wfile.write(("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8"))
+            self.wfile.flush()
+        final = {
+            "id": "chatcmpl-luqmind",
+            "object": "chat.completion.chunk",
+            "model": PUBLIC_MODEL,
+            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]
+        }
+        self.wfile.write(("data: " + json.dumps(final) + "\n\n").encode("utf-8"))
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -176,32 +215,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             payload = self._read_json()
+            messages = self._messages(payload)
         except OverflowError as exc:
             self._json(413, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         except ValueError as exc:
             self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
-        messages = payload.get("messages")
-        if not isinstance(messages, list) or not messages or len(messages) > 100:
-            self._json(400, {"error": {"message": "messages must be a non-empty array with at most 100 entries", "type": "invalid_request_error"}})
-            return
-        normalized = []
-        for message in messages:
-            if not isinstance(message, dict) or message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
-                self._json(400, {"error": {"message": "Each message needs a supported role and string content", "type": "invalid_request_error"}})
-                return
-            normalized.append({"role": message["role"], "content": message["content"]})
         if payload.get("stream", False):
-            self._json(400, {"error": {"message": "Streaming is not supported in this release; set stream=false", "type": "invalid_request_error"}})
+            try:
+                self._stream(messages)
+            except Exception:
+                self.close_connection = True
             return
         try:
-            answer = self.server.client.chat(normalized)
-        except APIError as exc:
-            self._json(502, {"error": {"message": str(exc), "type": "upstream_error"}})
-            return
+            answer = "".join(self.server.model.stream(messages, self.server.max_tokens))
         except Exception:
-            self._json(500, {"error": {"message": "Internal inference gateway error", "type": "internal_error"}})
+            self._json(500, {"error": {"message": "Local LuqMind inference failed", "type": "inference_error"}})
             return
         self._json(200, {
             "id": "chatcmpl-luqmind",
@@ -225,24 +255,29 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"revoked": True, "id": key_id})
 
 def main():
-    config = Config.from_env()
     admin_key = os.getenv("LUQMIND_ADMIN_KEY", "").strip()
     if len(admin_key) < 32:
         raise SystemExit("Set LUQMIND_ADMIN_KEY to a random secret of at least 32 characters.")
-    if not config.api_ready:
-        raise SystemExit("Set LUQMIND_API_BASE_URL, LUQMIND_API_KEY, and LUQMIND_MODEL for inference.")
+    if os.getenv("LUQMIND_BACKEND", "local").strip().lower() != "local":
+        raise SystemExit("Only the independent local LuqMind backend is supported.")
+    model_dir = os.getenv("LUQMIND_MODEL_DIR", "artifacts/luqmind")
+    try:
+        model = LocalModel(model_dir)
+    except Exception as exc:
+        raise SystemExit(f"Could not load local LuqMind model: {exc}") from exc
     host = os.getenv("LUQMIND_BIND_HOST", "127.0.0.1")
     port = int(os.getenv("LUQMIND_PORT", "8787"))
     if not 1 <= port <= 65535:
         raise SystemExit("LUQMIND_PORT must be between 1 and 65535.")
     key_path = os.getenv("LUQMIND_KEYS_PATH", "~/.luqmind/api_keys.sqlite3")
     server = LuqMindHTTPServer((host, port), Handler)
-    server.api_key = os.getenv("LUQMIND_SERVER_API_KEY", "").strip()
     server.admin_key = admin_key
     server.key_store = KeyStore(key_path)
-    server.client = OpenAICompatibleClient(config)
-    print(f"LuqMind API listening on http://{host}:{port}")
-    print("API: /v1/chat/completions | Models: /v1/models | Keys: /v1/keys | Health: /health")
+    server.model = model
+    server.max_tokens = max(1, min(int(os.getenv("LUQMIND_MAX_TOKENS", "160")), 512))
+    print(f"LuqMind local API listening on http://{host}:{port}", flush=True)
+    print("Inference backend: independent local LuqMind weights", flush=True)
+    print("API: /v1/chat/completions | Models: /v1/models | Keys: /v1/keys | Health: /health", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
