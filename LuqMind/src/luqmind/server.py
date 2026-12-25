@@ -19,6 +19,7 @@ from .sandbox import MiniSandbox
 from .uploads import save_upload
 from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d
 from .roblox_permissions import permission_status, execute_luau
+from . import plugin_registry
 
 MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -106,14 +107,14 @@ class Handler(BaseHTTPRequestHandler):
         available = list_tools().get("tools", [])
         descriptions = [{"name": item["name"], "description": item["description"], "inputSchema": item.get("inputSchema", {})} for item in available]
         planner_system = (
-            "You are LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
+            "You are LuqBot, LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
             '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
             "Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
-            "For 3D asset requests, prefer learned_3d_generate when its checkpoint is available; if unavailable, explain the missing trained checkpoint and offer the procedural mesh tool as a separate fallback. For Roblox Studio requests, use roblox_create_scene to build an importable package and explain that the prebuilt Studio plugin must be installed and HTTP requests enabled. "
+            "For 3D asset requests, prefer learned_mesh_generate when its checkpoint is available; it generates learned polygon meshes from real OBJ training data. If unavailable, explain that the learned checkpoint and real mesh dataset are missing; offer procedural geometry only as a clearly labeled fallback. Do not claim photorealism without verified high-resolution geometry, UVs and PBR textures. For Roblox Studio requests, use roblox_create_scene to build an importable package and explain that the prebuilt Studio plugin must be installed and HTTP requests enabled. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Available tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
@@ -212,6 +213,12 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
+            return
+        if path == "/v1/plugins":
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
+                return
+            self._json(200, plugin_registry.status())
             return
         if path == "/v1/roblox/permissions":
             if not self._authorized():
@@ -360,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
             return
-        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/mcp"}:
+        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -381,6 +388,26 @@ class Handler(BaseHTTPRequestHandler):
             return
         except ValueError as exc:
             self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/plugins/install":
+            try:
+                result = plugin_registry.install_zip(payload["zip_base64"]) if isinstance(payload.get("zip_base64"), str) else plugin_registry.install_manifest(payload.get("manifest"))
+                self._json(201, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "plugin_install_error"}})
+            return
+        if path == "/v1/plugins/connect":
+            try:
+                result = plugin_registry.connect(payload.get("plugin_id", ""), payload.get("url", ""), payload.get("token", ""))
+                self._json(200, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "plugin_connection_error"}})
+            return
+        if path == "/v1/plugins/disconnect":
+            try:
+                self._json(200, plugin_registry.disconnect(payload.get("plugin_id", "")))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "plugin_error"}})
             return
         if path == "/mcp":
             request_id = payload.get("id")
