@@ -2,7 +2,7 @@
 
 LuqMind is an independent experimental language-model project with its own byte-level tokenizer, causal transformer, training script, local inference runtime, API-key manager, and OpenAI-compatible chat API.
 
-The current model is a small prototype trained from the text and JSONL conversation files in `data/`. The starter corpus is split into `chat.jsonl`, `code.jsonl`, and `math.jsonl`; these are seed examples, not a large or benchmark-grade dataset. The research targets are 4 trillion learned parameters and 2 trillion verified training tokens. Neither target has been achieved. The API reports the actual parameter count and training metadata from the model artifact. Verified training totals are tracked separately and require checkpoint and dataset hashes.
+The current model is a small prototype trained from the text and JSONL conversation files in `data/`. The starter corpus includes chat, code, math, Roblox, 3D polygon modeling, design, animation, typography, sound-design and multilingual JSONL seed examples. These examples are a small starting corpus, not a large or benchmark-grade dataset. The research targets are 4 trillion learned parameters and 2 trillion verified training tokens. Neither target has been achieved. The API reports the actual parameter count and training metadata from the model artifact. Verified training totals are tracked separately and require checkpoint and dataset hashes.
 
 ## Local setup
 
@@ -35,7 +35,8 @@ The workflow:
 2. Saves the trained model as a short-retention Actions artifact.
 3. Starts the LuqMind API using those local weights.
 4. Creates a temporary HTTPS tunnel and writes its gateway URL to the workflow summary.
-5. Keeps the gateway online for nearly six hours, until the hosted runner ends.
+5. Publishes the monochrome Studio app to GitHub Pages with `gateway.json` containing the temporary URL.
+6. Keeps the gateway online for nearly six hours, until the hosted runner ends.
 
 The URL and API-key database are temporary. The gateway stops when the Actions job ends, and keys created during that session are not a permanent hosted account service. Start a new workflow to create a new gateway session. GitHub-hosted runners are temporary CPU machines; they are not persistent production servers.
 
@@ -45,7 +46,13 @@ All chat endpoints require a generated LuqMind API key in the bearer authorizati
 
 - `GET /health`
 - `GET /v1/models`
-- `POST /v1/chat/completions`
+- `POST /v1/chat/completions` — supports streaming and per-request `max_tokens` (capped at 512)
+- `POST /v1/uploads` and `GET /v1/uploads/{id}` — image and text/code upload
+- `POST /v1/files` and `GET /v1/files/{id}` — ZIP packaging and download
+- `POST /v1/3d/mesh` — polygon mesh package
+- `POST /v1/roblox/scene` — Roblox scene/importer package
+- `POST /v1/sandbox/exec` — restricted offline workspace
+- `POST /mcp` — MCP JSON-RPC tools
 - `GET /v1/keys` — admin only
 - `POST /v1/keys` — admin only
 - `DELETE /v1/keys/{id}` — admin only
@@ -67,13 +74,13 @@ The GitHub Pages developer console is published at:
 
 https://luqmaan1007-collab.github.io/LuqBr/
 
-After starting the Actions workflow, copy the temporary gateway URL from its run summary. Enter that URL and the repository's `LUQMIND_ADMIN_KEY` in the dashboard to manage API keys. Create an app key and use it in the streaming chatbot.
+The Studio reads `gateway.json` from the Pages deployment and automatically fills the temporary gateway URL. Sign in with a username and password (no email verification) or use an API key. The API Manager accepts the admin key for key creation and listing. The chat offers Low, Medium, High and Max response budgets.
 
 The dashboard is static and does not store the admin key or generated app keys in local storage. Do not expose the admin key in app clients, source code, or public logs. A temporary tunnel URL is publicly reachable; API routes are protected by bearer keys.
 
 ## Model limitations
 
-The current network is a small byte-level causal transformer with a 261-token vocabulary, including explicit conversation control tokens. Training examples are grouped into chat, coding, and mathematics domains. The model still needs a much larger, carefully licensed and quality-filtered corpus, held-out evaluation sets, instruction tuning, and preference evaluation before it can compete with leading systems. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
+The current network is a small byte-level causal transformer with a 261-token vocabulary, including explicit conversation control tokens. Training examples are grouped into chat, coding, mathematics, Roblox, 3D polygon modeling, design, animation, typography, sound design and multilingual domains. The model still needs a much larger, carefully licensed and quality-filtered corpus, held-out evaluation sets, instruction tuning, and preference evaluation before it can compete with leading systems. Image uploads are stored and may provide OCR text, but the checkpoint has no vision encoder. Polygon assets are procedural meshes, not learned photorealistic 3D generation. Roblox packages include a Luau Studio importer but do not remotely operate Roblox Studio. Image, video and audio synthesis require separate generation models and are not currently bundled. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
 
 The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model. PhotonCore currently includes a NumPy optical-compute simulator and a hardware interface contract; no photonic hardware is connected or fabricated. The simulator is not a CPU/GPU-free production accelerator.
 
