@@ -70,12 +70,13 @@ jobs:
       - name: Install experimental training runtime
         run: |
           python -m pip install --upgrade pip
-          python -m pip install '.[train]'
+          python -m pip install '.[train]' onnx
       - name: Train reference model on CPU or available accelerator
         env:
           TRAINING_MINUTES: ${{ inputs.training_minutes || '30' }}
         run: |
           python -m luqmind.train --data-dir /mnt/luqmind-training/data --output-dir /mnt/luqmind-training/artifacts/luqmind --minutes "$TRAINING_MINUTES"
+          python -m luqmind.export_onnx --model-dir /mnt/luqmind-training/artifacts/luqmind --output /mnt/luqmind-training/artifacts/luqmind/luqmind.onnx
       - name: Verify checkpoint and report measured progress
         run: |
           python - <<'PY'
@@ -83,11 +84,15 @@ jobs:
           from pathlib import Path
           root = Path("/mnt/luqmind-training/artifacts/luqmind")
           weights = root / "model.pt"
+          onnx_model = root / "luqmind.onnx"
           metadata = json.loads((root / "model.json").read_text())
           if not weights.is_file() or weights.stat().st_size == 0:
               raise SystemExit("Training did not produce a checkpoint")
+          if not onnx_model.is_file() or onnx_model.stat().st_size == 0:
+              raise SystemExit("Training did not produce a checkpoint")
           summary = {
               "checkpoint_bytes": weights.stat().st_size,
+              "onnx_bytes": onnx_model.stat().st_size,
               "parameters": metadata["parameter_count"],
               "training_tokens_processed": metadata["training_tokens_processed"],
               "training_steps": metadata["training_steps"],
