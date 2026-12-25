@@ -1,0 +1,204 @@
+import base64
+import io
+import json
+import os
+import re
+import zipfile
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+MAX_PLUGIN_ZIP = 5_000_000
+MAX_PLUGIN_FILES = 50
+
+def _root():
+    path = Path(os.getenv("LUQMIND_PLUGIN_STORE", "artifacts/plugin-store")).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+def _registry_path():
+    return _root() / "registry.json"
+
+def _load():
+    path = _registry_path()
+    if not path.exists():
+        return {"installed": {}, "connections": {}}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(value, dict) and isinstance(value.get("installed"), dict) and isinstance(value.get("connections"), dict):
+            return value
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {"installed": {}, "connections": {}}
+
+def _save(value):
+    path = _registry_path()
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, indent=2), encoding="utf-8")
+    try:
+        os.chmod(temp, 0o600)
+    except OSError:
+        pass
+    temp.replace(path)
+
+def _valid_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9-]{2,47}", value):
+        raise ValueError("Plugin id must use 3-48 lowercase letters, digits or hyphens.")
+    return value
+
+def _validate_manifest(manifest):
+    if not isinstance(manifest, dict):
+        raise ValueError("manifest.json must contain a JSON object.")
+    if manifest.get("manifest_version") != 1:
+        raise ValueError("Only manifest_version 1 is supported.")
+    plugin_id = _valid_id(manifest.get("id"))
+    name, version, description = manifest.get("name"), manifest.get("version"), manifest.get("description")
+    if not all(isinstance(v, str) and v.strip() for v in (name, version, description)):
+        raise ValueError("manifest.json requires non-empty name, version and description.")
+    if len(name) > 80 or len(description) > 500 or len(version) > 40:
+        raise ValueError("Manifest metadata exceeds allowed lengths.")
+    kind = manifest.get("type", "mcp")
+    if kind not in {"mcp", "studio"}:
+        raise ValueError("Plugin type must be mcp or studio.")
+    return {"manifest_version": 1, "id": plugin_id, "name": name.strip(), "version": version.strip(), "description": description.strip(), "type": kind, "server": manifest.get("server", {}) if isinstance(manifest.get("server", {}), dict) else {}}
+
+def _validate_url(url):
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme != "https" and not (os.getenv("LUQMIND_ALLOW_INSECURE_MCP") == "1" and parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost"}):
+        raise ValueError("MCP URL must use HTTPS. Local HTTP is allowed only with LUQMIND_ALLOW_INSECURE_MCP=1.")
+    if not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
+        raise ValueError("MCP URL must be an absolute endpoint without credentials or fragments.")
+    host = parsed.hostname.lower()
+    if host in {"localhost", "localhost.localdomain"} and not (os.getenv("LUQMIND_ALLOW_INSECURE_MCP") == "1"):
+        raise ValueError("Localhost MCP endpoints are disabled.")
+    return str(url).strip().rstrip("/")
+
+def catalog():
+    return [
+        {"id":"luqmind-mesh-lab","name":"LuqBot Mesh Learning","version":"0.2.0","description":"Built-in learned polygon mesh generator, OBJ/MTL and optional Blender exports.","type":"builtin","installed":True,"connected":True,"connectable":False},
+        {"id":"roblox-studio-bridge","name":"Roblox Studio Bridge","version":"1.0.0","description":"Prebuilt Studio plugin for inserting LuqBot scenes into Workspace. Requires Studio HTTP requests enabled.","type":"studio","installed":True,"connected":False,"connectable":True,"download":"/v1/plugins/roblox-studio-bridge.zip"},
+        {"id":"github-mcp","name":"GitHub MCP","version":"1.0.0","description":"Connect a GitHub-compatible MCP server URL and its access token to expose repository tools.","type":"mcp","installed":True,"connected":False,"connectable":True},
+        {"id":"blender-mcp","name":"Blender MCP","version":"1.0.0","description":"Connect a Blender MCP server URL to control an explicitly running Blender bridge.","type":"mcp","installed":True,"connected":False,"connectable":True},
+        {"id":"custom-mcp","name":"Custom MCP Server","version":"1.0.0","description":"Connect any HTTPS MCP server that supports JSON-RPC tools/list and tools/call.","type":"mcp","installed":True,"connected":False,"connectable":True}
+    ]
+
+def install_zip(encoded):
+    if not isinstance(encoded, str) or len(encoded) > MAX_PLUGIN_ZIP * 2:
+        raise ValueError("Plugin ZIP must be base64 and no larger than 5 MB.")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError("Plugin ZIP is not valid base64.") from exc
+    if len(raw) > MAX_PLUGIN_ZIP:
+        raise ValueError("Plugin ZIP exceeds 5 MB.")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Upload must be a valid ZIP archive.") from exc
+    entries = archive.infolist()
+    if len(entries) > MAX_PLUGIN_FILES:
+        raise ValueError("Plugin ZIP contains too many files.")
+    manifest_entry = None
+    for entry in entries:
+        name = entry.filename.replace("\\", "/")
+        parts = Path(name).parts
+        if name.startswith("/") or any(part in {"", ".", ".."} for part in parts) or entry.is_dir():
+            if entry.is_dir():
+                continue
+            raise ValueError("ZIP contains an unsafe path.")
+        if entry.file_size > 1_000_000:
+            raise ValueError("A plugin file exceeds 1 MB.")
+        if name == "manifest.json":
+            manifest_entry = entry
+    if manifest_entry is None:
+        raise ValueError("Plugin ZIP must contain manifest.json at its root.")
+    try:
+        manifest = _validate_manifest(json.loads(archive.read(manifest_entry).decode("utf-8")))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("manifest.json must be valid UTF-8 JSON.") from exc
+    root = _root() / manifest["id"]
+    root.mkdir(parents=True, exist_ok=True)
+    for entry in entries:
+        if entry.is_dir():
+            continue
+        name = entry.filename.replace("\\", "/")
+        if name != "manifest.json":
+            continue
+        (root / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    registry = _load()
+    registry["installed"][manifest["id"]] = manifest
+    _save(registry)
+    return {"installed": True, "plugin": manifest, "executed_code": False, "note":"ZIP manifests are declarative. Python or Lua files inside plugin ZIPs are never executed by the gateway."}
+
+def connect(plugin_id, url, token=""):
+    plugin_id = _valid_id(plugin_id)
+    registry = _load()
+    if plugin_id not in registry["installed"] and plugin_id not in {"github-mcp","blender-mcp","custom-mcp"}:
+        raise ValueError("Install the plugin manifest before connecting it.")
+    endpoint = _validate_url(url)
+    if not isinstance(token, str) or len(token) > 4096:
+        raise ValueError("MCP bearer token is too long.")
+    request = Request(endpoint, data=json.dumps({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"LuqBot","version":"1.0.0"}}}).encode(), headers={"Content-Type":"application/json","Authorization":"Bearer "+token} if token else {"Content-Type":"application/json"}, method="POST")
+    try:
+        with urlopen(request, timeout=12) as response:
+            result = json.loads(response.read(1_000_000).decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("MCP initialize failed: " + type(exc).__name__ + ": " + str(exc)) from exc
+    if not isinstance(result, dict) or result.get("error"):
+        raise ValueError("MCP endpoint did not return a valid initialize result.")
+    registry["connections"][plugin_id] = {"url":endpoint,"token":token}
+    _save(registry)
+    return {"connected":True,"plugin_id":plugin_id,"server":result.get("result",{}).get("serverInfo",{}),"url":endpoint}
+
+def disconnect(plugin_id):
+    registry = _load()
+    existed = registry["connections"].pop(_valid_id(plugin_id), None) is not None
+    _save(registry)
+    return {"disconnected":existed,"plugin_id":plugin_id}
+
+def _remote_call(connection, method, params):
+    headers = {"Content-Type":"application/json"}
+    if connection.get("token"):
+        headers["Authorization"] = "Bearer " + connection["token"]
+    request = Request(connection["url"], data=json.dumps({"jsonrpc":"2.0","id":2,"method":method,"params":params}).encode(), headers=headers, method="POST")
+    with urlopen(request, timeout=60) as response:
+        result = json.loads(response.read(4_000_000).decode("utf-8"))
+    if "error" in result:
+        raise RuntimeError(str(result["error"].get("message","Remote MCP error")))
+    return result.get("result", {})
+
+def status():
+    registry = _load()
+    values = []
+    for item in catalog():
+        row = dict(item)
+        row["connected"] = row["id"] in registry["connections"] if row["type"] == "mcp" else row["connected"]
+        values.append(row)
+    for plugin_id, manifest in registry["installed"].items():
+        if plugin_id not in {x["id"] for x in values}:
+            values.append({**manifest,"installed":True,"connected":plugin_id in registry["connections"],"connectable":manifest["type"]=="mcp"})
+    return {"plugins":values}
+
+def remote_tools():
+    registry = _load()
+    result = []
+    for plugin_id, connection in registry["connections"].items():
+        try:
+            listing = _remote_call(connection, "tools/list", {})
+            for tool in listing.get("tools", []):
+                name = tool.get("name")
+                if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", name):
+                    continue
+                result.append({"name":"remote_"+plugin_id.replace("-","_")+"__"+name.replace("-","_"),"description":"Remote MCP "+plugin_id+": "+str(tool.get("description",""))[:500],"inputSchema":tool.get("inputSchema",{"type":"object","properties":{}})})
+        except Exception:
+            continue
+    return result
+
+def call_remote_tool(tool_name, arguments):
+    registry = _load()
+    for plugin_id, connection in registry["connections"].items():
+        prefix = "remote_"+plugin_id.replace("-","_")+"__"
+        if tool_name.startswith(prefix):
+            remote_name = tool_name[len(prefix):].replace("_","-")
+            return _remote_call(connection, "tools/call", {"name":remote_name,"arguments":arguments})
+    raise ValueError("Remote MCP tool is no longer connected.")
