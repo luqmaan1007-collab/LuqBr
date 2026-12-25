@@ -5,6 +5,8 @@ from .assets import create_mesh_asset, create_roblox_scene, package_project
 from .sandbox import MiniSandbox
 from .workspace import workspace_root, write_file, read_file, list_files, validate_project, package_workspace
 from .plugins import plugin_tools, run_plugin
+from .roblox_permissions import permission_status, execute_luau
+from .test_runner import run_project_tests
 
 TOOLS = [
     {
