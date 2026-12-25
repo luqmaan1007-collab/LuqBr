@@ -31,11 +31,13 @@ def read_meshes(root):
     for path in paths:
         try:
             text=path.read_text(encoding="utf-8",errors="ignore")
+            label_path=path.with_suffix(".txt")
+            label=label_path.read_text(encoding="utf-8",errors="ignore").strip() if label_path.is_file() else path.stem.replace("_"," ").replace("-"," ")
             lines=[line.strip() for line in text.splitlines() if line.startswith(("v ","f "))]
             vertices=sum(line.startswith("v ") for line in lines)
             faces=sum(line.startswith("f ") for line in lines)
             if vertices>=16 and faces>=8:
-                samples.append(("# LuqBot mesh training sample\n"+"\n".join(lines)+"\n").encode("utf-8"))
+                samples.append(("# LuqBot prompt: "+label[:500]+"\n"+"\n".join(lines)+"\n").encode("utf-8"))
         except OSError:
             pass
     return samples
@@ -45,7 +47,7 @@ def main():
     parser.add_argument("--data",default="LuqMind/training/mesh_dataset")
     parser.add_argument("--output",default="artifacts/luqbot-mesh")
     parser.add_argument("--steps",type=int,default=3000)
-    parser.add_argument("--block-size",type=int,default=512)
+    parser.add_argument("--block-size",type=int,default=1024)
     args=parser.parse_args()
     samples=read_meshes(args.data)
     if len(samples)<8:
@@ -62,7 +64,7 @@ def main():
     losses=[]
     model.train()
     for step in range(args.steps):
-        starts=torch.randint(0,len(data)-args.block_size-1,(16,),device=device)
+        starts=torch.randint(0,len(data)-args.block_size-1,(4,),device=device)
         x=torch.stack([data[i:i+args.block_size] for i in starts])
         y=torch.stack([data[i+1:i+args.block_size+1] for i in starts])
         logits=model(x)
