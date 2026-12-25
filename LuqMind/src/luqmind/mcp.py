@@ -5,6 +5,7 @@ from .assets import create_mesh_asset, create_roblox_scene, package_project
 from .sandbox import MiniSandbox
 from .workspace import workspace_root, write_file, read_file, list_files, validate_project, package_workspace
 from .plugins import plugin_tools, run_plugin
+from .plugin_registry import remote_tools, call_remote_tool
 from .roblox_permissions import permission_status, execute_luau
 from .test_runner import run_project_tests
 
@@ -55,8 +56,8 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}, "spec": {"type": "object"}}, "required": ["prompt"]}
     },
     {
-        "name": "learned_3d_generate",
-        "description": "Generate a learned 3D point-cloud OBJ using the trained LuqMind 3D checkpoint. Requires LUQMIND_3D_MODEL_PATH or artifacts/luqmind-3d. This is learned geometry, not photorealistic text-to-3D.",
+        "name": "learned_mesh_generate",
+        "description": "Generate a learned polygon mesh OBJ using the trained LuqBot mesh Transformer. Requires a checkpoint trained on real licensed OBJ meshes at LUQBOT_MESH_MODEL_PATH or artifacts/luqbot-mesh.",
         "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}}, "required": ["prompt"]}
     },
     {
@@ -77,7 +78,7 @@ TOOLS = [
 ]
 
 def list_tools():
-    return {"tools": TOOLS + plugin_tools()}
+    return {"tools": TOOLS + plugin_tools() + remote_tools()}
 
 def call_tool(name, arguments, identity="mcp-default"):
     if not isinstance(arguments, dict):
@@ -101,9 +102,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = package_project(package_workspace(root), arguments.get("name", "luqmind-project"))
     elif name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
-    elif name == "learned_3d_generate":
-        from .learned_3d import generate_learned_3d
-        result = generate_learned_3d(arguments.get("prompt", ""))
+    elif name == "learned_mesh_generate":
+        from .learned_mesh import generate_learned_mesh
+        result = generate_learned_mesh(arguments.get("prompt", ""))
     elif name == "blender_create_polygon_asset":
         result = create_mesh_asset(arguments.get("name", "luqmind-mesh"), arguments.get("mesh"), arguments.get("material"), arguments.get("prompt", ""), arguments.get("preset"))
     elif name == "sandbox_exec":
@@ -111,6 +112,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = sandbox.execute(arguments.get("command", ""))
     elif name == "project_create_zip":
         result = package_project(arguments.get("files"), arguments.get("name", "luqmind-project"))
+    elif name.startswith("remote_"):
+        result = call_remote_tool(name, arguments)
     elif name in {tool["name"] for tool in plugin_tools()}:
         result = run_plugin(name, arguments)
     else:
