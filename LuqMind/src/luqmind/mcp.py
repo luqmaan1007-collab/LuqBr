@@ -1,11 +1,13 @@
 import json
+import os
 
 from .assets import create_mesh_asset, create_roblox_scene, package_project
+from .sandbox import MiniSandbox
 
 TOOLS = [
     {
         "name": "roblox_create_scene",
-        "description": "Create a Roblox Studio scene specification from a prompt or explicit part list. The LuqMind Studio plugin can insert the returned parts into Workspace.",
+        "description": "Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -17,11 +19,13 @@ TOOLS = [
     },
     {
         "name": "blender_create_polygon_asset",
-        "description": "Package a polygon mesh as OBJ and MTL, and export GLB and BLEND too when Blender is installed.",
+        "description": "Generate a polygon mesh from a prompt or explicit vertices and faces. Export OBJ and MTL, and GLB and BLEND too when Blender is installed.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "name": {"type": "string"},
+                "prompt": {"type": "string"},
+                "preset": {"type": "string"},
                 "mesh": {
                     "type": "object",
                     "properties": {
@@ -32,7 +36,7 @@ TOOLS = [
                 },
                 "material": {"type": "object"}
             },
-            "required": ["name", "mesh"]
+            "required": ["name"]
         }
     },
     {
@@ -46,6 +50,15 @@ TOOLS = [
             },
             "required": ["files"]
         }
+    },
+    {
+        "name": "sandbox_exec",
+        "description": "Run a restricted command inside an isolated offline workspace. No shell, internet, host filesystem, or arbitrary process execution.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"command": {"type": "string"}},
+            "required": ["command"]
+        }
     }
 ]
 
@@ -58,7 +71,10 @@ def call_tool(name, arguments):
     if name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
     elif name == "blender_create_polygon_asset":
-        result = create_mesh_asset(arguments.get("name", "luqmind-mesh"), arguments.get("mesh"), arguments.get("material"))
+        result = create_mesh_asset(arguments.get("name", "luqmind-mesh"), arguments.get("mesh"), arguments.get("material"), arguments.get("prompt", ""), arguments.get("preset"))
+    elif name == "sandbox_exec":
+        sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), arguments.get("identity", "mcp-default"))
+        result = sandbox.execute(arguments.get("command", ""))
     elif name == "project_create_zip":
         result = package_project(arguments.get("files"), arguments.get("name", "luqmind-project"))
     else:
