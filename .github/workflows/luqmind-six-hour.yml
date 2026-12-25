@@ -26,15 +26,16 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: luqmind-temporary-gateway
   cancel-in-progress: true
 
 jobs:
-  train-and-serve:
+  train-model:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: LuqMind
@@ -43,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install local model runtime
+      - name: Install local model training runtime
         run: |
           python -m pip install --upgrade pip
           python -m pip install .
@@ -53,11 +54,38 @@ jobs:
           TRAINING_MINUTES: ${{ inputs.training_minutes }}
         run: |
           python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-local-model
+          path: LuqMind/artifacts/luqmind/
+          if-no-files-found: error
+          retention-days: 1
+
+  serve-gateway:
+    needs: train-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install local inference runtime
+        working-directory: LuqMind
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install torch
+      - uses: actions/download-artifact@v4
+        with:
+          name: luqmind-local-model
+          path: LuqMind/artifacts/luqmind/
       - name: Install temporary HTTPS tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
       - name: Start local LuqMind gateway
+        working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
           LUQMIND_MODEL_DIR: artifacts/luqmind
@@ -79,6 +107,7 @@ jobs:
       - name: Publish temporary HTTPS gateway
         run: |
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          GATEWAY_URL=""
           for attempt in $(seq 1 90); do
             GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
             if [ -n "$GATEWAY_URL" ]; then
@@ -90,12 +119,12 @@ jobs:
             fi
             sleep 2
           done
-          test -n "${GATEWAY_URL:-}"
-      - name: Keep gateway available for the six-hour runner window
+          test -n "$GATEWAY_URL"
+      - name: Keep gateway available for nearly six hours
         run: |
           echo "Gateway: $LUQMIND_GATEWAY_URL"
-          echo "The hosted runner is temporary. The job ends at the six-hour limit."
-          sleep 21000
+          echo "The gateway is hosted by this temporary GitHub Actions runner."
+          sleep 21500
       - name: Gateway logs
         if: always()
         run: |
