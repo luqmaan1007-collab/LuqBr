@@ -1,4 +1,4 @@
-import shlex
+import argparse
 import sys
 from .agent import LuqMindAgent
 from .api import APIError
@@ -15,7 +15,10 @@ HELP = """LuqMind Mini Terminal
 Anything else         Send a message to the configured inference API
 """
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="luqmind", description="LuqMind V1 agent terminal")
+    parser.add_argument("--version", action="version", version="LuqMind 1.0.0")
+    parser.parse_args(argv)
     try:
         config = Config.from_env()
         agent = LuqMindAgent(config)
@@ -39,7 +42,7 @@ def main():
             if command == "/help":
                 print(HELP)
             elif command == "/status":
-                print(f"Version: 1.0.0")
+                print("Version: 1.0.0")
                 print(f"API configured: {'yes' if config.api_ready else 'no'}")
                 print(f"Model: {config.model or 'not configured'}")
                 print(f"Virtual address capacity: {agent.parameters.capacity:,}")
