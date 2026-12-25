@@ -2,6 +2,8 @@ import codecs
 import json
 from pathlib import Path
 
+from .tokenizer import FIM_SUFFIX, IM_END, IM_SEP, IM_START, VOCAB_SIZE
+
 class LocalModel:
     def __init__(self, model_dir):
         try:
@@ -15,13 +17,13 @@ class LocalModel:
         metadata = json.loads((root / "model.json").read_text(encoding="utf-8"))
         config = metadata["config"]
         self.block_size = int(config["block_size"])
-        self.vocab_size = 257
+        vocab_size = int(config.get("vocab_size", VOCAB_SIZE))
 
         class GPT(nn.Module):
             def __init__(self):
                 super().__init__()
                 d = int(config["n_embd"])
-                self.token = nn.Embedding(257, d)
+                self.token = nn.Embedding(vocab_size, d)
                 self.position = nn.Embedding(int(config["block_size"]), d)
                 layer = nn.TransformerEncoderLayer(
                     d_model=d,
@@ -34,7 +36,7 @@ class LocalModel:
                 )
                 self.layers = nn.TransformerEncoder(layer, num_layers=int(config["n_layer"]))
                 self.norm = nn.LayerNorm(d)
-                self.output = nn.Linear(d, 257, bias=False)
+                self.output = nn.Linear(d, vocab_size, bias=False)
                 self.output.weight = self.token.weight
 
             def forward(self, tokens):
@@ -53,11 +55,12 @@ class LocalModel:
 
     def stream(self, messages, max_tokens=160):
         torch = self.torch
-        prompt = "\n".join(
-            item["role"].capitalize() + ": " + item["content"]
-            for item in messages[-12:]
-        ) + "\nAssistant:"
-        tokens = list(prompt.encode("utf-8")) or [32]
+        tokens = []
+        for index, message in enumerate(messages[-12:]):
+            tokens.extend((IM_START, *message["role"].encode("ascii"), IM_SEP))
+            tokens.extend(message["content"].encode("utf-8"))
+            tokens.append(IM_END)
+        tokens.extend((IM_START, *b"assistant", IM_SEP))
         generated = torch.tensor([tokens[-self.block_size:]], dtype=torch.long, device=self.device)
         decoder = codecs.getincrementaldecoder("utf-8")("replace")
         with torch.inference_mode():
@@ -66,14 +69,14 @@ class LocalModel:
                 values, indices = torch.topk(logits, k=min(40, logits.size(-1)), dim=-1)
                 probabilities = torch.softmax(values / 0.85, dim=-1)
                 choice = torch.multinomial(probabilities, num_samples=1)
-                next_token = indices.gather(-1, choice)
-                token = int(next_token.item())
-                if token == 256:
+                token = int(indices.gather(-1, choice).item())
+                if token in {FIM_SUFFIX, IM_END, 256}:
                     break
-                generated = torch.cat((generated, next_token), dim=1)
-                piece = decoder.decode(bytes([token]), final=False)
-                if piece:
-                    yield piece
+                generated = torch.cat((generated, torch.tensor([[token]], dtype=torch.long, device=self.device)), dim=1)
+                if token <= 255:
+                    piece = decoder.decode(bytes([token]), final=False)
+                    if piece:
+                        yield piece
         tail = decoder.decode(b"", final=True)
         if tail:
             yield tail
