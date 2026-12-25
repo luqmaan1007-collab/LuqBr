@@ -55,6 +55,11 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}, "spec": {"type": "object"}}, "required": ["prompt"]}
     },
     {
+        "name": "learned_3d_generate",
+        "description": "Generate a learned 3D point-cloud OBJ using the trained LuqMind 3D checkpoint. Requires LUQMIND_3D_MODEL_PATH or artifacts/luqmind-3d. This is learned geometry, not photorealistic text-to-3D.",
+        "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}}, "required": ["prompt"]}
+    },
+    {
         "name": "blender_create_polygon_asset",
         "description": "Generate a polygon mesh from a prompt or explicit vertices and faces. Export OBJ and MTL, and GLB and BLEND too when Blender is installed.",
         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "prompt": {"type": "string"}, "preset": {"type": "string"}, "mesh": {"type": "object"}, "material": {"type": "object"}}, "required": ["name"]}
@@ -96,6 +101,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = package_project(package_workspace(root), arguments.get("name", "luqmind-project"))
     elif name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
+    elif name == "learned_3d_generate":
+        from .learned_3d import generate_learned_3d
+        result = generate_learned_3d(arguments.get("prompt", ""))
     elif name == "blender_create_polygon_asset":
         result = create_mesh_asset(arguments.get("name", "luqmind-mesh"), arguments.get("mesh"), arguments.get("material"), arguments.get("prompt", ""), arguments.get("preset"))
     elif name == "sandbox_exec":
