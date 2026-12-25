@@ -1,108 +1,85 @@
-# LuqMind V1
+# LuqMind
 
-LuqMind V1 is a local-first agent runtime and research engine. It does not ship model weights, deploy a LuqMind server, or require a GPU. For natural-language model inference it calls a user-configured, OpenAI-compatible HTTPS API. The provider performs inference; LuqMind is the client, agent shell, memory manager, and experimental virtual-parameter research environment.
+LuqMind is an independent experimental language-model project with its own byte-level tokenizer, causal transformer, training script, local inference runtime, API-key manager, and OpenAI-compatible chat API.
 
-## What this release is
+The current model is a small prototype trained from the text files in `data/`. It is not a 7-trillion-parameter model and it has not processed 500 billion training tokens. Those remain long-term research targets. The API reports the actual parameter count and training metadata from the model artifact.
 
-- A configurable API client using an OpenAI-compatible `/chat/completions` endpoint.
-- A mini terminal for chatting, memory management, and runtime inspection.
-- Explicit, persistent SQLite memory with user-controlled additions and deletions.
-- A deterministic virtual-coordinate generator.
-- An experimental recursive concept-state update.
-- Tests and package metadata.
+## Local setup
 
-## What it is not
-
-This release is not a trained 7-trillion-parameter model. Its 7T setting describes an addressable virtual coordinate space only. The generated coordinate values are deterministic functions, not 7T independently learned weights. Virtual addressing does not create unlimited physical storage, compute, or energy. A device still performs local operations and stores its local memory database. Model inference requires a provider API and that provider's infrastructure.
-
-## Requirements
-
-- Python 3.11+
-- No third-party Python dependencies
-- An OpenAI-compatible inference API for model-backed chat
-
-## Install
+Python 3.11 or newer is required.
 
 ```bash
 cd LuqMind
-python -m pip install .
+python -m pip install ".[train]"
+python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes 10
 ```
 
-## Configure
-
-Set these environment variables:
+Start the local API:
 
 ```bash
-export LUQMIND_API_BASE_URL="https://your-provider.example/v1"
-export LUQMIND_API_KEY="your-api-key"
-export LUQMIND_MODEL="your-model-id"
-```
-
-Do not commit API keys. The API key is read from the process environment and is never written to LuqMind memory.
-
-## Run
-
-```bash
-luqmind
-```
-
-Commands:
-
-- `/help`
-- `/status`
-- `/remember <fact>`
-- `/memory [search words]`
-- `/forget <memory-id>`
-- `/clear-context`
-- `/exit`
-
-Ordinary text is sent to the configured API. Without API configuration, the terminal remains available for local research commands and explains that model-backed chat is not configured.
-
-## API compatibility
-
-The client sends JSON to `{LUQMIND_API_BASE_URL}/chat/completions` with `model`, `messages`, and `stream: false`. It expects the common response shape `choices[0].message.content`. Providers may differ; use a compatible endpoint and model identifier.
-
-## Data and privacy
-
-The SQLite database defaults to `~/.luqmind/memory.sqlite3`. Only facts explicitly added with `/remember` are persisted. Chat messages are held in process memory for the current session and sent to the configured inference provider. Review that provider's data policy before sending private information. Use `/forget` to remove a saved fact.
-
-## Research mathematics
-
-For a coordinate tuple (c=(c_1,\ldots,c_n)), the virtual field derives a reproducible scalar from a keyed cryptographic hash:
-
-`V(c;s) = 2(U(H(s || encode(c)))) - 1`
-
-where (H) is BLAKE2b and (U) maps the digest to ([0,1)). This provides deterministic virtual addressing without allocating a dense table. It is not a learned neural weight.
-
-The RCE prototype maintains a compact feature state (z_t). Given normalized feature vector (x_t), reward (r_t\in[0,1]), and step size (\eta\in[0,1]):
-
-`z_(t+1) = normalize((1-eta) z_t + eta*r_t*x_t)`
-
-This is an experimental online state update, not a proven replacement for gradient-based training and not a standalone language model.
-
-## Verify
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-## Production integration boundary
-
-LuqMind deliberately does not proxy API traffic through a LuqMind-hosted server. Applications can use this package directly or wrap it in their own application backend. Never embed a long-lived provider API key in a public web or mobile client; use a trusted backend or short-lived provider-issued credentials for distributed applications.
-
-
-## Own LuqMind API
-
-Install the package and start the API gateway on your own computer:
-
-```bash
-export LUQMIND_API_BASE_URL="https://your-provider.example/v1"
-export LUQMIND_API_KEY="your-upstream-provider-key"
-export LUQMIND_MODEL="provider-model-id"
-export LUQMIND_SERVER_API_KEY="generate-a-random-secret-at-least-24-characters"
+export LUQMIND_ADMIN_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export LUQMIND_MODEL_DIR="artifacts/luqmind"
+export LUQMIND_BIND_HOST="127.0.0.1"
+export LUQMIND_PORT="8787"
 luqmind-server
 ```
 
-The gateway listens on `127.0.0.1:8787` by default. See [API documentation](docs/API.md) and [cross-platform client examples](docs/clients.md). It is an API you run and control, not a hosted service supplied by this repository.
+The API loads LuqMind's own weights. It does not forward prompts to an external AI provider. The optional PyTorch dependency is used for training and inference.
 
-The API advertises 7T virtual address-space and 500B training-token targets as research goals. It does not claim that those parameters have been trained or that those tokens have been processed. The current model response is supplied by the configured inference provider.
+## Six-hour temporary GitHub Actions gateway
+
+Open the repository's Actions tab and run **LuqMind Train and Six-Hour Gateway**. Before running it, add a repository Actions secret named `LUQMIND_ADMIN_KEY` with a random value at least 32 characters long.
+
+The workflow:
+1. Trains the local transformer from `data/*.txt`.
+2. Saves the trained model as a short-retention Actions artifact.
+3. Starts the LuqMind API using those local weights.
+4. Creates a temporary HTTPS tunnel and writes its gateway URL to the workflow summary.
+5. Keeps the gateway online for nearly six hours, until the hosted runner ends.
+
+The URL and API-key database are temporary. The gateway stops when the Actions job ends, and keys created during that session are not a permanent hosted account service. Start a new workflow to create a new gateway session. GitHub-hosted runners are temporary CPU machines; they are not persistent production servers.
+
+## API
+
+All chat endpoints require a generated LuqMind API key in the bearer authorization header. The admin key is only for key management.
+
+- `GET /health`
+- `GET /v1/models`
+- `POST /v1/chat/completions`
+- `GET /v1/keys` — admin only
+- `POST /v1/keys` — admin only
+- `DELETE /v1/keys/{id}` — admin only
+
+Example non-streaming request:
+
+```bash
+curl "$LUQMIND_GATEWAY_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $LUQMIND_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"luqmind-v1","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+Set `"stream": true` to receive Server-Sent Events with incremental `choices[0].delta.content` chunks, followed by `data: [DONE]`.
+
+## Dashboard
+
+The GitHub Pages developer console is published at:
+
+https://luqmaan1007-collab.github.io/LuqBr/
+
+After starting the Actions workflow, copy the temporary gateway URL from its run summary. Enter that URL and the repository's `LUQMIND_ADMIN_KEY` in the dashboard to manage API keys. Create an app key and use it in the streaming chatbot.
+
+The dashboard is static and does not store the admin key or generated app keys in local storage. Do not expose the admin key in app clients, source code, or public logs. A temporary tunnel URL is publicly reachable; API routes are protected by bearer keys.
+
+## Model limitations
+
+The current network is a small byte-level causal transformer with a 257-token vocabulary. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. Training for a few minutes on a GitHub CPU runner does not create a high-capability model. A 7T-parameter model and 500B-token training run require extraordinary distributed compute, memory, storage, energy, data governance, and a much larger training system.
+
+The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model.
+
+## Tests
+
+```bash
+python -m pip install .
+python -m unittest discover -s tests -v
+```
