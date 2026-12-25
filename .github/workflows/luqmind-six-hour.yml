@@ -201,6 +201,14 @@ jobs:
             sleep 2
           done
           test -n "$GATEWAY_URL"
+          printf '{"url":"%s","expires_with_actions_job":true}\\n' "$GATEWAY_URL" > LuqMind/site/gateway.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: LuqMind/site
+      - name: Publish app and live gateway configuration
+        id: pages_deployment
+        uses: actions/deploy-pages@v4
       - name: Keep gateway available for nearly six hours
         run: sleep 21500
       - name: Gateway logs
