@@ -6,6 +6,7 @@ import re
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 MAX_PLUGIN_ZIP = 5_000_000
@@ -130,6 +131,39 @@ def install_zip(encoded):
     _save(registry)
     return {"installed": True, "plugin": manifest, "executed_code": False, "note":"ZIP manifests are declarative. Python or Lua files inside plugin ZIPs are never executed by the gateway."}
 
+
+def _oauth_metadata(endpoint, challenge):
+    parsed = urlparse(endpoint)
+    origin = parsed.scheme + "://" + parsed.netloc
+    marker = 'resource_metadata="'
+    start = (challenge or "").find(marker)
+    resource_url = ""
+    if start >= 0:
+        start += len(marker)
+        end = challenge.find('"', start)
+        if end > start:
+            resource_url = challenge[start:end]
+    if not resource_url:
+        resource_url = origin + "/.well-known/oauth-protected-resource"
+    result = {"resource_metadata_url": resource_url, "authorization_servers": []}
+    try:
+        with urlopen(Request(resource_url, headers={"Accept":"application/json"}), timeout=8) as response:
+            metadata = json.loads(response.read(100_000).decode("utf-8"))
+        servers = metadata.get("authorization_servers", [])
+        if isinstance(servers, list):
+            result["authorization_servers"] = servers
+        if servers:
+            auth = urlparse(servers[0])
+            discovery = auth.scheme + "://" + auth.netloc + "/.well-known/oauth-authorization-server"
+            try:
+                with urlopen(Request(discovery, headers={"Accept":"application/json"}), timeout=8) as response:
+                    result["authorization_metadata"] = json.loads(response.read(100_000).decode("utf-8"))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return result
+
 def connect(plugin_id, url, token=""):
     plugin_id = _valid_id(plugin_id)
     registry = _load()
@@ -142,6 +176,10 @@ def connect(plugin_id, url, token=""):
     try:
         with urlopen(request, timeout=12) as response:
             result = json.loads(response.read(1_000_000).decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code in {401, 403}:
+            return {"connected":False,"auth_required":True,"http_status":exc.code,"www_authenticate":exc.headers.get("WWW-Authenticate",""),"oauth":_oauth_metadata(endpoint,exc.headers.get("WWW-Authenticate",""))}
+        raise ValueError("MCP initialize failed with HTTP " + str(exc.code)) from exc
     except Exception as exc:
         raise ValueError("MCP initialize failed: " + type(exc).__name__ + ": " + str(exc)) from exc
     if not isinstance(result, dict) or result.get("error"):
@@ -167,6 +205,20 @@ def _remote_call(connection, method, params):
         raise RuntimeError(str(result["error"].get("message","Remote MCP error")))
     return result.get("result", {})
 
+
+def bridge_zip_bytes():
+    from io import BytesIO
+    from zipfile import ZIP_DEFLATED, ZipFile
+    source = Path(__file__).resolve().parents[2] / "roblox" / "LuqMindStudioBridge.plugin.lua"
+    if not source.is_file():
+        raise FileNotFoundError("Prebuilt Roblox Studio bridge plugin is missing from this deployment.")
+    manifest = {"manifest_version":1,"id":"roblox-studio-bridge","name":"LuqBot Roblox Studio Bridge","version":"1.0.0","description":"Connect Roblox Studio to the LuqBot MCP gateway.","type":"studio","server":{}}
+    output = BytesIO()
+    with ZipFile(output,"w",ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json",json.dumps(manifest,indent=2))
+        archive.write(source,"LuqBotStudioBridge.plugin.lua")
+    return output.getvalue()
+
 def status():
     registry = _load()
     values = []
@@ -189,7 +241,7 @@ def remote_tools():
                 name = tool.get("name")
                 if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", name):
                     continue
-                result.append({"name":"remote_"+plugin_id.replace("-","_")+"__"+name.replace("-","_"),"description":"Remote MCP "+plugin_id+": "+str(tool.get("description",""))[:500],"inputSchema":tool.get("inputSchema",{"type":"object","properties":{}})})
+                result.append({"name":"remote_"+plugin_id.replace("-","_")+"__"+name,"description":"Remote MCP "+plugin_id+": "+str(tool.get("description",""))[:500],"inputSchema":tool.get("inputSchema",{"type":"object","properties":{}})})
         except Exception:
             continue
     return result
@@ -199,6 +251,6 @@ def call_remote_tool(tool_name, arguments):
     for plugin_id, connection in registry["connections"].items():
         prefix = "remote_"+plugin_id.replace("-","_")+"__"
         if tool_name.startswith(prefix):
-            remote_name = tool_name[len(prefix):].replace("_","-")
+            remote_name = tool_name[len(prefix):]
             return _remote_call(connection, "tools/call", {"name":remote_name,"arguments":arguments})
     raise ValueError("Remote MCP tool is no longer connected.")
