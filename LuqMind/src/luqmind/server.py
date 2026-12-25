@@ -107,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             "You are LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
             '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
-            "Work iteratively: inspect workspace, create files, validate, fix reported errors, then package a ZIP. "
+            Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         history = [{"role": "system", "content": planner_system}] + messages
         completed = 0
-        for step in range(6):
+        for step in range(12):
             raw = "".join(self.server.model.stream(history, token_limit)).strip()
             candidate = raw
             if "```" in candidate:
