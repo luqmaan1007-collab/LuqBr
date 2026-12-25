@@ -17,6 +17,7 @@ from .mcp import call_tool, list_tools
 from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
+from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d
 
 MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -209,7 +210,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local", "capabilities": ["chat", "streaming", "mcp", "polygon-mesh", "roblox-scene", "zip", "sandbox", "file-uploads", "image-ocr-optional"]})
+            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
+            return
+        if path == "/v1/capabilities":
+            self._json(200, {"model": "luqmind-v1", "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
             return
         if path == "/auth/me":
             token = self._bearer()
@@ -349,7 +353,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
             return
-        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
+        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -361,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(requested_tokens, bool) or not isinstance(requested_tokens, int) or requested_tokens < 1:
                 raise ValueError("max_tokens must be a positive integer")
             requested_tokens = min(requested_tokens, 512)
-            if path in {"/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
+            if path in {"/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/sandbox/exec", "/mcp"}:
                 messages = []
             else:
                 messages = self._messages(payload) if path in {"/v1/chat/completions", "/v1/agent/runs"} else []
@@ -395,6 +399,37 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": str(exc)}], "isError": True}})
                 return
             self._json(200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Method not found"}})
+            return
+        if path == "/v1/vision/analyze":
+            try:
+                result = analyze_image(payload.get("image_base64", ""), payload.get("mime_type", "image/png"), payload.get("prompt", "Describe this image accurately."))
+                self._json(200, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "vision_error"}})
+            return
+        if path == "/v1/media/images":
+            try:
+                self._json(200, generate_image(payload.get("prompt", ""), payload.get("size", "1024x1024")))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "image_generation_error"}})
+            return
+        if path == "/v1/media/video":
+            try:
+                self._json(200, generate_video(payload.get("prompt", ""), payload.get("options", {})))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "video_generation_error"}})
+            return
+        if path == "/v1/media/audio":
+            try:
+                self._json(200, generate_audio(payload.get("text", ""), payload.get("voice", "alloy"), payload.get("format", "mp3")))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "audio_generation_error"}})
+            return
+        if path == "/v1/3d/generate":
+            try:
+                self._json(200, generate_3d(payload.get("prompt", ""), payload.get("options", {})))
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "3d_generation_error"}})
             return
         if path == "/v1/uploads":
             try:
