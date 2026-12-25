@@ -49,7 +49,11 @@ All chat endpoints require a generated LuqMind API key in the bearer authorizati
 - `POST /v1/chat/completions` — supports streaming and per-request `max_tokens` (capped at 512)
 - `POST /v1/uploads` and `GET /v1/uploads/{id}` — image and text/code upload
 - `POST /v1/files` and `GET /v1/files/{id}` — ZIP packaging and download
-- `POST /v1/3d/mesh` — polygon mesh package
+- `GET /v1/capabilities` — configured model-provider and agent capabilities
+- `POST /v1/vision/analyze` — vision-provider image understanding
+- `POST /v1/media/images`, `/v1/media/video`, `/v1/media/audio` — generation-provider adapters
+- `POST /v1/3d/generate` — learned 3D provider adapter
+- `POST /v1/3d/mesh` — deterministic procedural polygon mesh package
 - `POST /v1/roblox/scene` — Roblox scene/importer package
 - `POST /v1/sandbox/exec` — restricted offline workspace
 - `POST /mcp` — MCP JSON-RPC tools
