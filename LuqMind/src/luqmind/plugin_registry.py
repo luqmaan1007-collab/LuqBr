@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 MAX_PLUGIN_ZIP = 5_000_000
 MAX_PLUGIN_FILES = 50
+REGISTRY_VERSION = 1
 
 def _root():
     path = Path(os.getenv("LUQMIND_PLUGIN_STORE", "artifacts/plugin-store")).expanduser()
