@@ -74,6 +74,106 @@ def _validate_mesh(mesh):
         checked_faces.append(indices)
     return checked_vertices, checked_faces
 
+
+def generate_polygon_mesh(prompt, preset=None):
+    text = str(prompt).lower()
+    mode = str(preset or "").lower()
+    if mode in {"", "procedural"}:
+        if any(word in text for word in ("sword", "blade", "weapon")):
+            mode = "sword"
+        elif any(word in text for word in ("tree", "plant", "forest")):
+            mode = "tree"
+        elif any(word in text for word in ("crystal", "gem", "diamond")):
+            mode = "crystal"
+        elif any(word in text for word in ("character", "person", "robot", "avatar")):
+            mode = "character"
+        elif "low" in text:
+            mode = "low_poly"
+        else:
+            mode = "procedural"
+    vertices = []
+    faces = []
+    def box(center, size):
+        cx, cy, cz = center
+        sx, sy, sz = [value / 2 for value in size]
+        base = len(vertices)
+        vertices.extend([
+            [cx-sx,cy-sy,cz-sz],[cx+sx,cy-sy,cz-sz],[cx+sx,cy+sy,cz-sz],[cx-sx,cy+sy,cz-sz],
+            [cx-sx,cy-sy,cz+sz],[cx+sx,cy-sy,cz+sz],[cx+sx,cy+sy,cz+sz],[cx-sx,cy+sy,cz+sz]
+        ])
+        faces.extend([[base+i for i in face] for face in [(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]])
+    def sphere(center, scale, segments=16, rings=10):
+        cx, cy, cz = center
+        rx, ry, rz = scale
+        base = len(vertices)
+        vertices.append([cx,cy+ry,cz])
+        for ring in range(1, rings):
+            phi = 3.141592653589793 * ring / rings
+            for segment in range(segments):
+                theta = 2 * 3.141592653589793 * segment / segments
+                vertices.append([cx+rx*__import__("math").sin(phi)*__import__("math").cos(theta),cy+ry*__import__("math").cos(phi),cz+rz*__import__("math").sin(phi)*__import__("math").sin(theta)])
+        bottom = len(vertices)
+        vertices.append([cx,cy-ry,cz])
+        for segment in range(segments):
+            nxt = (segment + 1) % segments
+            faces.append([base, base+1+segment, base+1+nxt])
+        for ring in range(rings-2):
+            start = base + 1 + ring*segments
+            next_start = start + segments
+            for segment in range(segments):
+                nxt = (segment + 1) % segments
+                faces.append([start+segment,next_start+segment,next_start+nxt,start+nxt])
+        last = base + 1 + (rings-2)*segments
+        for segment in range(segments):
+            nxt = (segment + 1) % segments
+            faces.append([last+segment,bottom,last+nxt])
+    def cylinder(center, radius, depth, segments=12, top_radius=None):
+        import math
+        cx, cy, cz = center
+        top_radius = radius if top_radius is None else top_radius
+        base = len(vertices)
+        for y, rad in ((cy-depth/2,radius),(cy+depth/2,top_radius)):
+            for i in range(segments):
+                angle = 2 * math.pi * i / segments
+                vertices.append([cx+rad*math.cos(angle),y,cz+rad*math.sin(angle)])
+        faces.append([base+i for i in range(segments-1,-1,-1)])
+        faces.append([base+segments+i for i in range(segments)])
+        for i in range(segments):
+            nxt = (i+1) % segments
+            faces.append([base+i,base+nxt,base+segments+nxt,base+segments+i])
+    if mode == "sword":
+        box((0,0,0),(0.16,0.65,0.2))
+        box((0,0.48,0),(0.95,0.12,0.24))
+        sphere((0,-0.43,0),(0.16,0.16,0.16),12,6)
+        base = len(vertices)
+        vertices.extend([[-0.22,0.55,-0.035],[0.22,0.55,-0.035],[0.12,2.25,-0.035],[0,2.7,-0.035],[-0.12,2.25,-0.035],[-0.22,0.55,0.035],[0.22,0.55,0.035],[0.12,2.25,0.035],[0,2.7,0.035],[-0.12,2.25,0.035]])
+        faces.extend([[base+i for i in face] for face in [(0,1,2,3,4),(5,9,8,7,6),(0,5,6,1),(1,6,7,2),(2,7,8,3),(3,8,9,4),(4,9,5,0)]])
+        material = {"base_color":[0.68,0.78,0.9],"roughness":0.2,"metallic":0.88}
+    elif mode == "tree":
+        cylinder((0,0.9,0),0.18,1.8,10)
+        sphere((0,2.0,0),(0.9,1.05,0.9),12,7)
+        sphere((0.55,2.1,0.15),(0.62,0.72,0.62),10,6)
+        sphere((-0.48,2.0,-0.12),(0.62,0.72,0.62),10,6)
+        material = {"base_color":[0.16,0.42,0.2],"roughness":0.86,"metallic":0.0}
+    elif mode == "crystal":
+        cylinder((0,0.8,0),0.62,1.6,8,0.42)
+        cylinder((0,1.95,0),0.42,0.7,8,0.0)
+        material = {"base_color":[0.22,0.72,0.92],"roughness":0.16,"metallic":0.48}
+    elif mode == "character":
+        box((0,0.2,0),(0.9,1.1,0.48))
+        sphere((0,1.05,0),(0.42,0.43,0.42),16,10)
+        box((-0.62,0.25,0),(0.3,1.0,0.34))
+        box((0.62,0.25,0),(0.3,1.0,0.34))
+        box((-0.23,-0.72,0),(0.32,0.9,0.38))
+        box((0.23,-0.72,0),(0.32,0.9,0.38))
+        material = {"base_color":[0.52,0.58,0.68],"roughness":0.58,"metallic":0.12}
+    else:
+        segments = 8 if mode == "low_poly" else 24
+        rings = 5 if mode == "low_poly" else 14
+        sphere((0,0,0),(1.0,1.0,1.0),segments,rings)
+        material = {"base_color":[0.48,0.56,0.68],"roughness":0.42,"metallic":0.18}
+    return {"vertices":vertices,"faces":faces}, material
+
 def create_mesh_asset(name, mesh=None, material=None, prompt="", preset=None):
     if mesh is None:
         mesh, generated_material = generate_polygon_mesh(prompt or name, preset)
