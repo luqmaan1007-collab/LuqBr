@@ -233,8 +233,11 @@ def create_mesh_asset(name, mesh=None, material=None, prompt="", preset=None):
                     "except Exception: bpy.ops.import_scene.obj(filepath=str(source))\n"
                     "for obj in bpy.context.scene.objects:\n"
                     " if obj.type=='MESH':\n"
-                    "  mat=bpy.data.materials.new('LuqMind PBR Surface'); mat.diffuse_color=(%.5f,%.5f,%.5f,1); mat.use_nodes=True\n"
-                    "  bsdf=mat.node_tree.nodes.get('Principled BSDF'); bsdf.inputs['Base Color'].default_value=(%.5f,%.5f,%.5f,1); bsdf.inputs['Roughness'].default_value=%.5f; bsdf.inputs['Metallic'].default_value=%.5f; obj.data.materials.clear(); obj.data.materials.append(mat)\n"
+                    "  bpy.context.view_layer.objects.active=obj; obj.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(island_margin=0.02); bpy.ops.object.mode_set(mode='OBJECT')\n"
+                    "  mat=bpy.data.materials.new('LuqBot Procedural PBR Surface'); mat.diffuse_color=(%.5f,%.5f,%.5f,1); mat.use_nodes=True\n"
+                    "  bsdf=mat.node_tree.nodes.get('Principled BSDF'); bsdf.inputs['Base Color'].default_value=(%.5f,%.5f,%.5f,1); bsdf.inputs['Roughness'].default_value=%.5f; bsdf.inputs['Metallic'].default_value=%.5f\n"
+                    "  nodes=mat.node_tree.nodes; links=mat.node_tree.links; coord=nodes.new('ShaderNodeTexCoord'); noise=nodes.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value=28; noise.inputs['Detail'].default_value=5; links.new(coord.outputs['Generated'],noise.inputs['Vector']); bump=nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value=0.18; bump.inputs['Distance'].default_value=0.035; links.new(noise.outputs['Fac'],bump.inputs['Height']); links.new(bump.outputs['Normal'],bsdf.inputs['Normal'])\n"
+                    "  obj.data.materials.clear(); obj.data.materials.append(mat)\n"
                     "bpy.ops.wm.save_as_mainfile(filepath=str(target.with_suffix('.blend')))\n"
                     "bpy.ops.export_scene.gltf(filepath=str(target.with_suffix('.glb')), export_format='GLB')\n"
                     % (*color, *color, roughness, metallic),
