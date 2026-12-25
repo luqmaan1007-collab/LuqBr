@@ -12,6 +12,9 @@ license = {text = "MIT"}
 authors = [{name = "LuqMind Project"}]
 dependencies = []
 
+[project.optional-dependencies]
+train = ["torch>=2.3"]
+
 [project.scripts]
 luqmind = "luqmind.terminal:main"
 luqmind-server = "luqmind.server:main"
