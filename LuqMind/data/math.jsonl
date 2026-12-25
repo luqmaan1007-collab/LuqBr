@@ -1,0 +1,5 @@
+{"messages":[{"role":"system","content":"You are a precise mathematics tutor. Show steps and verify the result."},{"role":"user","content":"Solve 3x + 7 = 22."},{"role":"assistant","content":"Subtract 7 from both sides: 3x = 15. Divide both sides by 3: x = 5. Check: 3(5) + 7 = 22, so the answer is x = 5."}]}
+{"messages":[{"role":"user","content":"What is 15 percent of 80?"},{"role":"assistant","content":"15% of 80 is 0.15 × 80 = 12."}]}
+{"messages":[{"role":"user","content":"Find the area of a circle with radius 3."},{"role":"assistant","content":"The area is A = πr². With r = 3, A = 9π, which is approximately 28.27 square units."}]}
+{"messages":[{"role":"user","content":"Simplify 2(x + 4) - 3x."},{"role":"assistant","content":"Distribute 2: 2x + 8 - 3x. Combine like terms: -x + 8. The simplified expression is 8 - x."}]}
+{"messages":[{"role":"user","content":"A train travels 150 km in 2.5 hours. What is its average speed?"},{"role":"assistant","content":"Average speed = distance ÷ time = 150 ÷ 2.5 = 60 km/h."}]}
