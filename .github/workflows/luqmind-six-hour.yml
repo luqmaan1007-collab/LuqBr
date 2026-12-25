@@ -1,4 +1,4 @@
-name: LuqMind Train and Six-Hour Gateway
+name: LuqMind Virtual Storage Training
 
 on:
   push:
@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       training_minutes:
-        description: Minutes to train the experimental local model
+        description: CPU prototype training duration
         required: true
-        default: "10"
+        default: "30"
         type: choice
         options:
           - "5"
@@ -54,21 +54,34 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: LuqMind/pyproject.toml
+      - name: Provision virtual training volume
+        run: |
+          sudo truncate -s 64G /tmp/luqmind-training.img
+          sudo mkfs.ext4 -F -m 0 -E lazy_itable_init=1,lazy_journal_init=1 /tmp/luqmind-training.img
+          sudo mkdir -p /mnt/luqmind-training
+          sudo mount -o loop /tmp/luqmind-training.img /mnt/luqmind-training
+          sudo chown "$USER":"$USER" /mnt/luqmind-training
+          mkdir -p /mnt/luqmind-training/data /mnt/luqmind-training/artifacts/luqmind
+          cp -a data/. /mnt/luqmind-training/data/
+          df -h /mnt/luqmind-training
+          printf 'Virtual volume capacity: 64 GiB\\n'
+          printf 'Physical runner free space: '
+          df -h / | awk 'NR==2 {print $4}'
       - name: Install experimental training runtime
         run: |
           python -m pip install --upgrade pip
           python -m pip install '.[train]'
-      - name: Train the small reference model
+      - name: Train reference model on CPU or available accelerator
         env:
-          TRAINING_MINUTES: ${{ inputs.training_minutes || '10' }}
+          TRAINING_MINUTES: ${{ inputs.training_minutes || '30' }}
         run: |
-          python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
-      - name: Verify model artifact and report actual scale
+          python -m luqmind.train --data-dir /mnt/luqmind-training/data --output-dir /mnt/luqmind-training/artifacts/luqmind --minutes "$TRAINING_MINUTES"
+      - name: Verify checkpoint and report measured progress
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          root = Path("artifacts/luqmind")
+          root = Path("/mnt/luqmind-training/artifacts/luqmind")
           weights = root / "model.pt"
           metadata = json.loads((root / "model.json").read_text())
           if not weights.is_file() or weights.stat().st_size == 0:
@@ -81,18 +94,22 @@ jobs:
               "device": metadata["device"],
               "target_parameters": 4000000000000,
               "target_tokens": 2000000000000,
-              "target_achieved": False
+              "parameter_target_reached": metadata["parameter_count"] >= 4000000000000,
+              "token_target_reached": metadata["training_tokens_processed"] >= 2000000000000,
+              "virtual_volume_capacity_gib": 64,
+              "virtual_volume_is_physical_storage": False
           }
           print(json.dumps(summary, indent=2))
           with open("${GITHUB_STEP_SUMMARY}", "a") as stream:
-              stream.write("## LuqMind experimental training\n\n")
-              stream.write("A real small reference-model training run completed. This is not the 4T/2T target.\n\n")
-              stream.write("```json\n" + json.dumps(summary, indent=2) + "\n```\n")
+              stream.write("## LuqMind training result\\n\\n")
+              stream.write("The virtual volume is a sparse disk image backed by the runner's real disk. It does not create physical storage or compute capacity.\\n\\n")
+              stream.write("```json\\n" + json.dumps(summary, indent=2) + "\\n```\\n")
           PY
+          du -sh /mnt/luqmind-training/artifacts/luqmind
       - uses: actions/upload-artifact@v4
         with:
           name: luqmind-reference-checkpoint
-          path: LuqMind/artifacts/luqmind/
+          path: /mnt/luqmind-training/artifacts/luqmind/
           if-no-files-found: error
           retention-days: 7
       - name: Check optional gateway secret
@@ -107,6 +124,11 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "Training completed. Gateway skipped because LUQMIND_ADMIN_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Unmount virtual training volume
+        if: always()
+        working-directory: .
+        run: |
+          sudo umount /mnt/luqmind-training 2>/dev/null || true
 
   serve-gateway:
     needs: train-model
@@ -159,7 +181,6 @@ jobs:
           for attempt in $(seq 1 90); do
             GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
             if [ -n "$GATEWAY_URL" ]; then
-              echo "LUQMIND_GATEWAY_URL=$GATEWAY_URL" >> "$GITHUB_ENV"
               echo "## LuqMind temporary gateway" >> "$GITHUB_STEP_SUMMARY"
               echo "$GATEWAY_URL" >> "$GITHUB_STEP_SUMMARY"
               echo "The gateway ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
