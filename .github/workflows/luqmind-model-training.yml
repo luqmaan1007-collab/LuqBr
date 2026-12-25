@@ -1,0 +1,65 @@
+name: LuqMind model training
+
+on:
+  workflow_dispatch:
+    inputs:
+      language_steps:
+        description: Language model training steps
+        required: true
+        default: "700"
+      geometry_steps:
+        description: 3D point-cloud training steps
+        required: true
+        default: "1200"
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/training/**"
+      - ".github/workflows/luqmind-model-training.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  train-language:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip torch
+      - name: Train LuqMind language checkpoint
+        run: python LuqMind/training/train_luqmind.py --steps "${{ inputs.language_steps || '700' }}" --output artifacts/luqmind-checkpoint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-language-checkpoint
+          path: artifacts/luqmind-checkpoint/
+          if-no-files-found: error
+          retention-days: 30
+
+  train-geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install --upgrade pip torch
+      - name: Train LuqMind 3D model and create sample
+        run: |
+          python LuqMind/training/train_3d.py --steps "${{ inputs.geometry_steps || '1200' }}" --output artifacts/luqmind-3d
+          python LuqMind/training/generate_3d.py --checkpoint artifacts/luqmind-3d --output artifacts/generated/sample.obj
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-3d-model-and-sample
+          path: |
+            artifacts/luqmind-3d/
+            artifacts/generated/
+          if-no-files-found: error
+          retention-days: 30
