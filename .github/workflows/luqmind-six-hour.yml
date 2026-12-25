@@ -1,0 +1,103 @@
+name: LuqMind Train and Six-Hour Gateway
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_minutes:
+        description: Minutes to train the local prototype before gateway startup
+        required: true
+        default: "10"
+        type: choice
+        options:
+          - "5"
+          - "10"
+          - "20"
+          - "30"
+      max_tokens:
+        description: Maximum generated tokens per chat response
+        required: true
+        default: "160"
+        type: choice
+        options:
+          - "80"
+          - "160"
+          - "256"
+          - "512"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqmind-temporary-gateway
+  cancel-in-progress: true
+
+jobs:
+  train-and-serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        working-directory: LuqMind
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install local model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install torch
+      - name: Train LuqMind from repository data
+        env:
+          TRAINING_MINUTES: ${{ inputs.training_minutes }}
+        run: |
+          python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes "$TRAINING_MINUTES"
+      - name: Install temporary HTTPS tunnel
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+      - name: Start local LuqMind gateway
+        env:
+          LUQMIND_BACKEND: local
+          LUQMIND_MODEL_DIR: artifacts/luqmind
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_BIND_HOST: 127.0.0.1
+          LUQMIND_PORT: "8787"
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens }}
+          LUQMIND_CORS_ORIGIN: "*"
+        run: |
+          test "${#LUQMIND_ADMIN_KEY}" -ge 32
+          nohup python -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8787/health
+      - name: Publish temporary HTTPS gateway
+        run: |
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          for attempt in $(seq 1 90); do
+            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
+            if [ -n "$GATEWAY_URL" ]; then
+              echo "LUQMIND_GATEWAY_URL=$GATEWAY_URL" >> "$GITHUB_ENV"
+              echo "## LuqMind temporary gateway" >> "$GITHUB_STEP_SUMMARY"
+              echo "$GATEWAY_URL" >> "$GITHUB_STEP_SUMMARY"
+              echo "The gateway is temporary and ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+            sleep 2
+          done
+          test -n "${GATEWAY_URL:-}"
+      - name: Keep gateway available for the six-hour runner window
+        run: |
+          echo "Gateway: $LUQMIND_GATEWAY_URL"
+          echo "The hosted runner is temporary. The job ends at the six-hour limit."
+          sleep 21000
+      - name: Gateway logs
+        if: always()
+        run: |
+          cat /tmp/luqmind-gateway.log || true
+          tail -n 100 /tmp/luqmind-tunnel.log || true
