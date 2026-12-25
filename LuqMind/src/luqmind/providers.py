@@ -72,6 +72,9 @@ def generate_video(prompt, options=None):
     return _post(endpoint, key, payload, 600)
 
 def generate_3d(prompt, options=None):
+    if os.getenv("LUQMIND_3D_MODEL_PATH", "").strip() or os.path.isdir("artifacts/luqmind-3d"):
+        from .learned_3d import generate_learned_3d
+        return generate_learned_3d(prompt)
     endpoint, key, model = _config("three_d")
     payload = {"prompt": str(prompt)[:8000], "options": options if isinstance(options, dict) else {}}
     if model:
