@@ -9,7 +9,8 @@ class FakeModel:
     metadata = {
         "parameter_count": 1234,
         "training_bytes": 2048,
-        "training_steps": 10
+        "training_steps": 10,
+        "training_tokens_processed": 640
     }
 
     def stream(self, messages, max_tokens):
@@ -61,7 +62,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(model["parameter_target"], 7_000_000_000_000)
         self.assertEqual(model["trained_parameter_count"], 1234)
         self.assertEqual(model["training_token_target"], 500_000_000_000)
-        self.assertEqual(model["verified_training_tokens"], 0)
+        self.assertEqual(model["verified_training_tokens"], 640)
         self.assertFalse(model["external_model_provider"])
 
     def test_create_list_and_revoke_api_key(self):
