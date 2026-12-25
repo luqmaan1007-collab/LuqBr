@@ -74,7 +74,11 @@ def _validate_mesh(mesh):
         checked_faces.append(indices)
     return checked_vertices, checked_faces
 
-def create_mesh_asset(name, mesh, material=None):
+def create_mesh_asset(name, mesh=None, material=None, prompt="", preset=None):
+    if mesh is None:
+        mesh, generated_material = generate_polygon_mesh(prompt or name, preset)
+        if material is None:
+            material = generated_material
     vertices, faces = _validate_mesh(mesh)
     asset_id = secrets.token_hex(16)
     slug = _safe_name(name)
