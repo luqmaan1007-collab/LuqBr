@@ -1,40 +1,40 @@
 # LuqMind Developer Console
 
-The static developer console is published with GitHub Pages and provides gateway connection, API key creation and revocation, a chat playground, and cross-platform request examples.
+The static developer console is published with GitHub Pages. It supports gateway connection, API-key creation and revocation, a streaming chat playground, and cross-platform request examples.
 
-## Run the gateway
+## Launch the temporary GitHub Actions gateway
 
-Install LuqMind and configure an OpenAI-compatible inference provider:
+Before running the workflow, create a repository Actions secret named `LUQMIND_ADMIN_KEY` with a random value of at least 32 characters.
 
-```bash
-cd LuqMind
-python -m pip install .
-export LUQMIND_API_BASE_URL="https://YOUR_PROVIDER/v1"
-export LUQMIND_API_KEY="YOUR_PROVIDER_KEY"
-export LUQMIND_MODEL="YOUR_PROVIDER_MODEL"
-export LUQMIND_ADMIN_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-export LUQMIND_BIND_HOST="0.0.0.0"
-export LUQMIND_PORT="8787"
-export LUQMIND_CORS_ORIGIN="https://luqmaan1007-collab.github.io"
-luqmind-server
-```
+Open Actions → **LuqMind Train and Six-Hour Gateway** → **Run workflow**. The workflow trains the local byte-level transformer from `LuqMind/data/*.txt`, stores the checkpoint as a short-retention artifact, starts the API with those weights, and creates a temporary HTTPS URL. The URL appears in the serving job's summary.
 
-The admin key controls API-key creation, listing, and revocation. Keep it only on the gateway host. The gateway stores only SHA-256 hashes of issued API keys in `~/.luqmind/api_keys.sqlite3`. A newly created key is returned once. Store client keys in an OS secure store or a backend secret manager.
+The serving job runs on a temporary GitHub-hosted CPU runner for nearly six hours. The service, generated API keys, and tunnel URL stop being available when that job ends. It is not permanent hosting.
 
-For local-only testing, use `LUQMIND_BIND_HOST=127.0.0.1` and set `LUQMIND_CORS_ORIGIN` to the exact origin of your local dashboard. For a remote gateway, put it behind HTTPS, authentication-aware rate limiting, firewall rules, and a reverse proxy. Do not expose the development HTTP server directly to the public internet.
+## Connect the console
 
-## API key management
+1. Open the published Pages dashboard.
+2. Copy the HTTPS gateway URL from the workflow run summary.
+3. Enter the URL and the repository's `LUQMIND_ADMIN_KEY` in the gateway connection panel.
+4. Create an app key in the key manager.
+5. Enter that app key in the streaming chatbot.
 
-- `POST /v1/keys` with admin bearer authentication and JSON `{"name":"My app"}` creates a key.
-- `GET /v1/keys` lists key metadata, never secret values.
-- `DELETE /v1/keys/{id}` revokes a key.
-- `POST /v1/chat/completions` accepts an issued key.
-- `GET /v1/models` lists the API model metadata.
+The admin key controls key creation, listing, and revocation. Keep it private. The server stores only SHA-256 hashes of issued app keys. A newly created key is returned once and cannot be recovered later.
 
-## GitHub Actions
+## API endpoints
 
-The Pages workflow publishes the static dashboard. Add the gateway URL and admin key as repository or environment secrets only if a workflow genuinely needs them. Never inject either secret into the static Pages build: all content published by Pages is public.
+- `GET /health`
+- `GET /v1/models`
+- `POST /v1/chat/completions`
+- `GET /v1/keys` — admin only
+- `POST /v1/keys` — admin only
+- `DELETE /v1/keys/{id}` — admin only
+
+Set `"stream": true` for Server-Sent Events. Stream chunks contain `choices[0].delta.content` and finish with `data: [DONE]`.
+
+## Security
+
+The temporary tunnel URL is publicly reachable. API routes require bearer keys. Never put the admin key in an app, frontend bundle, source control, or public log. Use generated app keys for client access and a trusted backend for public production applications. The Actions runner is temporary and is not a production hosting service.
 
 ## Model status
 
-The 7-trillion-parameter and 500-billion-token values remain research targets. The current gateway forwards requests to the configured upstream model provider. It does not contain independently trained LuqMind weights or a verified training corpus.
+The current gateway loads LuqMind's own locally trained byte-level causal transformer. It does not forward prompts to an external AI model provider or download a pretrained model. The current model is a small prototype; the 7-trillion-parameter and 500-billion-token goals are not achieved. The API reports the actual parameter count and recorded training metadata from the checkpoint.
