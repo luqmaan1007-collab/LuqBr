@@ -237,6 +237,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._json(200, {"user": user})
             return
+        if path == "/v1/plugins/roblox-studio-bridge.zip":
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
+                return
+            try:
+                body = plugin_registry.bridge_zip_bytes()
+                self._headers(200, "application/zip", len(body))
+                self.send_header("Content-Disposition", 'attachment; filename="LuqBotStudioBridge.zip"')
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                self._json(500, {"error": {"message": str(exc), "type": "plugin_package_error"}})
+            return
         if path.startswith("/v1/uploads/"):
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
