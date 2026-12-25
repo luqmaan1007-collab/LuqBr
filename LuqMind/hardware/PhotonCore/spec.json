@@ -1,13 +1,15 @@
 {
   "name": "LuqMind PhotonCore",
-  "status": "research_prototype_design",
+  "status": "research_architecture",
   "production_ready": false,
   "targets": {
     "parameters": 4000000000000,
-    "training_tokens": 400000000000,
+    "training_tokens": 2000000000000,
     "compute_datapath": "photonic",
-    "gpu_required_for_photonic_datapath": false,
-    "cpu_required_for_photonic_datapath": false
+    "gpu_required_for_model_tensor_compute": false,
+    "cpu_required_for_model_tensor_compute": false,
+    "control_compute": "dedicated_custom_asic",
+    "token_ingest": "dedicated_data_plane"
   },
   "architecture": {
     "optical_source": "coherent_wavelength_multiplexed_laser_bank",
@@ -15,18 +17,29 @@
     "linear_algebra": "programmable_mach_zehnder_interferometer_meshes",
     "parallelism": "wavelength_division_multiplexing",
     "detection": "balanced_photodetectors",
-    "memory": "distributed_nonvolatile_checkpoint_and_weight_storage",
-    "control": "dedicated_embedded_or_custom_control_logic",
-    "interconnect": "fiber_backplane_and_optical_switching"
+    "nonlinear_and_attention": "dedicated_mixed_signal_custom_asic_blocks",
+    "optimizer": "dedicated_gradient_accumulation_and_optimizer_asic",
+    "memory": "distributed_nonvolatile_weights_optimizer_state_and_checkpoint_storage",
+    "control": "dedicated_embedded_and_custom_logic",
+    "interconnect": "fiber_backplane_and_optical_switching",
+    "token_accounting": "signed_shard_manifests_and_checkpoint_bound_ledger"
+  },
+  "verified_token_policy": {
+    "count_after": "successful_training_step_and_durable_checkpoint_ledger_commit",
+    "exclude": ["downloaded_only", "tokenized_only", "queued", "failed", "replayed", "rejected", "padding"],
+    "require": ["dataset_hash", "tokenizer_version", "shard_id", "completed_step", "checkpoint_sha256", "validation_status"]
   },
   "required_validation": [
     "optical_mesh_numerical_error",
     "forward_and_backward_transformer_accuracy",
+    "attention_and_nonlinear_block_accuracy",
+    "optimizer_convergence",
     "phase_and_thermal_drift",
     "calibration_stability",
     "end_to_end_energy_per_useful_operation",
     "sustained_training_throughput",
     "checkpoint_integrity",
+    "token_ledger_audit",
     "fault_recovery",
     "laser_and_electrical_safety"
   ],
@@ -34,6 +47,6 @@
     "fabricated": false,
     "hardware_benchmarked": false,
     "4t_parameters_trained": false,
-    "400b_tokens_processed": false
+    "2t_tokens_processed": false
   }
 }
