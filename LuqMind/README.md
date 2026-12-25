@@ -2,7 +2,7 @@
 
 LuqMind is an independent experimental language-model project with its own byte-level tokenizer, causal transformer, training script, local inference runtime, API-key manager, and OpenAI-compatible chat API.
 
-The current model is a small prototype trained from the text files in `data/`. It is not a 7-trillion-parameter model and it has not processed 500 billion training tokens. Those remain long-term research targets. The API reports the actual parameter count and training metadata from the model artifact.
+The current model is a small prototype trained from the text files in `data/`. The research targets are 4 trillion learned parameters and 2 trillion verified training tokens. Neither target has been achieved. The API reports the actual parameter count and training metadata from the model artifact. Verified training totals are tracked separately and require checkpoint and dataset hashes.
 
 ## Local setup
 
@@ -73,9 +73,9 @@ The dashboard is static and does not store the admin key or generated app keys i
 
 ## Model limitations
 
-The current network is a small byte-level causal transformer with a 257-token vocabulary. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. Training for a few minutes on a GitHub CPU runner does not create a high-capability model. A 7T-parameter model and 500B-token training run require extraordinary distributed compute, memory, storage, energy, data governance, and a much larger training system.
+The current network is a small byte-level causal transformer with a 257-token vocabulary. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
 
-The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model.
+The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model. PhotonCore currently includes a NumPy optical-compute simulator and a hardware interface contract; no photonic hardware is connected or fabricated. The simulator is not a CPU/GPU-free production accelerator.
 
 ## Tests
 
