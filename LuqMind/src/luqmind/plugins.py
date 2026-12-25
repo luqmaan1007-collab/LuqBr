@@ -7,7 +7,11 @@ def _plugin_root():
     configured = os.getenv("LUQMIND_PLUGIN_DIR", "").strip()
     if configured:
         return Path(configured).expanduser().resolve()
-    return Path(__file__).resolve().parents[2] / "plugins"
+    source_root = Path(__file__).resolve().parents[2] / "plugins"
+    if source_root.is_dir():
+        return source_root
+    working_root = Path.cwd() / "plugins"
+    return working_root
 
 def load_plugins():
     if os.getenv("LUQMIND_ENABLE_LOCAL_PLUGINS", "0") != "1":
