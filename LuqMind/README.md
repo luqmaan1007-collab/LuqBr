@@ -89,3 +89,20 @@ python -m unittest discover -s tests -v
 ## Production integration boundary
 
 LuqMind deliberately does not proxy API traffic through a LuqMind-hosted server. Applications can use this package directly or wrap it in their own application backend. Never embed a long-lived provider API key in a public web or mobile client; use a trusted backend or short-lived provider-issued credentials for distributed applications.
+
+
+## Own LuqMind API
+
+Install the package and start the API gateway on your own computer:
+
+```bash
+export LUQMIND_API_BASE_URL="https://your-provider.example/v1"
+export LUQMIND_API_KEY="your-upstream-provider-key"
+export LUQMIND_MODEL="provider-model-id"
+export LUQMIND_SERVER_API_KEY="generate-a-random-secret-at-least-24-characters"
+luqmind-server
+```
+
+The gateway listens on `127.0.0.1:8787` by default. See [API documentation](docs/API.md) and [cross-platform client examples](docs/clients.md). It is an API you run and control, not a hosted service supplied by this repository.
+
+The API advertises 7T virtual address-space and 500B training-token targets as research goals. It does not claim that those parameters have been trained or that those tokens have been processed. The current model response is supplied by the configured inference provider.
