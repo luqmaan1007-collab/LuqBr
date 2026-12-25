@@ -52,11 +52,18 @@ local function makePart(spec)
     local part = Instance.new("Part")
     part.Name = tostring(spec.name or "LuqMindPart")
     part.Anchored = spec.anchored ~= false
-    part.Size = Vector3.new(math.clamp(tonumber(spec.sx) or 4, 0.2, 512), math.clamp(tonumber(spec.sy) or 2, 0.2, 512), math.clamp(tonumber(spec.sz) or 4, 0.2, 512))
-    part.Position = Vector3.new(tonumber(spec.x) or 0, tonumber(spec.y) or 4, tonumber(spec.z) or 0)
+    local size = spec.size or {spec.sx or 4, spec.sy or 2, spec.sz or 4}
+    local position = spec.position or {spec.x or 0, spec.y or 4, spec.z or 0}
+    part.Size = Vector3.new(math.clamp(tonumber(size[1]) or 4, 0.2, 512), math.clamp(tonumber(size[2]) or 2, 0.2, 512), math.clamp(tonumber(size[3]) or 4, 0.2, 512))
+    part.Position = Vector3.new(tonumber(position[1]) or 0, tonumber(position[2]) or 4, tonumber(position[3]) or 0)
+    local rotation = spec.rotation or {0, 0, 0}
+    part.Orientation = Vector3.new(tonumber(rotation[1]) or 0, tonumber(rotation[2]) or 0, tonumber(rotation[3]) or 0)
+    local shapes = {Block = Enum.PartType.Block, Ball = Enum.PartType.Ball, Cylinder = Enum.PartType.Cylinder, Wedge = Enum.PartType.Wedge}
+    part.Shape = shapes[spec.shape or "Block"] or Enum.PartType.Block
     local color = spec.color or {0.5, 0.5, 0.5}
     part.Color = Color3.new(math.clamp(tonumber(color[1]) or 0.5, 0, 1), math.clamp(tonumber(color[2]) or 0.5, 0, 1), math.clamp(tonumber(color[3]) or 0.5, 0, 1))
-    part.Material = Enum.Material.SmoothPlastic
+    local material = Enum.Material:FindFirstChild(tostring(spec.material or "SmoothPlastic"))
+    part.Material = material or Enum.Material.SmoothPlastic
     part.Parent = workspace
     return part
 end
