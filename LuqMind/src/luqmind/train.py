@@ -1,6 +1,5 @@
 import argparse
 import json
-import math
 import random
 import time
 from pathlib import Path
@@ -8,14 +7,30 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from .tokenizer import FIM_SUFFIX, IM_END, IM_SEP, IM_START, VOCAB_SIZE
+
+def encode_conversation(messages):
+    tokens = []
+    for index, message in enumerate(messages):
+        role = message["role"]
+        if role not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
+            raise ValueError("Each message needs a supported role and string content")
+        tokens.extend((IM_START, *role.encode("ascii"), IM_SEP))
+        tokens.extend(message["content"].strip().encode("utf-8"))
+        tokens.append(FIM_SUFFIX if role == "assistant" and index == len(messages) - 1 else IM_END)
+    return tokens
+
 def read_corpus(data_dir):
     root = Path(data_dir)
     encoded = []
     files = 0
     unique_bytes = 0
+    category_counts = {"chat": 0, "code": 0, "math": 0, "other": 0}
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
+        category = path.stem.lower()
+        category = category if category in {"chat", "code", "math"} else "other"
         if path.suffix.lower() == ".txt":
             content = path.read_text(encoding="utf-8", errors="replace").strip()
             if content:
@@ -24,37 +39,34 @@ def read_corpus(data_dir):
                 encoded.append(256)
                 unique_bytes += len(raw)
                 files += 1
+                category_counts[category] += 1
         elif path.suffix.lower() == ".jsonl":
             for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if not line.strip():
                     continue
                 try:
                     record = json.loads(line)
-                except json.JSONDecodeError as exc:
-                    raise SystemExit(f"Invalid JSONL at {path}:{line_number}: {exc}") from exc
-                messages = record.get("messages") if isinstance(record, dict) else None
-                if not isinstance(messages, list) or not messages:
-                    raise SystemExit(f"Expected a non-empty messages array at {path}:{line_number}")
-                parts = []
-                for message in messages:
-                    if not isinstance(message, dict) or message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
-                        raise SystemExit(f"Invalid chat message at {path}:{line_number}")
-                    parts.append(message["role"].capitalize() + ": " + message["content"].strip())
-                raw = ("\n".join(parts) + "\n").encode("utf-8")
-                encoded.extend(raw)
-                encoded.append(256)
-                unique_bytes += len(raw)
+                    messages = record.get("messages") if isinstance(record, dict) else None
+                    if not isinstance(messages, list) or not messages:
+                        raise ValueError("Expected a non-empty messages array")
+                    sample = encode_conversation(messages)
+                except (json.JSONDecodeError, ValueError, KeyError) as exc:
+                    raise SystemExit(f"Invalid conversation at {path}:{line_number}: {exc}") from exc
+                encoded.extend(sample)
+                unique_bytes += sum(len(m["content"].encode("utf-8")) for m in messages)
                 files += 1
+                category_counts[category] += 1
     if unique_bytes < 1024:
         raise SystemExit(f"Training corpus must contain at least 1,024 UTF-8 bytes; found {unique_bytes}")
-    return torch.tensor(encoded, dtype=torch.long), files
+    return torch.tensor(encoded, dtype=torch.long), files, unique_bytes, category_counts
 
 def build_model(config):
     class GPT(nn.Module):
         def __init__(self):
             super().__init__()
             d = config["n_embd"]
-            self.token = nn.Embedding(257, d)
+            vocab = config["vocab_size"]
+            self.token = nn.Embedding(vocab, d)
             self.position = nn.Embedding(config["block_size"], d)
             layer = nn.TransformerEncoderLayer(
                 d_model=d,
@@ -67,7 +79,7 @@ def build_model(config):
             )
             self.layers = nn.TransformerEncoder(layer, num_layers=config["n_layer"])
             self.norm = nn.LayerNorm(d)
-            self.output = nn.Linear(d, 257, bias=False)
+            self.output = nn.Linear(d, vocab, bias=False)
             self.output.weight = self.token.weight
 
         def forward(self, tokens):
@@ -96,9 +108,9 @@ def main():
         raise SystemExit("Invalid model dimensions or training duration")
     torch.manual_seed(20261225)
     random.seed(20261225)
-    data, file_count = read_corpus(args.data_dir)
+    data, file_count, unique_bytes, category_counts = read_corpus(args.data_dir)
     config = {
-        "vocab_size": 257,
+        "vocab_size": VOCAB_SIZE,
         "block_size": args.block_size,
         "n_layer": args.layers,
         "n_head": args.heads,
@@ -119,7 +131,7 @@ def main():
         batch = torch.stack([data[int(offset):int(offset) + args.block_size + 1] for offset in offsets]).to(device)
         inputs, targets = batch[:, :-1], batch[:, 1:]
         logits = model(inputs)
-        loss = nn.functional.cross_entropy(logits.reshape(-1, 257), targets.reshape(-1))
+        loss = nn.functional.cross_entropy(logits.reshape(-1, VOCAB_SIZE), targets.reshape(-1))
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -133,19 +145,21 @@ def main():
     torch.save(model.state_dict(), output / "model.pt")
     metadata = {
         "name": "LuqMind Local Prototype",
-        "architecture": "byte-level causal transformer",
+        "architecture": "byte-level causal transformer with explicit chat tokens",
         "config": config,
+        "special_tokens": {"im_start": IM_START, "im_sep": IM_SEP, "im_end": IM_END, "fim_suffix": FIM_SUFFIX},
         "parameter_count": parameter_count,
         "training_steps": step,
         "batch_size": args.batch_size,
         "training_tokens_processed": step * args.batch_size * args.block_size,
-        "training_bytes": int(len(data)),
+        "training_bytes": unique_bytes,
         "training_files": file_count,
+        "training_categories": category_counts,
         "training_seconds": round(time.monotonic() - started, 2),
         "device": device,
         "external_model_provider": False
     }
-    (output / "model.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    (output / "model.json").write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
     print(json.dumps(metadata), flush=True)
 
 if __name__ == "__main__":
