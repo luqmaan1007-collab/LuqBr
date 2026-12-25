@@ -30,7 +30,7 @@ const $=id=>document.getElementById(id);let gateway="",token=localStorage.getIte
 const cleanUrl=s=>String(s||"").trim().replace(/\/+$/,"");
 function toast(s){$("toast").textContent=s;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),3200)}
 function auth(){return token||apiKey}
-function headers(admin=false){const h={"Content-Type":"application/json"};if(auth())h.Authorization="Bearer "+auth();if(admin&&adminKey)h["X-Admin-Key"]=adminKey;return h}
+function headers(admin=false){const h={"Content-Type":"application/json"};if(admin&&adminKey)h.Authorization="Bearer "+adminKey;else if(auth())h.Authorization="Bearer "+auth();return h}
 async function request(path,opts={}){if(!gateway)throw Error("Gateway URL is not set. Open API Manager.");const res=await fetch(gateway+path,{...opts,headers:{...headers(opts.admin),...(opts.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error?.message||"HTTP "+res.status);return data}
 async function init(){try{const cfg=await fetch("./gateway.json",{cache:"no-store"}).then(r=>r.ok?r.json():null);if(cfg?.url){gateway=cleanUrl(cfg.url);$("gatewayUrl").value=gateway;$("apiStatus").textContent="Gateway auto-loaded from this deployment. Temporary gateway expires with its Actions job."}}catch{}if(!gateway){gateway=cleanUrl(localStorage.getItem("luqmind_gateway")||"");$("gatewayUrl").value=gateway}if(apiKey)$("apiKey").value=apiKey;if(adminKey)$("adminKey").value=adminKey;updateWho();if(gateway)checkHealth()}
 function updateWho(){$("who").textContent=token?"Signed in":apiKey?"API key":"Guest"}
