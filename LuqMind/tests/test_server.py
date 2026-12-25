@@ -6,6 +6,7 @@ from http.client import HTTPConnection
 from luqmind.server import Handler, KeyStore, LuqMindHTTPServer
 
 class FakeModel:
+    calls = []
     metadata = {
         "parameter_count": 1234,
         "training_bytes": 2048,
@@ -88,6 +89,14 @@ class ServerTests(unittest.TestCase):
         status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
         self.assertEqual(status, 200)
         self.assertEqual(payload["choices"][0]["message"]["content"], "LuqMind local response")
+
+    def test_chat_effort_token_budget_is_honored(self):
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True, "max_tokens": 7}
+        self.connection.request("POST", "/v1/chat/completions", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
+        response = self.connection.getresponse()
+        response.read()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(self.server.model.calls[-1], 7)
 
     def test_chat_completions_streams_server_sent_events(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True}
