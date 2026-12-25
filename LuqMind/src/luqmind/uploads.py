@@ -1,0 +1,50 @@
+import base64
+import hashlib
+import json
+import mimetypes
+import secrets
+import shutil
+import subprocess
+from pathlib import Path
+
+TEXT_EXTENSIONS = {".txt", ".md", ".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".yaml", ".yml", ".toml", ".ini", ".lua", ".luau", ".go", ".rs", ".swift", ".html", ".css", ".xml", ".csv", ".log", ".eng", ".sql"}
+
+def save_upload(filename, mime_type, encoded, root, identity):
+    if not isinstance(filename, str) or not filename.strip() or len(filename) > 180:
+        raise ValueError("A valid filename is required")
+    if not isinstance(encoded, str) or len(encoded) > 12_000_000:
+        raise ValueError("Upload exceeds the 8 MB limit")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError("Upload must use valid base64 data") from exc
+    if not data or len(data) > 8_000_000:
+        raise ValueError("Upload must be between 1 byte and 8 MB")
+    ext = Path(filename).suffix.lower()
+    detected = mime_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    if detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS:
+        pass
+    else:
+        raise ValueError("Supported uploads are images and text/code documents")
+    folder = Path(root).expanduser() / hashlib.sha256(str(identity).encode()).hexdigest()[:24]
+    folder.mkdir(parents=True, exist_ok=True)
+    upload_id = secrets.token_hex(16)
+    safe_ext = ext[:12] if ext else ".bin"
+    target = folder / (upload_id + safe_ext)
+    target.write_bytes(data)
+    result = {"id": upload_id, "filename": Path(filename).name, "mime_type": detected, "bytes": len(data), "kind": "image" if detected.startswith("image/") else "text", "download": "/v1/uploads/" + upload_id}
+    if ext in TEXT_EXTENSIONS or detected.startswith("text/") or detected in {"application/json", "application/xml"}:
+        try:
+            result["text"] = data.decode("utf-8-sig")[:50000]
+        except UnicodeDecodeError:
+            result["text"] = ""
+    elif detected.startswith("image/"):
+        tesseract = shutil.which("tesseract")
+        if tesseract:
+            try:
+                proc = subprocess.run([tesseract, str(target), "stdout"], check=True, timeout=20, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                result["ocr_text"] = proc.stdout[:12000]
+            except Exception:
+                result["ocr_text"] = ""
+        result["visual_understanding"] = "OCR text is available when extracted; this checkpoint has no image encoder and cannot interpret image pixels."
+    return result
