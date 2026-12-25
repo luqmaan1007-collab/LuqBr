@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "luqmind"
+version = "1.0.0"
+description = "Local-first agent runtime and virtual-parameter research engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "LuqMind Project"}]
+dependencies = []
+
+[project.scripts]
+luqmind = "luqmind.terminal:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
