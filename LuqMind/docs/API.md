@@ -1,40 +1,38 @@
 # LuqMind API
 
-The LuqMind API is an OpenAI-compatible REST gateway. It runs on a device you control; this project does not provide hosted infrastructure. Model generation is delegated to the configured OpenAI-compatible inference provider. LuqMind does not currently contain its own trained foundation model.
+The LuqMind API loads LuqMind's own locally trained byte-level transformer weights. It does not forward prompts to an external AI model provider. Training and inference require the optional PyTorch dependency.
 
-## Start
-
-Configure the upstream model provider and a separate key for apps connecting to the LuqMind gateway:
+## Train and start locally
 
 ```bash
-export LUQMIND_API_BASE_URL="https://provider.example/v1"
-export LUQMIND_API_KEY="upstream-provider-key"
-export LUQMIND_MODEL="provider-model-id"
-export LUQMIND_SERVER_API_KEY="replace-with-a-random-secret-at-least-24-characters"
-export LUQMIND_BIND_HOST="127.0.0.1"
-export LUQMIND_PORT="8787"
+cd LuqMind
+python -m pip install ".[train]"
+python -m luqmind.train --data-dir data --output-dir artifacts/luqmind --minutes 10
+export LUQMIND_ADMIN_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export LUQMIND_MODEL_DIR="artifacts/luqmind"
 luqmind-server
 ```
 
-The server binds to localhost by default. To allow other devices on your trusted LAN, set `LUQMIND_BIND_HOST=0.0.0.0` and use the computer's private LAN IP from the other device. Do not expose this unaudited development server directly to the public internet. Use HTTPS through a trusted reverse proxy, firewall restrictions, rate limiting, and secret rotation before any public deployment. The API key must never be embedded in a public mobile or web app.
+The server listens on `127.0.0.1:8787` by default.
 
 ## Authentication
 
-All endpoints except `GET /health` require:
+`GET /health` is public. Chat and model routes require an app key created by the admin key manager:
 
-`Authorization: Bearer YOUR_LUQMIND_SERVER_API_KEY`
+`Authorization: Bearer YOUR_LUQMIND_API_KEY`
+
+Key-management routes require the separate `LUQMIND_ADMIN_KEY`.
 
 ## Endpoints
 
-### GET /health
+- `GET /health`
+- `GET /v1/models`
+- `POST /v1/chat/completions`
+- `GET /v1/keys` — admin only
+- `POST /v1/keys` — admin only
+- `DELETE /v1/keys/{id}` — admin only
 
-Returns service health without authentication. It does not reveal provider configuration.
-
-### GET /v1/models
-
-Returns the LuqMind API model identifier and explicitly distinguishes design targets from verified trained state.
-
-### POST /v1/chat/completions
+## Chat completion
 
 Request:
 
@@ -48,28 +46,29 @@ Request:
 }
 ```
 
-Response follows the common chat-completions shape with `choices[0].message.content`. This release does not support streaming; send `stream: false`.
+The non-streaming response uses the common `choices[0].message.content` shape.
 
-## Connect from any platform
+## Streaming
 
-Any platform that can make HTTPS/HTTP requests can use the same API:
-- Android: Kotlin + OkHttp or Android HttpURLConnection
-- iOS/macOS: Swift URLSession
-- Windows: C# HttpClient, PowerShell, or WinHTTP
-- Linux: curl, Python, Go, Rust
-- Web: fetch()
-
-For browser apps, set `LUQMIND_CORS_ORIGIN` to the exact trusted origin, for example `https://app.example.com`. The default origin is `null`. Native clients do not need CORS.
-
-## curl example
+Set `"stream": true` to receive Server-Sent Events. Each content event contains `choices[0].delta.content`; the stream ends with `data: [DONE]`.
 
 ```bash
-curl http://127.0.0.1:8787/v1/chat/completions \
-  -H "Authorization: Bearer $LUQMIND_SERVER_API_KEY" \
+curl -N "$LUQMIND_GATEWAY_URL/v1/chat/completions" \
+  -H "Authorization: Bearer $LUQMIND_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"luqmind-v1","messages":[{"role":"user","content":"Hello"}],"stream":false}'
+  -d '{"model":"luqmind-v1","stream":true,"messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-## Model-scale claims
+## Temporary GitHub Actions gateway
 
-The API reports a 7T virtual address-space target and 500B training-token target as goals only. It reports no verified trained parameter count and zero verified training tokens until a real training pipeline, tokenizer, corpus accounting, and trained checkpoint exist. Virtual addresses and API metadata are not model weights or training evidence.
+Run the **LuqMind Train and Six-Hour Gateway** workflow from the Actions tab. It trains the model, uploads the checkpoint as a short-retention artifact, starts the local gateway on the next runner, and publishes a temporary HTTPS URL through a Cloudflare Quick Tunnel. The gateway URL appears in the Actions run summary.
+
+Set a repository Actions secret named `LUQMIND_ADMIN_KEY` to a random value at least 32 characters long before running the workflow. The gateway and its SQLite API-key database disappear when the hosted runner ends. The job is temporary and not a production hosting service.
+
+## Security
+
+Never put the admin key in an app, frontend bundle, source control, or public log. Use generated app keys for clients, revoke exposed keys, and use a trusted backend for public applications. The temporary tunnel URL is public; bearer authentication protects API routes. The Actions runner is temporary and has no persistent service guarantee.
+
+## Actual model status
+
+The current implementation is a small byte-level causal transformer trained from scratch on `LuqMind/data/*.txt`. The API returns the actual parameter count and training metadata from the checkpoint. The 7T-parameter and 500B-token figures remain targets, not achieved model metrics.
