@@ -55,6 +55,7 @@ All chat endpoints require a generated LuqMind API key in the bearer authorizati
 - `POST /v1/3d/generate` — learned 3D provider adapter
 - `POST /v1/3d/mesh` — deterministic procedural polygon mesh package
 - `POST /v1/roblox/scene` — Roblox scene/importer package
+- `GET /v1/roblox/permissions` and `POST /v1/roblox/execute-luau` — operator-granted permission status and isolated Luau execution
 - `POST /v1/sandbox/exec` — restricted offline workspace
 - `POST /mcp` — MCP JSON-RPC tools
 - `GET /v1/keys` — admin only
