@@ -12,7 +12,7 @@ class LuqMindAgent:
         self.client = OpenAICompatibleClient(config)
         self.messages = [{"role": "system", "content": (
             "You are LuqMind, an assistant operating through the LuqMind V1 agent runtime. "
-            "Be accurate about uncertainty. Do not claim to be a trained 7-trillion-parameter model. "
+            "Be accurate about uncertainty. Do not claim to have reached the 4-trillion-parameter research target or the 2-trillion-token training target. "
             "The VPM and RCE components are experimental research modules."
         )}]
 
