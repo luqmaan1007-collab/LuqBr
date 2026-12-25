@@ -108,12 +108,12 @@ class Handler(BaseHTTPRequestHandler):
             "You are LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
             '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
-            Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
+            "Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
             "If user asks for Roblox, create the scene package and project files as useful. "
-            "If a tool fails, inspect the error and try a safe correction. Maximum six tool calls. "
+            "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Available tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
         history = [{"role": "system", "content": planner_system}] + messages
@@ -161,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         for piece in self.server.model.stream(final_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
-        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed or tool_context else "partial", "tool_count": len(tool_context)})
+        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context)})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
