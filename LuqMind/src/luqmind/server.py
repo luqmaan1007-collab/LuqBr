@@ -18,7 +18,7 @@ from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
 from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d
-from .roblox_permissions import permission_status, execute_luau
+from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
 
 MAX_BODY = 12_000_000
@@ -224,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
                 return
-            self._json(200, permission_status())
+            self._json(200, permission_status(hashlib.sha256(self._bearer().encode()).hexdigest()[:24]))
             return
         if path == "/v1/capabilities":
             self._json(200, {"model": "luqmind-v1", "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
@@ -367,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
             return
-        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/mcp"}:
+        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/v1/roblox/permissions", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -388,6 +388,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         except ValueError as exc:
             self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/roblox/permissions":
+            try:
+                identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
+                result = set_user_permission(identity, payload.get("name", ""), payload.get("choice", "deny"))
+                self._json(200, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "permission_error"}})
             return
         if path == "/v1/plugins/install":
             try:
