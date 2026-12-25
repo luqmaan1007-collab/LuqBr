@@ -248,5 +248,34 @@ def create_roblox_scene(prompt, spec=None):
         })
     asset_id = secrets.token_hex(16)
     scene = {"name": _safe_name(prompt[:48]), "generator": "LuqMind Roblox Scene Builder", "parts": checked}
-    archive = _save_zip(asset_id, {"scene.json": json.dumps(scene, indent=2)}, {"format": "roblox-scene-json", "parts": len(checked)})
-    return {"id": asset_id, "scene": scene, "part_count": len(checked), "download": "/v1/files/" + asset_id, "bytes": archive.stat().st_size}
+    encoded_scene = json.dumps(scene, ensure_ascii=False, indent=2)
+    plugin_script = """local HttpService = game:GetService("HttpService")
+local toolbar = plugin:CreateToolbar("LuqMind")
+local button = toolbar:CreateButton("Insert generated scene", "Insert the LuqMind generated scene into Workspace", "")
+local scene = HttpService:JSONDecode(""" + json.dumps(encoded_scene) + """)
+button.Click:Connect(function()
+    local folder = Instance.new("Folder")
+    folder.Name = scene.name or "LuqMindGenerated"
+    folder.Parent = workspace
+    for _, spec in ipairs(scene.parts) do
+        local part = Instance.new("Part")
+        part.Name = spec.name
+        local shapes = {Block = Enum.PartType.Block, Ball = Enum.PartType.Ball, Cylinder = Enum.PartType.Cylinder, Wedge = Enum.PartType.Wedge}
+        part.Shape = shapes[spec.shape] or Enum.PartType.Block
+        part.Size = Vector3.new(spec.size[1], spec.size[2], spec.size[3])
+        part.Position = Vector3.new(spec.position[1], spec.position[2], spec.position[3])
+        part.Orientation = Vector3.new(spec.rotation[1], spec.rotation[2], spec.rotation[3])
+        part.Color = Color3.new(spec.color[1], spec.color[2], spec.color[3])
+        local material = Enum.Material:FindFirstChild(spec.material)
+        part.Material = material or Enum.Material.SmoothPlastic
+        part.Anchored = spec.anchored
+        part.Parent = folder
+    end
+    print("LuqMind inserted " .. tostring(#scene.parts) .. " parts")
+end)
+"""
+    archive = _save_zip(asset_id, {
+        "scene.json": encoded_scene,
+        "LuqMindRobloxImporter.lua": plugin_script
+    }, {"format": "roblox-studio-plugin-bundle", "parts": len(checked)})
+    return {"id": asset_id, "scene": scene, "part_count": len(checked), "plugin_file": "LuqMindRobloxImporter.lua", "download": "/v1/files/" + asset_id, "bytes": archive.stat().st_size}
