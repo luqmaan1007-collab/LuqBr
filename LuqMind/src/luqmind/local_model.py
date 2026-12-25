@@ -56,13 +56,14 @@ class LocalModel:
     def stream(self, messages, max_tokens=160):
         torch = self.torch
         tokens = []
-        for index, message in enumerate(messages[-12:]):
+        for message in messages[-12:]:
             tokens.extend((IM_START, *message["role"].encode("ascii"), IM_SEP))
             tokens.extend(message["content"].encode("utf-8"))
             tokens.append(IM_END)
         tokens.extend((IM_START, *b"assistant", IM_SEP))
         generated = torch.tensor([tokens[-self.block_size:]], dtype=torch.long, device=self.device)
         decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        stop_tokens = {FIM_SUFFIX, IM_END, IM_START, IM_SEP, 256}
         with torch.inference_mode():
             for _ in range(max(1, min(int(max_tokens), 512))):
                 logits = self.network(generated[:, -self.block_size:])[:, -1, :]
@@ -70,7 +71,7 @@ class LocalModel:
                 probabilities = torch.softmax(values / 0.85, dim=-1)
                 choice = torch.multinomial(probabilities, num_samples=1)
                 token = int(indices.gather(-1, choice).item())
-                if token in {FIM_SUFFIX, IM_END, 256}:
+                if token in stop_tokens:
                     break
                 generated = torch.cat((generated, torch.tensor([[token]], dtype=torch.long, device=self.device)), dim=1)
                 if token <= 255:
