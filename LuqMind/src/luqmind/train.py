@@ -25,12 +25,13 @@ def read_corpus(data_dir):
     encoded = []
     files = 0
     unique_bytes = 0
-    category_counts = {"chat": 0, "code": 0, "math": 0, "other": 0}
+    categories = {"chat", "code", "math", "roblox", "3d", "design", "animation", "typography", "sound", "multilingual"}
+    category_counts = {name: 0 for name in sorted(categories | {"other"})}
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
         category = path.stem.lower()
-        category = category if category in {"chat", "code", "math"} else "other"
+        category = category if category in categories else "other"
         if path.suffix.lower() == ".txt":
             content = path.read_text(encoding="utf-8", errors="replace").strip()
             if content:
