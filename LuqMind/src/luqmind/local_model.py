@@ -22,7 +22,7 @@ class LocalModel:
                 super().__init__()
                 d = int(config["n_embd"])
                 self.token = nn.Embedding(257, d)
-                self.position = nn.Embedding(self.block_size, d)
+                self.position = nn.Embedding(int(config["block_size"]), d)
                 layer = nn.TransformerEncoderLayer(
                     d_model=d,
                     nhead=int(config["n_head"]),
