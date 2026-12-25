@@ -10,7 +10,7 @@ def test_conversation_encoding_uses_explicit_turn_markers():
         {"role": "user", "content": "Hi"},
         {"role": "assistant", "content": "Hello"}
     ])
-    assert tokens[:5] == [IM_START, *b"user", IM_SEP]
+    assert tokens[:6] == [IM_START, *b"user", IM_SEP]
     assert tokens[-1] == FIM_SUFFIX
     assert IM_END in tokens
     assert max(tokens) < VOCAB_SIZE
