@@ -118,15 +118,25 @@ def install_zip(encoded):
         manifest = _validate_manifest(json.loads(archive.read(manifest_entry).decode("utf-8")))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest.json must be valid UTF-8 JSON.") from exc
+    total_size = sum(entry.file_size for entry in entries)
+    if total_size > 10_000_000:
+        raise ValueError("Plugin ZIP expands beyond the 10 MB limit.")
+    for entry in entries:
+        mode = (entry.external_attr >> 16) & 0o170000
+        if mode == 0o120000:
+            raise ValueError("Plugin ZIP may not contain symbolic links.")
     root = _root() / manifest["id"]
     root.mkdir(parents=True, exist_ok=True)
     for entry in entries:
         if entry.is_dir():
             continue
         name = entry.filename.replace("\\", "/")
-        if name != "manifest.json":
-            continue
-        (root / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        destination = root.joinpath(*Path(name).parts)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if name == "manifest.json":
+            destination.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        else:
+            destination.write_bytes(archive.read(entry))
     registry = _load()
     registry["installed"][manifest["id"]] = manifest
     _save(registry)
