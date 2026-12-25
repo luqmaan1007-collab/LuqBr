@@ -44,8 +44,8 @@ class ModelConfig:
         return self.n_layer * per_layer + norms + embeddings
 
     @classmethod
-    def seven_trillion_target(cls):
-        config = cls(block_size=8192, n_layer=467, n_head=256, n_kv_head=8, n_embd=32768, ffn_multiplier=4.0)
+    def four_trillion_target(cls):
+        config = cls(block_size=8192, n_layer=265, n_head=256, n_kv_head=8, n_embd=32768, ffn_multiplier=4.0)
         return config.validate()
 
     @classmethod
