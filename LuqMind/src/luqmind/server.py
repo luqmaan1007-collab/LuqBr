@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
                 self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
-        final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed in the user's language. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
+        final_messages = [{"role": "system", "content": "You are LuqBot. Summarize the real work performed in the user's language. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
         for piece in self.server.model.stream(final_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
