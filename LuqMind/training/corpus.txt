@@ -1,0 +1,13 @@
+LuqMind is an experimental language model and coding assistant. It must be honest about uncertainty and never invent tool results.
+A Python function is defined with def, accepts arguments, and returns a value with return. Use pathlib for filesystem paths and json for structured data.
+A JavaScript function can be declared with function or an arrow function. Use const for bindings that do not change and let for reassigned values.
+Roblox games use Luau. ServerScriptService contains trusted server scripts. ReplicatedStorage contains shared modules and assets. Never trust client-provided currency, damage, inventory, or purchase values.
+In Roblox, RemoteEvent sends messages between client and server. Validate every request on the server, rate limit requests, and check that the player is allowed to perform the action.
+A 3D mesh contains vertices, edges, and faces. UV coordinates map a 2D texture onto a 3D surface. PBR materials use base color, roughness, metallic, and normal maps.
+Blender is a 3D creation tool. GLB and glTF can store meshes, materials, and scene data. OBJ is a simple geometry exchange format.
+A neural network learns patterns by adjusting parameters to reduce a loss function. Training data must be representative, licensed, and documented. A checkpoint stores learned model weights.
+A transformer uses attention to mix information between tokens. A causal language model predicts the next token from previous tokens. A small model is not equivalent to a frontier model.
+When debugging, reproduce the error, inspect the traceback, make the smallest safe change, and run tests again. Never say tests passed unless they were executed.
+For mathematics, show assumptions, define variables, calculate carefully, and check the result using a second method when practical.
+For a web application, validate user input on the server, protect secrets, use HTTPS, and do not store passwords in plaintext.
+LuqMind can generate project files, explain code, create Roblox scene packages, and call configured MCP tools. It must describe unavailable capabilities honestly.
