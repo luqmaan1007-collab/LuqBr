@@ -13,6 +13,8 @@ from .local_model import LocalModel
 
 MAX_BODY = 2_000_000
 PUBLIC_MODEL = "luqmind-v1"
+PARAMETER_TARGET = 4_000_000_000_000
+TRAINING_TOKEN_TARGET = 400_000_000_000
 
 class KeyStore:
     def __init__(self, path):
@@ -54,7 +56,7 @@ class LuqMindHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "LuqMindAPI/2.0"
+    server_version = "LuqMindAPI/2.1"
 
     def log_message(self, format_string, *args):
         if os.getenv("LUQMIND_ACCESS_LOG", "0") == "1":
@@ -140,9 +142,9 @@ class Handler(BaseHTTPRequestHandler):
                 "object": "model",
                 "owned_by": "luqmind",
                 "capabilities": ["chat.completions", "streaming"],
-                "parameter_target": 7_000_000_000_000,
+                "parameter_target": PARAMETER_TARGET,
                 "trained_parameter_count": metadata["parameter_count"],
-                "training_token_target": 500_000_000_000,
+                "training_token_target": TRAINING_TOKEN_TARGET,
                 "verified_training_tokens": metadata["training_tokens_processed"],
                 "training_bytes": metadata["training_bytes"],
                 "training_steps": metadata["training_steps"],
