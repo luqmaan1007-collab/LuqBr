@@ -108,5 +108,32 @@ class ServerTests(unittest.TestCase):
         self.assertIn("LuqMind ", stream)
         self.assertIn("data: [DONE]", stream)
 
+
+    def test_agent_selects_tools_from_model_decisions(self):
+        class PlanningModel:
+            metadata = FakeModel.metadata
+            def __init__(self):
+                self.calls = 0
+            def stream(self, messages, max_tokens):
+                self.calls += 1
+                if self.calls == 1:
+                    yield '{"tool":"project_write_file","arguments":{"path":"hello.py","content":"print(1 + 1)"},"done":false}'
+                elif self.calls == 2:
+                    yield '{"tool":"project_validate","arguments":{},"done":false}'
+                elif self.calls == 3:
+                    yield '{"tool":"project_package_zip","arguments":{"name":"agent-test"},"done":false}'
+                else:
+                    yield "Created and statically validated the project."
+        self.server.model = PlanningModel()
+        body = {"messages": [{"role": "user", "content": "Create a tiny Python project, validate it and package it."}], "stream": True}
+        self.connection.request("POST", "/v1/agent/runs", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
+        response = self.connection.getresponse()
+        stream = response.read().decode("utf-8")
+        self.assertEqual(response.status, 200)
+        self.assertIn("project_write_file", stream)
+        self.assertIn("project_validate", stream)
+        self.assertIn("project_package_zip", stream)
+        self.assertIn("run.completed", stream)
+
 if __name__ == "__main__":
     unittest.main()
