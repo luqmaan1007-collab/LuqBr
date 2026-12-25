@@ -1,0 +1,39 @@
+{
+  "name": "LuqMind PhotonCore",
+  "status": "research_prototype_design",
+  "production_ready": false,
+  "targets": {
+    "parameters": 4000000000000,
+    "training_tokens": 400000000000,
+    "compute_datapath": "photonic",
+    "gpu_required_for_photonic_datapath": false,
+    "cpu_required_for_photonic_datapath": false
+  },
+  "architecture": {
+    "optical_source": "coherent_wavelength_multiplexed_laser_bank",
+    "modulation": "silicon_photonic_input_modulators",
+    "linear_algebra": "programmable_mach_zehnder_interferometer_meshes",
+    "parallelism": "wavelength_division_multiplexing",
+    "detection": "balanced_photodetectors",
+    "memory": "distributed_nonvolatile_checkpoint_and_weight_storage",
+    "control": "dedicated_embedded_or_custom_control_logic",
+    "interconnect": "fiber_backplane_and_optical_switching"
+  },
+  "required_validation": [
+    "optical_mesh_numerical_error",
+    "forward_and_backward_transformer_accuracy",
+    "phase_and_thermal_drift",
+    "calibration_stability",
+    "end_to_end_energy_per_useful_operation",
+    "sustained_training_throughput",
+    "checkpoint_integrity",
+    "fault_recovery",
+    "laser_and_electrical_safety"
+  ],
+  "claims": {
+    "fabricated": false,
+    "hardware_benchmarked": false,
+    "4t_parameters_trained": false,
+    "400b_tokens_processed": false
+  }
+}
