@@ -57,7 +57,7 @@ class ByteTokenizer:
             "im_sep_id": IM_SEP,
             "im_end_id": IM_END,
             "fim_suffix_id": FIM_SUFFIX
-        }, indent=2) + "\\n", encoding="utf-8")
+        }, indent=2) + "\n", encoding="utf-8")
 
     @classmethod
     def load(cls, path):
