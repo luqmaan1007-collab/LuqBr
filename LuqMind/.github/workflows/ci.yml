@@ -1,0 +1,35 @@
+name: LuqMind CI
+
+on:
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/**"
+  pull_request:
+    paths:
+      - "LuqMind/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: LuqMind
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -v
+      - run: luqmind --help
