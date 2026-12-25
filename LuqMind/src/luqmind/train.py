@@ -10,14 +10,44 @@ from torch import nn
 
 def read_corpus(data_dir):
     root = Path(data_dir)
-    files = sorted(root.rglob("*.txt"))
-    if not files:
-        raise SystemExit(f"No .txt training files found in {root}")
-    pieces = [path.read_text(encoding="utf-8", errors="replace") for path in files]
-    text = "\n\n".join(piece.strip() for piece in pieces if piece.strip())
-    if len(text.encode("utf-8")) < 1024:
-        raise SystemExit("Training corpus must contain at least 1,024 UTF-8 bytes")
-    return torch.tensor(list(text.encode("utf-8")), dtype=torch.long), len(files)
+    encoded = []
+    files = 0
+    unique_bytes = 0
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() == ".txt":
+            content = path.read_text(encoding="utf-8", errors="replace").strip()
+            if content:
+                raw = content.encode("utf-8")
+                encoded.extend(raw)
+                encoded.append(256)
+                unique_bytes += len(raw)
+                files += 1
+        elif path.suffix.lower() == ".jsonl":
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise SystemExit(f"Invalid JSONL at {path}:{line_number}: {exc}") from exc
+                messages = record.get("messages") if isinstance(record, dict) else None
+                if not isinstance(messages, list) or not messages:
+                    raise SystemExit(f"Expected a non-empty messages array at {path}:{line_number}")
+                parts = []
+                for message in messages:
+                    if not isinstance(message, dict) or message.get("role") not in {"system", "user", "assistant"} or not isinstance(message.get("content"), str):
+                        raise SystemExit(f"Invalid chat message at {path}:{line_number}")
+                    parts.append(message["role"].capitalize() + ": " + message["content"].strip())
+                raw = ("\n".join(parts) + "\n").encode("utf-8")
+                encoded.extend(raw)
+                encoded.append(256)
+                unique_bytes += len(raw)
+                files += 1
+    if unique_bytes < 1024:
+        raise SystemExit(f"Training corpus must contain at least 1,024 UTF-8 bytes; found {unique_bytes}")
+    return torch.tensor(encoded, dtype=torch.long), files
 
 def build_model(config):
     class GPT(nn.Module):
