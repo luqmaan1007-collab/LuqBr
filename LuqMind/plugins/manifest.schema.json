@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LuqBot Plugin Manifest",
+  "type": "object",
+  "required": ["manifest_version", "name", "version", "type", "mcp_url"],
+  "properties": {
+    "manifest_version": {"const": 1},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,48}$"},
+    "version": {"type": "string"},
+    "description": {"type": "string"},
+    "type": {"const": "mcp"},
+    "mcp_url": {"type": "string", "format": "uri"},
+    "oauth": {"type": "object"},
+    "permissions": {"type": "array", "items": {"type": "string"}},
+    "auto_connect": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}
