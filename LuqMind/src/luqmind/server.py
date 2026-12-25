@@ -93,34 +93,74 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
         self.wfile.flush()
 
-    def _agent_stream(self, messages, tool_calls, max_tokens=None):
+    def _agent_stream(self, messages, tool_calls=None, max_tokens=None):
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         run_id = str(uuid.uuid4())
-        self._event("run.started", {"run_id": run_id, "status": "running"})
-        tool_context = []
-        for item in tool_calls:
-            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
-                self._event("run.error", {"message": "Each tool call needs a name and arguments"})
-                return
-            name = item["name"]
-            arguments = item.get("arguments", {})
-            self._event("tool.started", {"name": name, "status": "running"})
-            try:
-                result = call_tool(name, arguments)
-                structured = result.get("structuredContent", {})
-                tool_context.append({"role": "user", "content": "Tool result from " + name + ": " + json.dumps(structured, ensure_ascii=False)})
-                self._event("tool.completed", {"name": name, "status": "completed", "result": structured})
-            except Exception as exc:
-                self._event("tool.failed", {"name": name, "status": "failed", "message": str(exc)})
-                self._event("run.error", {"message": "Agent tool execution failed"})
-                return
-        response_messages = messages + tool_context
+        identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
-        for piece in self.server.model.stream(response_messages, token_limit):
+        self._event("run.started", {"run_id": run_id, "status": "running", "mode": "model-directed"})
+        tool_context = []
+        available = list_tools().get("tools", [])
+        descriptions = [{"name": item["name"], "description": item["description"], "inputSchema": item.get("inputSchema", {})} for item in available]
+        planner_system = (
+            "You are LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
+            "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
+            '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
+            "Work iteratively: inspect workspace, create files, validate, fix reported errors, then package a ZIP. "
+            "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
+            "Only package after validation. If validation says tests were not executed, say so. "
+            "Do not claim code was run when only static validation happened. "
+            "If user asks for Roblox, create the scene package and project files as useful. "
+            "If a tool fails, inspect the error and try a safe correction. Maximum six tool calls. "
+            "Available tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
+        )
+        history = [{"role": "system", "content": planner_system}] + messages
+        completed = 0
+        for step in range(6):
+            raw = "".join(self.server.model.stream(history, token_limit)).strip()
+            candidate = raw
+            if "```" in candidate:
+                candidate = candidate.replace("```json", "").replace("```", "").strip()
+            left, right = candidate.find("{"), candidate.rfind("}")
+            if left < 0 or right <= left:
+                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model did not return a valid JSON tool decision"})
+                break
+            try:
+                decision = json.loads(candidate[left:right + 1])
+            except json.JSONDecodeError:
+                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model returned invalid JSON"})
+                break
+            if not isinstance(decision, dict):
+                self._event("agent.plan_failed", {"step": step + 1, "reason": "Decision must be a JSON object"})
+                break
+            if decision.get("done") is True:
+                summary = decision.get("summary", "Agent finished.")
+                if isinstance(summary, str) and summary:
+                    history.append({"role": "assistant", "content": summary})
+                completed = 1
+                break
+            name = decision.get("tool")
+            arguments = decision.get("arguments", {})
+            if not isinstance(name, str) or name not in {item["name"] for item in available} or not isinstance(arguments, dict):
+                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model selected an unknown tool or invalid arguments"})
+                break
+            self._event("tool.started", {"name": name, "step": step + 1, "status": "running"})
+            try:
+                result = call_tool(name, arguments, identity)
+                structured = result.get("structuredContent", {})
+                tool_context.append({"tool": name, "result": structured})
+                history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+                history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(structured, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
+                self._event("tool.completed", {"name": name, "step": step + 1, "status": "completed", "result": structured})
+            except Exception as exc:
+                history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
+                self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
+        final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed in the user's language. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
+        for piece in self.server.model.stream(final_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
-        self._event("run.completed", {"run_id": run_id, "status": "completed"})
+        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed or tool_context else "partial", "tool_count": len(tool_context)})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
@@ -349,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if method == "tools/call":
                 try:
-                    result = call_tool(params.get("name"), params.get("arguments", {}))
+                    result = call_tool(params.get("name"), params.get("arguments", {}), hashlib.sha256(self._bearer().encode()).hexdigest()[:24])
                     self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": result})
                 except Exception as exc:
                     self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": str(exc)}], "isError": True}})
@@ -392,12 +432,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         if path == "/v1/agent/runs":
-            tool_calls = payload.get("tool_calls", [])
-            if not isinstance(tool_calls, list) or len(tool_calls) > 5:
-                self._json(400, {"error": {"message": "tool_calls must be an array with at most five entries", "type": "invalid_request_error"}})
-                return
             try:
-                self._agent_stream(messages, tool_calls, requested_tokens)
+                self._agent_stream(messages, [], requested_tokens)
             except Exception:
                 self.close_connection = True
             return
