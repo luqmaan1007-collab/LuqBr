@@ -30,6 +30,21 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {}}
     },
     {
+        "name": "project_test",
+        "description": "Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.",
+        "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+        "name": "roblox_permission_status",
+        "description": "Inspect operator-granted Roblox execution and Studio bridge permissions. This tool cannot grant permissions.",
+        "inputSchema": {"type": "object", "properties": {}}
+    },
+    {
+        "name": "roblox_execute_luau",
+        "description": "Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.",
+        "inputSchema": {"type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"]}
+    },
+    {
         "name": "project_package_zip",
         "description": "Package all text files in the current project workspace into a downloadable ZIP.",
         "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}}
@@ -71,6 +86,12 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = list_files(root)
     elif name == "project_validate":
         result = validate_project(root)
+    elif name == "project_test":
+        result = run_project_tests(root)
+    elif name == "roblox_permission_status":
+        result = permission_status()
+    elif name == "roblox_execute_luau":
+        result = execute_luau(arguments.get("source", ""), identity)
     elif name == "project_package_zip":
         result = package_project(package_workspace(root), arguments.get("name", "luqmind-project"))
     elif name == "roblox_create_scene":
