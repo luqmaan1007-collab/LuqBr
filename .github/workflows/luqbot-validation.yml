@@ -1,0 +1,46 @@
+name: LuqBot validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/src/**"
+      - "LuqMind/training/**"
+      - "LuqMind/site/index.html"
+      - "LuqMind/plugins/**"
+      - ".github/workflows/luqbot-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Compile Python
+        run: python -m compileall -q LuqMind/src/luqmind LuqMind/training
+      - name: Validate browser JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("LuqMind/site/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          if not scripts:
+              raise SystemExit("No inline application script found")
+          Path("/tmp/luqbot-site.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/luqbot-site.js
+      - name: Validate plugin manifest schema JSON
+        run: python -m json.tool LuqMind/plugins/manifest.schema.json > /dev/null
+      - name: Check whitespace errors
+        run: git diff --check
