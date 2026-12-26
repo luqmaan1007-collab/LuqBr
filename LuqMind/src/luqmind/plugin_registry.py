@@ -142,7 +142,6 @@ def install_zip(encoded):
     _save(registry)
     return {"installed": True, "plugin": manifest, "executed_code": False, "note":"ZIP manifests are declarative. Python or Lua files inside plugin ZIPs are never executed by the gateway."}
 
-
 def _oauth_metadata(endpoint, challenge):
     parsed = urlparse(endpoint)
     origin = parsed.scheme + "://" + parsed.netloc
@@ -216,7 +215,6 @@ def _remote_call(connection, method, params):
         raise RuntimeError(str(result["error"].get("message","Remote MCP error")))
     return result.get("result", {})
 
-
 def bridge_zip_bytes():
     from io import BytesIO
     from zipfile import ZIP_DEFLATED, ZipFile
@@ -235,7 +233,7 @@ def status():
     values = []
     for item in catalog():
         row = dict(item)
-        row["connected"] = row["id"] in registry["connections"] if row["type"] == "mcp" else row["connected"]
+        row["connected"] = row["id"] in registry["connections"] if row["type"] in {"mcp","studio"} else row["connected"]
         values.append(row)
     for plugin_id, manifest in registry["installed"].items():
         if plugin_id not in {x["id"] for x in values}:
