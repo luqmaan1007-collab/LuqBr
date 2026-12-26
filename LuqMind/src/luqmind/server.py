@@ -445,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = payload.get("model", PUBLIC_MODEL)
                 if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
                     raise ValueError("name must contain 1 to 80 characters")
-                available = {item["id"] for item in self.server.model.list_models()} if hasattr(self.server.model, "list_models") else {PUBLIC_MODEL}
+                available = {PUBLIC_MODEL}
                 if model not in available:
                     raise ValueError("Select a model supported by this LuqMind server")
                 self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
@@ -494,6 +494,9 @@ class Handler(BaseHTTPRequestHandler):
         return normalized
 
     def _stream(self, messages, max_tokens=None):
+        if not chat_provider_configured():
+            self._json(503, {"error": {"message": "Chat model provider is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL.", "type": "provider_unavailable"}})
+            return
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
