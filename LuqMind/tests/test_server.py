@@ -6,6 +6,7 @@ import unittest
 from http.client import HTTPConnection
 from luqmind.server import Handler, KeyStore, LuqMindHTTPServer
 from luqmind.auth import AuthStore
+from luqmind.conversations import ConversationStore
 
 class FakeModel:
     calls = []
@@ -32,6 +33,7 @@ class ServerTests(unittest.TestCase):
         self.server.admin_key = "b" * 40
         self.server.key_store = KeyStore(self.temp.name + "/keys.sqlite3")
         self.server.auth_store = AuthStore(self.temp.name + "/accounts.sqlite3")
+        self.server.conversation_store = ConversationStore(self.temp.name + "/conversations.sqlite3")
         self.server.model = FakeModel()
         self.server.chat_stream = self.server.model.stream
         self.server.max_tokens = 20
@@ -186,6 +188,28 @@ class ServerTests(unittest.TestCase):
         self.assertIn("LuqMind ", stream)
         self.assertIn("data: [DONE]", stream)
 
+
+    def test_account_conversations_can_be_saved_listed_opened_and_deleted(self):
+        account = self.server.auth_store.register("chatuser", "a-very-long-test-password")
+        token = account["token"]
+        status, saved = self.request_json("POST", "/v1/conversations/save", {
+            "id": "chat-123",
+            "messages": [
+                {"role": "user", "content": "Remember my project LuqWave."},
+                {"role": "assistant", "content": "LuqWave is your project."}
+            ]
+        }, key=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(saved["id"], "chat-123")
+        status, listing = self.request_json("GET", "/v1/conversations", key=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(listing["data"][0]["id"], "chat-123")
+        status, opened = self.request_json("GET", "/v1/conversations/chat-123", key=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(opened["messages"]), 2)
+        status, deleted = self.request_json("DELETE", "/v1/conversations/chat-123", key=token)
+        self.assertEqual(status, 200)
+        self.assertTrue(deleted["deleted"])
 
     def test_agent_selects_tools_from_model_decisions(self):
         class PlanningModel:
