@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react"
-import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
+import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRound,LogOut,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
 
 
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
@@ -31,8 +31,20 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
 
 export function StudioPage(){
  const [gateway,setGateway]=useState("")
- const [localAvailable,setLocalAvailable]=useState(false)
  const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
+ const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(null)
+ const [authMode,setAuthMode]=useState<"login"|"register">("login")
+ const [authUsername,setAuthUsername]=useState("")
+ const [authPassword,setAuthPassword]=useState("")
+ const [authError,setAuthError]=useState("")
+ const [authBusy,setAuthBusy]=useState(false)
+ const [apiOpen,setApiOpen]=useState(false)
+ const [apiKeys,setApiKeys]=useState<any[]>([])
+ const [keyName,setKeyName]=useState("My app")
+ const [selectedModel,setSelectedModel]=useState("luqmind-v1")
+ const [newApiKey,setNewApiKey]=useState("")
+ const [keyBusy,setKeyBusy]=useState(false)
+ const [selectedFiles,setSelectedFiles]=useState<File[]>([])
  const [status,setStatus]=useState("Connecting")
  const [messages,setMessages]=useState<Message[]>([initial])
  const [prompt,setPrompt]=useState("")
@@ -49,6 +61,7 @@ export function StudioPage(){
  const [mobileMenu,setMobileMenu]=useState(false)
  const endRef=useRef<HTMLDivElement>(null)
  const inputRef=useRef<HTMLTextAreaElement>(null)
+ const fileInputRef=useRef<HTMLInputElement>(null)
 
  async function discover(){
   const candidates=[localStorage.getItem("luqmind_gateway"),window.location.origin,"http://127.0.0.1:8787"].filter(Boolean) as string[]
@@ -57,9 +70,7 @@ export function StudioPage(){
    try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}catch{}
   }
   try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}}}catch{}
-  const localReady=await localModelAvailable()
-  setLocalAvailable(localReady)
-  setStatus(localReady?"Local model ready":"Gateway offline")
+  setStatus("Gateway offline")
  }
  async function ensureSession(){
   const saved=localStorage.getItem("luqmind_token")
