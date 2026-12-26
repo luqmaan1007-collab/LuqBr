@@ -11,7 +11,7 @@ mkdir -p data/meshes
 python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 500
 ```
 
-Place licensed Wavefront OBJ meshes under `data/meshes`. The trainer normalizes vertex point clouds and trains a PointNet-style autoencoder with symmetric Chamfer reconstruction loss. It currently learns point distributions only. It does not generate production meshes and does not learn face topology, UV maps, PBR materials, textures or photorealistic rendering.
+The gateway can now fetch a small Objaverse sample automatically. It checks each object's metadata and downloads only CC0, CC-BY and CC-BY-SA assets, converts their GLB files to OBJ, and writes `data/meshes/objaverse-attribution.json`. The dataset script can also be run manually: `python -m luqmind.mesh_dataset --output-dir data/meshes --limit 24 --candidate-pool 10000`. You can still add other properly licensed Wavefront OBJ meshes manually. The trainer normalizes vertex point clouds and trains a PointNet-style autoencoder with symmetric Chamfer reconstruction loss. It currently learns point distributions only. It does not generate production meshes and does not learn face topology, UV maps, PBR materials, textures or photorealistic rendering.
 
 Objaverse is one possible research dataset. It contains hundreds of thousands of 3D assets, but individual asset licenses differ. Check the metadata for every downloaded object and retain attribution; do not assume every item permits commercial use. Convert selected, license-compatible assets to OBJ before training.
 
