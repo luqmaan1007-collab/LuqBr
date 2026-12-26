@@ -10,7 +10,7 @@ import uuid
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .assets import asset_directory, create_roblox_scene, package_project
 from .mcp import call_tool, list_tools
@@ -458,6 +458,19 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, {"object": "list", "data": self.server.key_store.list_for_user(user["id"])})
             return
+        if path == "/v1/local-models":
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            root = Path(os.getenv("LUQMIND_MODEL_LIBRARY", "~/.luqmind/models")).expanduser()
+            installed = []
+            for kind in ("ai", "3d", "audio"):
+                folder = root / kind
+                if folder.is_dir():
+                    for model_file in sorted(folder.glob("*.onnx")):
+                        installed.append({"kind": kind, "filename": model_file.name, "size_bytes": model_file.stat().st_size, "path": str(model_file)})
+            self._json(200, {"data": installed, "runtime_note": "Files are stored locally. A compatible ONNX model runtime and model-specific adapter are still required to run them."})
+            return
         if path == "/v1/plugins":
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
@@ -627,7 +640,48 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def do_POST(self):
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/v1/local-models/upload":
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            query = parse_qs(parsed.query)
+            kind = (query.get("kind") or [""])[0].strip().lower()
+            filename = (query.get("filename") or [""])[0]
+            if kind not in {"ai", "3d", "audio"} or not filename or Path(filename).name != filename or not filename.lower().endswith(".onnx"):
+                self._json(400, {"error": {"message": "Choose an .onnx file and a model type: ai, 3d, or audio.", "type": "invalid_request_error"}})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            maximum = 2 * 1024 * 1024 * 1024
+            if length <= 0 or length > maximum:
+                self._json(413, {"error": {"message": "ONNX uploads must be between 1 byte and 2 GB.", "type": "invalid_request_error"}})
+                return
+            root = Path(os.getenv("LUQMIND_MODEL_LIBRARY", "~/.luqmind/models")).expanduser()
+            folder = root / kind
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / filename
+            temporary = folder / (filename + "." + uuid.uuid4().hex + ".uploading")
+            received = 0
+            try:
+                with temporary.open("wb") as output:
+                    while received < length:
+                        chunk = self.rfile.read(min(1024 * 1024, length - received))
+                        if not chunk:
+                            raise ValueError("Upload ended before all bytes were received.")
+                        output.write(chunk)
+                        received += len(chunk)
+                os.replace(temporary, target)
+                metadata = {"kind": kind, "filename": filename, "size_bytes": received, "stored_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+                (folder / (filename + ".json")).write_text(json.dumps(metadata), encoding="utf-8")
+                self._json(201, {"model": metadata, "stored": True, "runnable": False, "message": "Model stored. Running it offline requires a compatible ONNX runtime and an adapter for this model's architecture."})
+            except Exception as exc:
+                temporary.unlink(missing_ok=True)
+                self._json(400, {"error": {"message": str(exc), "type": "model_upload_error"}})
+            return
         if path == "/v1/account/keys":
             user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
             if not user:
@@ -856,6 +910,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urlparse(self.path).path
+        if path.startswith("/v1/local-models/"):
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            parts = path.removeprefix("/v1/local-models/").split("/", 1)
+            if len(parts) != 2 or parts[0] not in {"ai", "3d", "audio"} or Path(parts[1]).name != parts[1] or not parts[1].lower().endswith(".onnx"):
+                self._json(404, {"error": {"message": "Local model not found", "type": "not_found"}})
+                return
+            folder = Path(os.getenv("LUQMIND_MODEL_LIBRARY", "~/.luqmind/models")).expanduser() / parts[0]
+            target = folder / parts[1]
+            if not target.is_file():
+                self._json(404, {"error": {"message": "Local model not found", "type": "not_found"}})
+                return
+            target.unlink()
+            (folder / (parts[1] + ".json")).unlink(missing_ok=True)
+            self._json(200, {"deleted": True, "filename": parts[1], "kind": parts[0]})
+            return
         if path.startswith("/v1/account/keys/"):
             user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
             if not user:
