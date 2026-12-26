@@ -44,7 +44,7 @@ class ConversationStore:
         if len(conversation_id) > 80 or not re.fullmatch(r"[A-Za-z0-9_-]+", conversation_id):
             raise ValueError("Invalid conversation id.")
         first_user = next((item["content"] for item in clean if item["role"] == "user"), "New chat")
-        title = re.sub(r"\\s+", " ", first_user).strip()[:72] or "New chat"
+        title = re.sub(r"\s+", " ", first_user).strip()[:72] or "New chat"
         now = int(time.time())
         payload = json.dumps(clean, ensure_ascii=False)
         with self._connect() as db:
