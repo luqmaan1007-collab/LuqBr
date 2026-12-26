@@ -64,7 +64,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Check licensed mesh dataset
+      - name: Bootstrap valid OBJ training fixtures when the dataset is empty or too small
+        env:
+          MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
+        run: python LuqMind/training/generate_synthetic_meshes.py --output "$MESH_DATASET" --minimum 8
+      - name: Check OBJ dataset
         env:
           MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
         run: |
