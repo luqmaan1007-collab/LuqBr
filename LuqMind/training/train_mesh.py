@@ -51,7 +51,7 @@ def main():
     args=parser.parse_args()
     samples=read_meshes(args.data)
     if len(samples)<8:
-        raise SystemExit("Mesh training needs at least 8 real OBJ files with 16+ vertices and 8+ faces. Add licensed assets to "+args.data)
+        raise SystemExit("Mesh training needs at least 8 valid OBJ files with 16+ vertices and 8+ faces. Run generate_synthetic_meshes.py or add licensed assets to "+args.data)
     stream=b"\n".join(samples)
     if len(stream)<args.block_size+2:
         raise SystemExit("Mesh dataset is too small for the selected block size.")
@@ -79,9 +79,9 @@ def main():
     output=Path(args.output)
     output.mkdir(parents=True,exist_ok=True)
     torch.save(model.cpu().state_dict(),output/"mesh_model.pt")
-    metadata={"name":"LuqBot Mesh Transformer","architecture":"byte-level causal Transformer trained on real OBJ vertex/face streams","config":config,"training_steps":args.steps,"training_tokens":len(stream),"dataset_files":len(samples),"dataset_bytes":len(stream),"final_loss":float(loss.detach()),"loss_history":losses,"output":"OBJ polygon meshes","limitations":"Mesh structure is learned from the supplied OBJ corpus. Text conditioning is a prompt header, not a proven semantic text-to-3D alignment model. Photorealism depends on training data, materials, UVs and texture workflows; this checkpoint alone does not guarantee photorealism."}
+    metadata={"name":"LuqBot Mesh Transformer","architecture":"byte-level causal Transformer trained on supplied OBJ vertex/face streams","config":config,"training_steps":args.steps,"training_tokens":len(stream),"dataset_files":len(samples),"synthetic_fixture_files":sum(1 for path in Path(args.data).rglob("synthetic_*.obj")),"user_supplied_files":sum(1 for path in Path(args.data).rglob("*.obj") if not path.name.startswith("synthetic_")),"dataset_bytes":len(stream),"final_loss":float(loss.detach()),"loss_history":losses,"output":"OBJ polygon meshes","limitations":"Mesh structure is learned from the supplied OBJ corpus. Text conditioning is a prompt header, not a proven semantic text-to-3D alignment model. Photorealism depends on training data, materials, UVs and texture workflows; this checkpoint alone does not guarantee photorealism."}
     (output/"model.json").write_text(json.dumps(metadata,indent=2),encoding="utf-8")
-    (output/"training_manifest.json").write_text(json.dumps({"dataset_files":[str(p) for p in sorted(Path(args.data).rglob("*.obj"))],"dataset_license":"Operator must ensure redistribution and training rights for every asset."},indent=2),encoding="utf-8")
+    (output/"training_manifest.json").write_text(json.dumps({"dataset_files":[str(p) for p in sorted(Path(args.data).rglob("*.obj"))],"dataset_license":"Procedural synthetic_*.obj fixtures are generated locally by the repository bootstrap script and contain no third-party assets. The operator must ensure redistribution and training rights for all other supplied assets."},indent=2),encoding="utf-8")
     print(json.dumps(metadata,indent=2))
 
 if __name__=="__main__":
