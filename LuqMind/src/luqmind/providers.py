@@ -80,3 +80,40 @@ def generate_3d(prompt, options=None):
     if model:
         payload["model"] = model
     return _post(endpoint, key, payload, 600)
+
+def chat_provider_configured():
+    return bool(os.getenv("LUQMIND_CHAT_URL", "").strip() and os.getenv("LUQMIND_CHAT_API_KEY", "").strip() and os.getenv("LUQMIND_CHAT_MODEL", "").strip())
+
+def stream_chat(messages, max_tokens=512):
+    endpoint = os.getenv("LUQMIND_CHAT_URL", "").strip()
+    key = os.getenv("LUQMIND_CHAT_API_KEY", "").strip()
+    model = os.getenv("LUQMIND_CHAT_MODEL", "").strip()
+    if not endpoint or not key or not model:
+        raise ProviderUnavailable("Coherent chat inference is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL to an OpenAI-compatible chat-completions provider. The experimental local checkpoint is disabled for normal chat.")
+    payload = {"model": model, "messages": messages, "max_tokens": max(1, min(int(max_tokens), 2048)), "stream": True}
+    request = urllib.request.Request(endpoint.rstrip("/") + "/chat/completions", data=json.dumps(payload).encode("utf-8"), headers={"Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept": "text/event-stream"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    event = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                choices = event.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(2000).decode("utf-8", "replace")
+        raise RuntimeError("Chat provider returned HTTP " + str(exc.code) + ": " + detail) from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError("Chat provider connection failed: " + str(exc)) from exc
