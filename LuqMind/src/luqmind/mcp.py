@@ -10,6 +10,7 @@ from .plugin_registry import remote_tools, call_remote_tool, status as plugin_st
 from .roblox_permissions import permission_status, execute_luau
 from .test_runner import run_project_tests
 from .sound import generate_sound_effect
+from .data_analysis import analyze_csv_text
 
 TOOLS = [
     {"name":"project_write_file","description":"Create or replace one text file inside the current isolated project workspace.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
@@ -25,6 +26,7 @@ TOOLS = [
     {"name":"blender_create_polygon_asset","description":"Generate a polygon mesh from a prompt or explicit vertices and faces. Export OBJ and MTL, and GLB and BLEND too when Blender is installed.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"prompt":{"type":"string"},"preset":{"type":"string"},"mesh":{"type":"object"},"material":{"type":"object"}},"required":["name"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
+    {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
     {"name":"sound_effect_generate","description":"Generate a short original procedural WAV sound effect offline without a third-party API key. Returns a playable audio data URL payload as base64.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"duration":{"type":"number"}},"required":["prompt"]}},
     {"name":"project_create_zip","description":"Create a downloadable ZIP from explicitly supplied text files.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"files":{"type":"object","additionalProperties":{"type":"string"}}},"required":["files"]}}
 ]
@@ -84,6 +86,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         except subprocess.TimeoutExpired:
             raise RuntimeError("Docker command exceeded the 120 second limit.") from None
         result = {"exit_code": run.returncode, "stdout": run.stdout[-12000:], "stderr": run.stderr[-12000:], "network": "disabled", "workspace_only": True}
+    elif name == "data_analyze_csv":
+        result = analyze_csv_text(arguments.get("csv_text", ""))
     elif name == "sound_effect_generate":
         result = generate_sound_effect(arguments.get("prompt", ""), arguments.get("duration", 3.5))
     elif name == "project_create_zip":
