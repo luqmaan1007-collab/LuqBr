@@ -18,7 +18,7 @@ from .workspace import workspace_root, read_file
 from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
-from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d
+from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
 
@@ -195,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
         planning_resets = 0
         executed_signatures = set()
         for step in range(12):
-            raw = "".join(self.server.model.stream(history, token_limit)).strip()
+            raw = "".join(self.server.chat_stream(history, token_limit)).strip()
             decision = _parse_agent_decision(raw)
             if decision is None:
                 planning_resets += 1
@@ -768,6 +768,7 @@ def main():
     server.key_store = KeyStore(key_path)
     server.auth_store = AuthStore(os.getenv("LUQMIND_AUTH_PATH", "~/.luqmind/accounts.sqlite3"))
     server.model = model
+    server.chat_stream = lambda messages, token_limit: stream_chat(messages, token_limit)
     server.max_tokens = max(1, min(int(os.getenv("LUQMIND_MAX_TOKENS", "160")), 512))
     print(f"LuqMind local API listening on http://{host}:{port}", flush=True)
     print("Inference backend: independent local LuqMind weights", flush=True)
