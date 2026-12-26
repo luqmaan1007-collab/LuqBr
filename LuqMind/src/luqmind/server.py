@@ -247,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
         completed = 0
         planning_resets = 0
         executed_signatures = set()
+        needs_validation = False
+        validation_failed = False
         for step in range(12):
             raw = "".join(self.server.chat_stream(history, token_limit)).strip()
             decision = _parse_agent_decision(raw)
@@ -272,6 +274,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._event("agent.plan_retry", {"step": step + 1, "reset": planning_resets, "reason": "Decision must be a JSON object"})
                 break
             if decision.get("done") is True:
+                if needs_validation and "project_validate" in {item["name"] for item in available}:
+                    self._event("tool.started", {"name": "project_validate", "step": step + 1, "status": "running", "reason": "automatic_output_review"})
+                    try:
+                        validation = call_tool("project_validate", {}, identity)
+                        checked = validation.get("structuredContent", {}) if isinstance(validation, dict) else {}
+                        tool_context.append({"tool": "project_validate", "result": checked})
+                        history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+                        history.append({"role": "user", "content": "Automatic project validation result: " + json.dumps(checked, ensure_ascii=False)[:12000] + ". Fix every reported error before finishing."})
+                        needs_validation = False
+                        validation_failed = not bool(checked.get("valid", False))
+                        self._event("tool.completed", {"name": "project_validate", "step": step + 1, "status": "completed", "result": checked, "automatic": True})
+                        continue
+                    except Exception as exc:
+                        validation_failed = True
+                        needs_validation = False
+                        self._event("tool.failed", {"name": "project_validate", "step": step + 1, "status": "failed", "message": str(exc), "automatic": True})
+                        history.append({"role": "user", "content": "Automatic project validation failed: " + str(exc) + ". Do not claim validation passed."})
+                        continue
+                if validation_failed:
+                    history.append({"role": "user", "content": "The last project validation reported errors. Do not finish yet. Fix the errors with project_write_file, then validate again. If you cannot fix them, explain the exact validation failure."})
+                    continue
                 summary = decision.get("summary", "Agent finished.")
                 if isinstance(summary, str) and summary:
                     history.append({"role": "assistant", "content": summary})
@@ -319,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
                     model_result.pop("audio_base64", None)
                     model_result["audio_ready"] = True
                 tool_context.append({"tool": name, "result": model_result})
-                history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+                if name == "project_write_file":\n                    needs_validation = True\n                elif name == "project_validate":\n                    needs_validation = False\n                    validation_failed = not bool(model_result.get("valid", False)) if isinstance(model_result, dict) else True\n                history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
                 history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(model_result, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
                 self._event("tool.completed", {"name": name, "step": step + 1, "status": "completed", "result": structured})
             except Exception as exc:
