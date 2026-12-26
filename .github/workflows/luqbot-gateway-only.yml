@@ -1,0 +1,118 @@
+name: LuqBot Gateway Only
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_run_id:
+        description: Successful training run ID containing luqmind-reference-checkpoint
+        required: true
+        default: "51934871064"
+        type: string
+      max_tokens:
+        description: Maximum generated tokens per response
+        required: true
+        default: "160"
+        type: choice
+        options:
+          - "80"
+          - "160"
+          - "256"
+          - "512"
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: luqbot-gateway-only
+  cancel-in-progress: true
+
+jobs:
+  serve-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate gateway secret
+        env:
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+        run: |
+          if [ "${#LUQMIND_ADMIN_KEY}" -lt 32 ]; then
+            echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
+            exit 1
+          fi
+      - name: Install inference runtime
+        working-directory: LuqMind
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          python -m pip install torch
+      - uses: actions/download-artifact@v4
+        with:
+          name: luqmind-reference-checkpoint
+          path: LuqMind/artifacts/luqmind/
+          run-id: ${{ inputs.training_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify reused checkpoint
+        run: |
+          test -s LuqMind/artifacts/luqmind/model.pt
+          test -s LuqMind/artifacts/luqmind/model.json
+      - name: Install temporary HTTPS tunnel
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+      - name: Start LuqBot gateway
+        working-directory: LuqMind
+        env:
+          LUQMIND_BACKEND: local
+          LUQMIND_MODEL_DIR: artifacts/luqmind
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_BIND_HOST: 127.0.0.1
+          LUQMIND_PORT: "8787"
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens }}
+          LUQMIND_CORS_ORIGIN: "*"
+          LUQMIND_ENABLE_LOCAL_PLUGINS: "1"
+          LUQMIND_PLUGIN_DIR: plugins
+        run: |
+          nohup python -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8787/health
+      - name: Publish temporary HTTPS gateway
+        run: |
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          GATEWAY_URL=""
+          for attempt in $(seq 1 90); do
+            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
+            if [ -n "$GATEWAY_URL" ]; then
+              echo "## LuqBot temporary gateway" >> "$GITHUB_STEP_SUMMARY"
+              echo "$GATEWAY_URL" >> "$GITHUB_STEP_SUMMARY"
+              echo "This gateway is temporary and ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
+              printf '{"url":"%s","expires_with_actions_job":true}\n' "$GATEWAY_URL" > LuqMind/site/gateway.json
+              break
+            fi
+            sleep 2
+          done
+          test -n "$GATEWAY_URL"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: LuqMind/site
+      - name: Publish app and gateway configuration
+        uses: actions/deploy-pages@v4
+      - name: Keep gateway available
+        run: sleep 21500
+      - name: Gateway logs
+        if: always()
+        run: |
+          cat /tmp/luqmind-gateway.log || true
+          tail -n 100 /tmp/luqmind-tunnel.log || true
