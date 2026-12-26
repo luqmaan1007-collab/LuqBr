@@ -249,7 +249,7 @@ export function StudioPage(){
     }).join("\n")
     const report="CSV analysis: "+csvFile.name+"\nRows: "+analysis.rows+" · Columns: "+analysis.columns+"\n\n"+columns+"\n\nSample rows:\n"+JSON.stringify(analysis.sample_rows,null,2)+"\n\nThis report was calculated by LuqMind local CSV analysis."
     setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:report}:item))
-    await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:report}])
+    try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:report}])}catch{setActivity(["Chat response created, but saving chat history failed."])}
     return
    }
    const fullPrompt=[text,uploadedContext].filter(Boolean).join("\n\n")
@@ -310,7 +310,7 @@ export function StudioPage(){
    }
    if(!assistantText)assistantText="I couldn't produce a response. The current model may not have followed the agent instruction format."
    setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:assistantText}:item))
-   await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])
+   try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{setActivity(current=>[...current,"Chat response created, but saving chat history failed."])}
   }catch(error){assistantText=error instanceof Error?error.message:String(error);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
   finally{setBusy(false);inputRef.current?.focus()}
  }
