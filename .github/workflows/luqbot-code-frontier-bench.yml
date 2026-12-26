@@ -2,12 +2,6 @@ name: LuqBot Code Frontier Benchmark
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: Required passing score
-        required: true
-        default: "0.60"
-        type: string
 
 permissions:
   contents: read
@@ -25,9 +19,9 @@ jobs:
           python-version: "3.12"
       - name: Install LuqBot
         run: python -m pip install -e ./LuqMind
-      - name: Run code benchmark
+      - name: Run code benchmark (minimum 60 percent)
         env:
           LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
           LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
           LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
-        run: python LuqMind/evals/code_frontier_bench.py --target "${{ inputs.target }}"
+        run: python LuqMind/evals/code_frontier_bench.py --target 0.60
