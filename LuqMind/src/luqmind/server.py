@@ -431,6 +431,26 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
+        if path == "/v1/account/keys":
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            try:
+                payload = self._read_json()
+                name = payload.get("name")
+                model = payload.get("model", PUBLIC_MODEL)
+                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+                    raise ValueError("name must contain 1 to 80 characters")
+                available = {item["id"] for item in self.server.model.list_models()} if hasattr(self.server.model, "list_models") else {PUBLIC_MODEL}
+                if model not in available:
+                    raise ValueError("Select a model supported by this LuqMind server")
+                self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
+            except OverflowError as exc:
+                self._json(413, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            except ValueError as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
         if path == "/v1/keys":
             if not self._admin_required():
                 return
@@ -525,7 +545,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
             return
-        if path not in {"/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/v1/roblox/permissions", "/mcp"}:
+        if path not in {"/v1/account/keys", "/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/v1/roblox/permissions", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
