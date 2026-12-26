@@ -67,15 +67,25 @@ export function StudioPage(){
   const candidates=[localStorage.getItem("luqmind_gateway"),window.location.origin,"http://127.0.0.1:8787"].filter(Boolean) as string[]
   for(const raw of [...new Set(candidates)]){
    const candidate=raw.replace(/\/$/,"")
-   try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}catch{}
+   try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){const health=await response.json();setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus(health.chat_ready?"Ready":"Provider not configured");return}}catch{}
   }
-  try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}}}catch{}
+  try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){const info=await health.json();setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus(info.chat_ready?"Ready":"Provider not configured");return}}}}catch{}
   setStatus("Gateway offline")
  }
  async function ensureSession(){
   if(!token||!authUser)throw Error("Sign in to your LuqMind account first.")
   if(!gateway)throw Error("The LuqMind API gateway is offline.")
   return token
+ }
+ async function saveGateway(){
+  const candidate=gateway.trim().replace(/\/$/,"")
+  if(!candidate){setAuthError("Enter the LuqMind API URL.");return}
+  try{
+   const response=await fetch(candidate+"/health")
+   if(!response.ok)throw Error("The URL did not return a LuqMind health response.")
+   const data=await response.json()
+   localStorage.setItem("luqmind_gateway",candidate);setGateway(candidate);setStatus(data.chat_ready?"Ready":"Provider not configured");setAuthError("")
+  }catch(error){setAuthError(error instanceof Error?error.message:String(error))}
  }
  async function authenticate(){
   if(!gateway){setAuthError("The LuqMind API gateway is offline.");return}
@@ -225,7 +235,7 @@ export function StudioPage(){
  }
  function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
  function openPlugins(){setPluginsOpen(true);if(!gateway){setPluginMessage("Remote plugins need a tool gateway. Local model chat does not.");return}void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
- if(!token||!authUser)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="Your username" required minLength={3}/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Connecting"?"Connecting to LuqMind API…":"API offline · Configure the LuqMind API gateway"}</div></section></main>;
+ if(!token||!authUser)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="Your username" required minLength={3}/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Provider not configured"?"API connected · Chat model provider missing":status==="Connecting"?"Connecting to LuqMind API…":"API offline"}</div>{status!=="Ready"&&<div className="gateway-entry"><label>API URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-api.example"/><button className="secondary-button" onClick={()=>void saveGateway()}>Connect API</button></div>}</section></main>;
  return <div className="app-shell">
   <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
    <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
