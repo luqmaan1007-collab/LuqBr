@@ -87,7 +87,7 @@ class ConversationStore:
             return cursor.rowcount == 1
 
     def recall(self, user_id, query, limit=6):
-        terms = list(dict.fromkeys(re.findall(r"[^\\W_]{3,}", str(query or "").casefold(), flags=re.UNICODE)))[:8]
+        terms = list(dict.fromkeys(re.findall(r"[^\W_]{3,}", str(query or "").casefold(), flags=re.UNICODE)))[:8]
         if not terms:
             return []
         conditions = " OR ".join("lower(messages_json) LIKE ?" for _ in terms)
