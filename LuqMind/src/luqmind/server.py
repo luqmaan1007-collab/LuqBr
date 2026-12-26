@@ -434,12 +434,14 @@ class Handler(BaseHTTPRequestHandler):
                 "conversation_format": "LuqMind Chat Tokens v1",
                 "domains": ["conversation", "programming", "mathematics"],
                 "parameter_target": PARAMETER_TARGET,
-                "trained_parameter_count": metadata["parameter_count"],
+                "trained_parameter_count": None if chat_provider_configured() else metadata["parameter_count"],
+                "local_checkpoint_parameter_count": metadata["parameter_count"],
+                "provider_model": os.getenv("LUQMIND_CHAT_MODEL", "") if chat_provider_configured() else None,
                 "training_token_target": TRAINING_TOKEN_TARGET,
                 "verified_training_tokens": metadata["training_tokens_processed"],
                 "training_bytes": metadata["training_bytes"],
                 "training_steps": metadata["training_steps"],
-                "external_model_provider": False
+                "external_model_provider": chat_provider_configured()
             }]})
             return
         self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
