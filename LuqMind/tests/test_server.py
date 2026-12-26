@@ -118,7 +118,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(listing["data"], [])
 
     def test_csv_analysis_endpoint_requires_auth_and_returns_statistics(self):
-        payload = {"csv_text": "name,score\\nA,10\\nB,20\\nC,30\\n"}
+        payload = {"csv_text": chr(10).join(["name,score", "A,10", "B,20", "C,30"])}
         status, _ = self.request_json("POST", "/v1/data/analyze", payload)
         self.assertEqual(status, 401)
         status, result = self.request_json("POST", "/v1/data/analyze", payload, self.key)
