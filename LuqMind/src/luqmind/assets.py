@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
+from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS
 
 def asset_directory():
     path = Path(os.getenv("LUQMIND_ASSET_DIR", "artifacts/assets")).expanduser()
@@ -40,6 +40,8 @@ def package_project(files, name="luqmind-project"):
             raise ValueError("File paths must be relative and cannot contain traversal segments")
         if path.suffix.lower() in BLOCKED_OUTPUT_EXTENSIONS:
             raise ValueError("This output type is blocked by LuqBot safe artifact policy.")
+        if path.suffix.lower() in BINARY_ONLY_OUTPUT_EXTENSIONS:
+            raise ValueError("Binary PDF, Excel and 3D files must use their reviewed artifact generators.")
         if not isinstance(content, str):
             raise ValueError("Each file content must be text")
         encoded = content.encode("utf-8")
