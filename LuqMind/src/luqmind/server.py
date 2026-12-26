@@ -372,13 +372,6 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, plugin_registry.status())
             return
-        if path == "/v1/data/analyze":
-            try:
-                result = analyze_csv_text(payload.get("csv_text", ""))
-                self._json(200, result)
-            except Exception as exc:
-                self._json(400, {"error": {"message": str(exc), "type": "data_analysis_error"}})
-            return
         if path == "/v1/roblox/permissions":
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
@@ -584,6 +577,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         except ValueError as exc:
             self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
+        if path == "/v1/data/analyze":
+            try:
+                result = analyze_csv_text(payload.get("csv_text", ""))
+                self._json(200, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "data_analysis_error"}})
             return
         if path == "/v1/roblox/permissions":
             try:
