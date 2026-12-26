@@ -235,8 +235,8 @@ export function StudioPage(){
   }catch(error){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:error instanceof Error?error.message:String(error)}:item))}
   finally{setBusy(false);inputRef.current?.focus()}
  }
- async function downloadArtifact(item:Artifact){
-  if(item.html){setPreview(item);return}
+ async function downloadArtifact(item:Artifact,forceDownload=false){
+  if(item.html&&!forceDownload){setPreview(item);return}
   if(!item.url)return
   try{const response=await fetch(item.url,{headers:{Authorization:"Bearer "+token}});if(!response.ok)throw Error("Download failed")
    const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement("a")
@@ -288,7 +288,7 @@ export function StudioPage(){
       <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
       <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>
        {message.question&&<button className="secondary-button" aria-label="Skip question and continue" title="Skip this question and continue with sensible defaults" onClick={()=>void send("Skip that question. Continue the original request using sensible defaults and your best judgement.")}>× Skip question</button>}
-       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button>:null}</div>)}
+       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" style={{background:"none",border:0,padding:0,color:"inherit",font:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" title="Download file" onClick={()=>void downloadArtifact(item,true)}><Download size={15}/></button>:null}</div>)}
       </div>
      </article>)}
     </div>
