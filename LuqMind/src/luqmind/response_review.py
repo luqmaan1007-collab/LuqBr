@@ -51,7 +51,7 @@ _SAFE_FAILURE = {
 
 def detect_language(text):
     value = str(text or "").lower()
-    words = re.findall(r"[^\\W_]+", value, flags=re.UNICODE)
+    words = re.findall(r"[^\W_]+", value, flags=re.UNICODE)
     if not words:
         return None
     if re.search(r"[åäö]", value):
@@ -86,6 +86,8 @@ def response_issues(user_text, answer):
     prose = re.sub(r"(?s)```.*?```|https?://\S+", " ", answer)
     prose_words = re.findall(r"\b[\w-]+\b", prose.lower())
     words = prose_words
+    if re.search(r"\b(?:from|for|to|the|and|but|of|with|on|in|is|are)\s+(?:from|for|to|the|and|but|of|with|on|in|is|are)\b", prose.lower()):
+        issues.append("broken_function_word_sequence")
     if len(words) >= 20:
         counts = {}
         for word in words:
