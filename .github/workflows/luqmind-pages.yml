@@ -6,6 +6,8 @@ on:
       - feat/luqmind-v1-runtime
     paths:
       - "LuqMind/studio/**"
+      - "LuqMind/site/index.html"
+      - "LuqMind/site/gateway.json"
       - ".github/workflows/luqmind-pages.yml"
   workflow_dispatch:
 
@@ -34,7 +36,11 @@ jobs:
         run: npm install
       - name: Build TanStack Studio
         working-directory: LuqMind/studio
-        run: npm run build
+        run: |
+          npm run build
+          mkdir -p dist/legacy
+          cp ../site/index.html dist/legacy/index.html
+          if [ -f ../site/gateway.json ]; then cp ../site/gateway.json dist/legacy/gateway.json; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
