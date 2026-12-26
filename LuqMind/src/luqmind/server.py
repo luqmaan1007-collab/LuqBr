@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         skill_text = "\n\n".join(skill_context)[:20000]
         planner_system = (
-            "You are LuqBot, LuqMind's autonomous project agent. Choose tools yourself from the supplied tool list. "
+            "You are LuqMind, a chat-first AI agent. The user gives natural-language instructions in chat; you decide whether and when to use available tools. Do not ask the user to operate tools manually. Always respond in the same language as the latest user message; never switch languages randomly or mix languages unless the user does. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
             '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
             "Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
                 self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
-        final_messages = [{"role": "system", "content": "You are LuqBot. Summarize the real work performed in the user's language. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
+        final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed. Reply only in the same language as the latest user message; do not randomly change languages. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
         for piece in self.server.model.stream(final_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
