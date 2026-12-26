@@ -11,9 +11,10 @@ from pathlib import Path
 
 from .response_review import detect_language
 
-USER_AGENT = "LuqMind/1.1 (https://github.com/luqmaan1007-collab/LuqBr; contact via GitHub issues)"
+USER_AGENT = "LuqMind/1.2 (https://github.com/luqmaan1007-collab/LuqBr; contact via GitHub issues)"
 SKIP = {"hi", "hello", "hey", "thanks", "thank you", "ok", "okay", "good morning", "good night"}
 _LAST_REQUEST_AT = 0.0
+_MIN_REQUEST_INTERVAL = 1.5
 
 def _database():
     path = Path(os.getenv("LUQMIND_KNOWLEDGE_PATH", "~/.luqmind/knowledge.sqlite3")).expanduser()
@@ -25,12 +26,12 @@ def _database():
 def _get_json(url, attempts=5):
     global _LAST_REQUEST_AT
     for attempt in range(attempts):
-        wait = 0.4 - (time.monotonic() - _LAST_REQUEST_AT)
+        wait = _MIN_REQUEST_INTERVAL - (time.monotonic() - _LAST_REQUEST_AT)
         if wait > 0:
             time.sleep(wait)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=12) as response:
+            with urllib.request.urlopen(request, timeout=20) as response:
                 _LAST_REQUEST_AT = time.monotonic()
                 payload = json.loads(response.read(4_000_000).decode("utf-8"))
                 if payload.get("error", {}).get("code") == "maxlag":
@@ -42,12 +43,33 @@ def _get_json(url, attempts=5):
                 raise
             retry_after = exc.headers.get("Retry-After")
             try:
-                delay = float(retry_after) if retry_after else 5.0 * (2 ** attempt)
+                delay = float(retry_after) if retry_after else min(15.0 * (2 ** attempt), 180.0)
             except ValueError:
                 parsed = email.utils.parsedate_to_datetime(retry_after)
-                delay = max(5.0, parsed.timestamp() - time.time())
-            time.sleep(min(max(delay, 5.0), 60.0))
+                delay = max(15.0, parsed.timestamp() - time.time())
+            time.sleep(min(max(delay, 15.0), 300.0))
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == attempts - 1:
+                raise
+            time.sleep(min(5.0 * (2 ** attempt), 60.0))
+        except RuntimeError as exc:
+            if "maxlag" not in str(exc) or attempt == attempts - 1:
+                raise
+            time.sleep(min(15.0 * (2 ** attempt), 180.0))
     raise RuntimeError("Wikipedia request retries exhausted")
+
+def _cached_pages(query, language, limit):
+    terms = re.findall(r"[^\W_]{4,}", query.casefold(), flags=re.UNICODE)[:6]
+    if not terms:
+        return []
+    clauses = " OR ".join("(lower(title) LIKE ? OR lower(extract) LIKE ?)" for _ in terms)
+    parameters = [pattern for term in terms for pattern in (f"%{term}%", f"%{term}%")]
+    with _database() as db:
+        rows = db.execute(
+            f"SELECT title,url,extract FROM pages WHERE url LIKE ? AND ({clauses}) ORDER BY saved_at DESC LIMIT ?",
+            [f"https://{language}.wikipedia.org/%", *parameters, max(1, min(int(limit), 5))]
+        ).fetchall()
+    return [{"title": row[0], "url": row[1], "extract": row[2]} for row in rows]
 
 def query_language(query):
     value = str(query or "")
@@ -81,12 +103,19 @@ def search_and_remember(query, limit=3, language=None):
     language = language or query_language(query)
     if not re.fullmatch(r"[a-z]{2,3}", language):
         language = "en"
+    try:
+        cached = _cached_pages(query, language, limit)
+    except Exception:
+        cached = []
     endpoint = f"https://{language}.wikipedia.org/w/api.php?"
     search_url = endpoint + urllib.parse.urlencode({
         "action": "query", "list": "search", "srsearch": query,
         "srlimit": max(1, min(int(limit), 5)), "format": "json", "utf8": 1, "maxlag": 5
     })
-    found = _get_json(search_url).get("query", {}).get("search", [])
+    try:
+        found = _get_json(search_url).get("query", {}).get("search", [])
+    except Exception:
+        return cached
     titles = list(dict.fromkeys(str(item.get("title", "")).strip() for item in found if item.get("title")))
     if not titles:
         return []
@@ -94,7 +123,10 @@ def search_and_remember(query, limit=3, language=None):
         "action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
         "redirects": 1, "titles": "|".join(titles), "format": "json", "maxlag": 5
     })
-    data = _get_json(extract_url).get("query", {}).get("pages", {})
+    try:
+        data = _get_json(extract_url).get("query", {}).get("pages", {})
+    except Exception:
+        return cached
     pages = []
     for item in data.values():
         title = str(item.get("title", "")).strip()
@@ -109,7 +141,7 @@ def search_and_remember(query, limit=3, language=None):
                 "INSERT INTO pages(url,title,extract) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title, extract=excluded.extract, saved_at=CURRENT_TIMESTAMP",
                 [(p["url"], p["title"], p["extract"]) for p in pages]
             )
-    return pages
+    return pages or cached
 
 def enrich_messages(messages):
     if os.getenv("LUQMIND_WEB_SEARCH", "1").strip().lower() not in {"1", "true", "yes"}:
