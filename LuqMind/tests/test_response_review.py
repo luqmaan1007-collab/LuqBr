@@ -16,6 +16,10 @@ class ResponseReviewTests(unittest.TestCase):
         self.assertIn("invalid_characters", response_issues("Hello there, how are you today?", "Bad\ufffd text"))
         self.assertIn("excessive_repetition", response_issues("Hello there, how are you today?", " ".join(["broken"] * 30)))
 
+    def test_flags_random_word_fragments_from_gibberish_reply(self):
+        prompt = "HI"
+        answer = "Subtracks for wain independent usit ested services. The dis a varialion fonter controllers programp, a short metative a plightly large, and from meshis pregeneraterate fastic ontrosmal using inputs. Use more not fixe a bike the base the sevent steps the calls."
+        self.assertIn("suspicious_word_fragments", response_issues(prompt, answer))
     def test_accepts_matching_language(self):
         self.assertEqual(response_issues("Can you help me with this code?", "Yes, I can help you with the code and explain each step."), [])
 
