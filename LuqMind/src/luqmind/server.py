@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .local_model import LocalModel
 from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
 from .mcp import call_tool, list_tools
 from .workspace import workspace_root, read_file
@@ -759,6 +758,7 @@ def main():
         model = HostedModelMetadata()
     else:
         try:
+            from .local_model import LocalModel
             model = LocalModel(model_dir)
         except Exception as exc:
             raise SystemExit(f"Could not load local LuqMind model: {exc}") from exc
