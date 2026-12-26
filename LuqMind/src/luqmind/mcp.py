@@ -101,10 +101,14 @@ def call_tool(name, arguments, identity="mcp-default"):
         with zipfile.ZipFile(archive_path, "r") as archive:
             for member in archive.namelist():
                 if member.lower().endswith(".glb"):
+                    glb_data = archive.read(member)
+                    glb_review = review_glb(glb_data)
+                    if not glb_review["passed"]:
+                        raise ValueError("GLB file review rejected the Blender export: " + json.dumps(glb_review["issues"]))
                     glb_id = secrets.token_hex(16)
                     glb_name = member.rsplit("/", 1)[-1]
-                    (asset_directory() / (glb_id + ".glb")).write_bytes(archive.read(member))
-                    artifacts.append({"filename": glb_name, "name": glb_name, "download": "/v1/artifacts/" + glb_id + "/" + glb_name, "format": "GLB"})
+                    (asset_directory() / (glb_id + ".glb")).write_bytes(glb_data)
+                    artifacts.append({"filename": glb_name, "name": glb_name, "download": "/v1/artifacts/" + glb_id + "/" + glb_name, "format": "GLB", "review": glb_review})
         result = {**generated, "review": mesh_review, "package": package, "download": package.get("download"), "filename": generated.get("filename", "model.obj"), "artifacts": artifacts}
     elif name == "sandbox_exec":
         sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), identity)
