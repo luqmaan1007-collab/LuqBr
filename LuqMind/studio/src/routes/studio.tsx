@@ -82,7 +82,7 @@ export function StudioPage(){
   }catch(error){setAnswer(error instanceof Error?error.message:String(error))}
   finally{setStreaming(false)}
  }
- const legacyUrl=gateway?"../legacy/index.html?gateway="+encodeURIComponent(gateway)+"&page="+section+"&v="+legacyReload:"../legacy/index.html?page="+section+"&v="+legacyReload
+ const legacyUrl=gateway?"legacy/index.html?gateway="+encodeURIComponent(gateway)+"&page="+section+"&v="+legacyReload:"legacy/index.html?page="+section+"&v="+legacyReload
  function openSection(next:Section){setSection(next);if(next!=="chat")setLegacyReload(value=>value+1)}
  return <div className="studio-shell">
   <aside className="sidebar">
