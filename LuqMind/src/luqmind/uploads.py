@@ -21,6 +21,20 @@ def _extract_pdf(data):
         raise ValueError("PDF uploads are limited to 200 pages.")
     return "\n\n".join((page.extract_text() or "") for page in reader.pages)[:50000]
 
+def _extract_docx(data):
+    from docx import Document
+    document = Document(BytesIO(data))
+    return "\n".join(paragraph.text for paragraph in document.paragraphs)[:50000]
+
+def _extract_pptx(data):
+    from pptx import Presentation
+    presentation = Presentation(BytesIO(data))
+    output = []
+    for index, slide in enumerate(presentation.slides, 1):
+        output.append("Slide " + str(index))
+        output.extend(shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False) and shape.text)
+    return "\n".join(output)[:50000]
+
 def _extract_excel(data):
     try:
         from openpyxl import load_workbook
@@ -54,7 +68,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
     detected = mime_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
     if ext in BLOCKED_OUTPUT_EXTENSIONS:
         raise ValueError("This file type is blocked by LuqBot's safe artifact policy.")
-    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".obj", ".glb", ".mtl"}
+    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".obj", ".glb", ".mtl"}
     if not supported:
         raise ValueError("Supported uploads are images, text/code, PDF and Excel XLSX/XLSM files.")
     review = review_file(safe_name, data)
@@ -77,6 +91,10 @@ def save_upload(filename, mime_type, encoded, root, identity):
         result["text"] = _extract_pdf(data)
     elif ext in {".xlsx", ".xlsm"}:
         result["text"] = _extract_excel(data)
+    elif ext == ".docx":
+        result["text"] = _extract_docx(data)
+    elif ext == ".pptx":
+        result["text"] = _extract_pptx(data)
     elif ext in {".obj", ".mtl"}:
         result["text"] = data.decode("utf-8")[:50000]
     elif ext == ".glb":
