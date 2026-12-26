@@ -114,6 +114,26 @@ export function StudioPage(){
  async function signOut(){
   localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null);setMessages([initial]);setApiOpen(false)
  }
+ async function uploadAttachments(files:File[]){
+  const context:string[]=[]
+  for(const file of files){
+   if(file.size>8*1024*1024)throw Error(file.name+" is larger than the 8 MB upload limit")
+   const bytes=new Uint8Array(await file.arrayBuffer())
+   let binary=""
+   for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000))
+   const encoded=btoa(binary)
+   const response=await fetch(gateway+"/v1/uploads",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({filename:file.name,mime_type:file.type||"application/octet-stream",data:encoded})})
+   const data=await response.json()
+   if(!response.ok)throw Error(data.error?.message||"Upload failed: "+file.name)
+   if(file.type.startsWith("image/")){
+    const vision=await fetch(gateway+"/v1/vision/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({image_base64:encoded,mime_type:file.type,prompt:"Describe this image accurately for the user's request."})})
+    const result=await vision.json()
+    context.push(vision.ok&&result.text?"Image "+file.name+": "+result.text:"Image "+file.name+" uploaded. Image understanding is not configured on this server.")
+   }else if(data.text)context.push("File "+file.name+" contents:\n"+data.text)
+   else context.push("File "+file.name+" uploaded successfully.")
+  }
+  return context.join("\n\n")
+ }
  async function loadPlugins(auth=token){
   if(!gateway||!auth)return
   try{const response=await fetch(gateway+"/v1/plugins",{headers:{Authorization:"Bearer "+auth}});if(response.ok){const data=await response.json();setPlugins(data.plugins||[])}}catch{}
@@ -122,26 +142,19 @@ export function StudioPage(){
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(){
   const text=prompt.trim()
-  if(!text||busy||(!gateway&&!localAvailable))return
+  if((!text&&!selectedFiles.length)||busy||!gateway||!token||!authUser)return
   setPrompt("");setBusy(true);setActivity([])
+  const filesToUpload=[...selectedFiles];setSelectedFiles([])
   const user:Message={id:makeId(),role:"user",content:text}
   const assistant:Message={id:makeId(),role:"assistant",content:"",artifacts:[]}
   const next=[...messages,user,assistant]
   setMessages(next)
   try{
-   const conversation=next.filter(item=>item.id!=="welcome"||messages.length>1).map(item=>({role:item.role,content:item.content})).filter(item=>item.content)
-   if(!gateway&&localAvailable){
-    const audioIntent=/\b(sound|audio|music|effect|ljud|ljudeffekt)\b/i.test(text)
-    const audio=audioIntent?generateMiniAudio(text):null
-    if(audio){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[{name:"LuqMind Mini Audio.wav",kind:"audio",audio:audio.url}]}:item));setActivity(["Generated audio locally with LuqMind Mini Audio Model v1 ("+audio.style+")."])}
-    const answer=await generateLocalReply(conversation,220)
-    const html=answer.match(/```html\s*([\s\S]*?)```/i)
-    if(html){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),{name:"Preview.html",kind:"html",html:html[1]}]}:item))}
-    setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:answer||"I couldn't generate a response from the local checkpoint."}:item))
-    return
-   }
-   const auth=token||await ensureSession()
-   const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"system",content:"Reply in the same language as the latest user message. Never randomly switch languages. Use tools yourself when needed; do not ask the user to operate tools."},...conversation],stream:true,max_tokens:512})})
+   const uploadedContext=filesToUpload.length?await uploadAttachments(filesToUpload):""
+   const fullPrompt=[text,uploadedContext].filter(Boolean).join("\n\n")
+   const conversation=next.filter(item=>item.id!=="welcome"||messages.length>1).map(item=>({role:item.role,content:item.id===user.id?fullPrompt:item.content})).filter(item=>item.content)
+   const auth=await ensureSession()
+   const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({model:selectedModel,messages:[{role:"system",content:"You are LuqMind, a helpful assistant. Reply naturally and coherently in the same language as the user. If you cannot complete a request, say so plainly. Never output random fragments or pretend a tool succeeded."},...conversation],stream:true,max_tokens:512})})
    if(!response.ok||!response.body)throw Error("Request failed ("+response.status+"): "+(await response.text()).slice(0,300))
    const reader=response.body.getReader(),decoder=new TextDecoder()
    let buffer=""
