@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from .local_model import LocalModel
 from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
 from .mcp import call_tool, list_tools
+from .workspace import workspace_root, read_file
 from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
@@ -123,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
-            "For 3D asset requests, prefer learned_mesh_generate when its checkpoint is available; it generates learned polygon meshes from real OBJ training data. If unavailable, explain that the learned checkpoint and real mesh dataset are missing; offer procedural geometry only as a clearly labeled fallback. Do not claim photorealism without verified high-resolution geometry, UVs and PBR textures. For Roblox Studio requests, use roblox_create_scene to build an importable package and explain that the prebuilt Studio plugin must be installed and HTTP requests enabled. "
+            "For 3D asset requests, use learned_mesh_generate when its checkpoint is available or blender_create_polygon_asset for procedural geometry; do not claim photorealism without verified high-resolution geometry, UVs and PBR textures. For sound effects, use sound_effect_generate; it works offline without a provider API key and returns a WAV artifact. For terminal tasks, use docker_terminal, which runs in a network-disabled, resource-limited Docker container. For Roblox tasks, use Roblox tools only if they appear in Available tools JSON; their absence means the Roblox Studio Bridge is not connected. Do not invent Roblox pages or ask the user to visit a separate tool page. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Installed skills:\n" + skill_text + "\nAvailable tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
@@ -161,9 +162,19 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = call_tool(name, arguments, identity)
                 structured = result.get("structuredContent", {})
-                tool_context.append({"tool": name, "result": structured})
+                if name == "project_write_file" and isinstance(structured, dict) and str(structured.get("path", "")).lower().endswith((".html", ".htm")):
+                    try:
+                        root = workspace_root(os.getenv("LUQMIND_PROJECT_DIR", "artifacts/projects"), identity)
+                        structured["preview_html"] = read_file(root, structured["path"])["content"]
+                    except Exception:
+                        pass
+                model_result = dict(structured) if isinstance(structured, dict) else structured
+                if isinstance(model_result, dict) and "audio_base64" in model_result:
+                    model_result.pop("audio_base64", None)
+                    model_result["audio_ready"] = True
+                tool_context.append({"tool": name, "result": model_result})
                 history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
-                history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(structured, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
+                history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(model_result, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
                 self._event("tool.completed", {"name": name, "step": step + 1, "status": "completed", "result": structured})
             except Exception as exc:
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
