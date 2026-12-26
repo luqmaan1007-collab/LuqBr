@@ -156,6 +156,12 @@ class ServerTests(unittest.TestCase):
         self.assertIn("try again", answer)
 
     def test_review_keeps_swedish_for_swedish_user(self):
+        class EnglishModel:
+            metadata = FakeModel.metadata
+            def stream(self, messages, max_tokens):
+                yield "I can help you with the code and explain the next steps."
+        self.server.model = EnglishModel()
+        self.server.chat_stream = self.server.model.stream
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Kan du hjälpa mig att fixa den här koden och göra projektet bättre?"}], "stream": False}
         status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
         self.assertEqual(status, 200)
