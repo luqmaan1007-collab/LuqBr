@@ -176,6 +176,12 @@ jobs:
           LUQMIND_BACKEND: local
           LUQMIND_MODEL_DIR: artifacts/luqmind
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
+          LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
+          LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
+          LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
           LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
