@@ -25,7 +25,7 @@ TOOLS = [
     {"name":"project_list_files","description":"List all files currently in the project workspace.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_validate","description":"Statically validate Python syntax and discover test files. Does not execute project code or tests.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_test","description":"Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.","inputSchema":{"type":"object","properties":{}}},
-    {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
+    {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename"]}},
     {"name":"code_review","description":"Dedicated code reviewer. Checks supported source formats for corruption and Python/JSON/XML syntax errors before delivery.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"file_review","description":"Dedicated file reviewer. Checks binary signatures, PDF/Excel/ZIP integrity and blocked artifact extensions. Supply base64 file bytes.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
     {"name":"3d_model_review","description":"Dedicated 3D model reviewer. Validates OBJ geometry or GLB binary headers and structure. Supply OBJ UTF-8 text or GLB base64 bytes.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename"]}},
@@ -186,6 +186,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         if not filename or Path(filename).name != filename or not isinstance(content, str):
             raise ValueError("Provide a simple filename and UTF-8 text content.")
         extension = Path(filename).suffix.lower()
+        if not extension:
+            filename += ".txt"
+            extension = ".txt"
         if extension in BLOCKED_OUTPUT_EXTENSIONS or extension in BINARY_ONLY_OUTPUT_EXTENSIONS or extension in {".app", ".pkg"}:
             raise ValueError("This file type is blocked or requires a dedicated reviewed binary generator.")
         encoded = content.encode("utf-8")
