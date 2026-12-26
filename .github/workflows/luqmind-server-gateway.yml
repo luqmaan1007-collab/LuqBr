@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   server-gateway:
-    name: Start standalone LuqMind API gateway
+    name: Publish LuqMind API before training
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -55,34 +55,13 @@ jobs:
             echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
             exit 1
           fi
-          echo "LuqMind chat will use its own trained local checkpoint. No external chat provider secrets are required."
+          echo "The public endpoint will be published before model and geometry training."
 
-      - name: Install LuqMind server
+      - name: Install LuqMind server dependencies
         working-directory: LuqMind
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[train]"
-          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 5
-          python -m luqmind.train --steps 6000 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 4 --layers 4 --heads 8 --width 256
-
-      - name: Download license-filtered Objaverse mesh data
-        working-directory: LuqMind
-        run: |
-          python -m pip install ".[mesh]"
-          python -m luqmind.mesh_dataset --output-dir data/meshes --limit 24 --candidate-pool 10000
-
-      - name: Train geometry encoder on downloaded meshes
-        working-directory: LuqMind
-        run: |
-          python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 1000
-
-      - name: Upload experimental geometry checkpoint
-        if: hashFiles('LuqMind/data/meshes/**/*.obj') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: luqmind-mesh-geometry-checkpoint
-          path: LuqMind/artifacts/mesh-model/*
-          if-no-files-found: error
 
       - name: Restore LuqMind account and chat databases
         uses: actions/cache@v4
@@ -101,10 +80,11 @@ jobs:
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
 
-      - name: Start and verify API gateway
+      - name: Start bootstrap API and publish HTTPS endpoint
         working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
+          LUQMIND_ALLOW_NO_PROVIDER: "1"
           LUQMIND_WEB_SEARCH: "1"
           LUQMIND_KNOWLEDGE_PATH: ~/.luqmind/knowledge.sqlite3
           LUQMIND_AUTH_PATH: ~/.luqmind/accounts.sqlite3
@@ -123,6 +103,7 @@ jobs:
         run: |
           nohup python -u -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
           SERVER_PID=$!
+          echo "$SERVER_PID" > /tmp/luqmind-server.pid
           READY=0
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:8787/health >/tmp/luqmind-health.json 2>/dev/null; then
@@ -130,23 +111,21 @@ jobs:
               break
             fi
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-              echo "Gateway exited during startup." >&2
+              echo "Bootstrap API exited during startup." >&2
               cat /tmp/luqmind-gateway.log >&2 || true
               exit 1
             fi
             sleep 2
           done
           if [ "$READY" -ne 1 ]; then
-            echo "Gateway did not become healthy within 120 seconds." >&2
+            echo "Bootstrap API did not become healthy within 120 seconds." >&2
             cat /tmp/luqmind-gateway.log >&2 || true
             exit 1
           fi
           cat /tmp/luqmind-health.json
-
-      - name: Publish temporary HTTPS endpoint
-        run: |
           /tmp/cloudflared tunnel --no-autoupdate --loglevel info --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
           TUNNEL_PID=$!
+          echo "$TUNNEL_PID" > /tmp/luqmind-tunnel.pid
           GATEWAY_URL=""
           for attempt in $(seq 1 120); do
             GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
@@ -161,13 +140,13 @@ jobs:
                 echo
                 echo "**Health check:** $GATEWAY_URL/health"
                 echo
-                echo "Temporary endpoint; it stops when this Actions job ends."
+                echo "The endpoint is published first. Chat inference becomes available after the local model training step succeeds. This temporary endpoint stops when this Actions job ends."
               } | tee -a "$GITHUB_STEP_SUMMARY"
               printf '%s\n' "$GATEWAY_URL" > /tmp/luqmind-gateway-url
               break
             fi
             if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
-              echo "Cloudflare tunnel process exited before publishing a URL." >&2
+              echo "Cloudflare tunnel exited before publishing a URL." >&2
               cat /tmp/luqmind-tunnel.log >&2 || true
               exit 1
             fi
@@ -178,6 +157,93 @@ jobs:
             cat /tmp/luqmind-tunnel.log >&2 || true
             exit 1
           fi
+
+      - name: Build multilingual training corpus and train local chat model
+        id: train
+        continue-on-error: true
+        working-directory: LuqMind
+        run: |
+          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 5
+          python -m luqmind.train --steps 6000 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 4 --layers 4 --heads 8 --width 256
+
+      - name: Switch API from bootstrap to trained local model
+        if: steps.train.outcome == 'success'
+        working-directory: LuqMind
+        env:
+          LUQMIND_BACKEND: local
+          LUQMIND_ALLOW_NO_PROVIDER: "0"
+          LUQMIND_WEB_SEARCH: "1"
+          LUQMIND_KNOWLEDGE_PATH: ~/.luqmind/knowledge.sqlite3
+          LUQMIND_AUTH_PATH: ~/.luqmind/accounts.sqlite3
+          LUQMIND_KEYS_PATH: ~/.luqmind/api_keys.sqlite3
+          LUQMIND_CONVERSATIONS_PATH: ~/.luqmind/conversations.sqlite3
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
+          LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
+          LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
+          LUQMIND_BIND_HOST: 127.0.0.1
+          LUQMIND_PORT: "8787"
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
+          LUQMIND_CORS_ORIGIN: "*"
+          LUQMIND_ENABLE_LOCAL_PLUGINS: "1"
+          LUQMIND_PLUGIN_DIR: plugins
+        run: |
+          kill "$(cat /tmp/luqmind-server.pid)" || true
+          for attempt in $(seq 1 30); do
+            if ! curl --silent http://127.0.0.1:8787/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          nohup python -u -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          SERVER_PID=$!
+          echo "$SERVER_PID" > /tmp/luqmind-server.pid
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/health >/tmp/luqmind-health.json 2>/dev/null; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Trained API failed to start." >&2
+              cat /tmp/luqmind-gateway.log >&2 || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Trained API did not become healthy within 120 seconds." >&2
+            cat /tmp/luqmind-gateway.log >&2 || true
+            exit 1
+          fi
+          echo "The public URL remains unchanged; trained local inference is now online."
+          cat /tmp/luqmind-health.json
+
+      - name: Report model training failure without hiding published endpoint
+        if: steps.train.outcome != 'success'
+        run: |
+          echo "::warning::The public API URL was published, but local model training failed. The URL remains available for health checks; chat inference will return 503 until a trained checkpoint is installed and the gateway is restarted."
+
+      - name: Download license-filtered Objaverse mesh data
+        continue-on-error: true
+        working-directory: LuqMind
+        run: |
+          python -m pip install ".[mesh]"
+          python -m luqmind.mesh_dataset --output-dir data/meshes --limit 24 --candidate-pool 10000
+
+      - name: Train geometry encoder on downloaded meshes
+        continue-on-error: true
+        working-directory: LuqMind
+        run: |
+          python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 1000
+
+      - name: Upload experimental geometry checkpoint
+        if: hashFiles('LuqMind/data/meshes/**/*.obj') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-mesh-geometry-checkpoint
+          path: LuqMind/artifacts/mesh-model/*
+          if-no-files-found: error
 
       - name: Keep standalone gateway running
         run: sleep 21500
