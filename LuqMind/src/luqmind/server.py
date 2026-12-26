@@ -20,6 +20,7 @@ from .uploads import save_upload
 from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat, chat_provider_configured
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
+from .data_analysis import analyze_csv_text
 
 MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -156,7 +157,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Access-Control-Allow-Origin", os.getenv("LUQMIND_CORS_ORIGIN", "null"))
+        origin = self.headers.get("Origin", "")
+        configured = os.getenv("LUQMIND_CORS_ORIGINS", "https://luqmaan1007-collab.github.io,http://localhost:5173,http://127.0.0.1:5173")
+        legacy = os.getenv("LUQMIND_CORS_ORIGIN", "").strip()
+        allowed = {item.strip() for item in configured.split(",") if item.strip()}
+        if legacy:
+            allowed.add(legacy)
+        if origin and origin in allowed:
+            self.send_header("Access-Control-Allow-Origin", origin)
         self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
@@ -364,6 +372,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, plugin_registry.status())
             return
+        if path == "/v1/data/analyze":
+            try:
+                result = analyze_csv_text(payload.get("csv_text", ""))
+                self._json(200, result)
+            except Exception as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "data_analysis_error"}})
+            return
         if path == "/v1/roblox/permissions":
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
@@ -548,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OverflowError) as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "authentication_error"}})
             return
-        if path not in {"/v1/account/keys", "/v1/chat/completions", "/v1/agent/runs", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/v1/roblox/permissions", "/mcp"}:
+        if path not in {"/v1/account/keys", "/v1/chat/completions", "/v1/agent/runs", "/v1/data/analyze", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/v1/plugins/install", "/v1/plugins/connect", "/v1/plugins/disconnect", "/v1/roblox/permissions", "/mcp"}:
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
         if not self._authorized():
@@ -560,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(requested_tokens, bool) or not isinstance(requested_tokens, int) or requested_tokens < 1:
                 raise ValueError("max_tokens must be a positive integer")
             requested_tokens = min(requested_tokens, 512)
-            if path in {"/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/mcp"}:
+            if path in {"/v1/data/analyze", "/v1/files", "/v1/uploads", "/v1/3d/mesh", "/v1/3d/generate", "/v1/vision/analyze", "/v1/media/images", "/v1/media/video", "/v1/media/audio", "/v1/roblox/scene", "/v1/roblox/execute-luau", "/v1/sandbox/exec", "/mcp"}:
                 messages = []
             else:
                 messages = self._messages(payload) if path in {"/v1/chat/completions", "/v1/agent/runs"} else []
