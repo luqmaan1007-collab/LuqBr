@@ -197,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
             {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
-            reviewed = "".join(self._generate_text(reviewer_messages, min(token_limit, 512))).strip()
+            reviewed = "".join(self._generate_text(reviewer_messages, max(64, min(token_limit, 512)))).strip()
         except Exception:
             reviewed = ""
         if reviewed:
