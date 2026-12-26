@@ -39,6 +39,15 @@ class McpArtifactToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             call_tool("project_write_file", {"path": "release.apk", "content": "not allowed"})
 
+    def test_workspace_rejects_corrupted_obj_before_write(self):
+        with self.assertRaisesRegex(ValueError, "3D review"):
+            call_tool("project_write_file", {"path": "broken.obj", "content": "v 0 0 0\\nf 1 2 3\\n"})
+
+    def test_workspace_accepts_reviewed_obj(self):
+        content = "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n"
+        result = call_tool("project_write_file", {"path": "triangle.obj", "content": content})
+        self.assertTrue(result["structuredContent"]["review"]["passed"])
+
     def test_missing_mesh_checkpoint_has_no_procedural_fallback(self):
         old = os.environ.get("LUQBOT_MESH_MODEL_PATH")
         os.environ["LUQBOT_MESH_MODEL_PATH"] = self.temp.name + "/missing"
