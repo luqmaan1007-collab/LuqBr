@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import secrets
@@ -23,6 +24,9 @@ TOOLS = [
     {"name":"project_validate","description":"Statically validate Python syntax and discover test files. Does not execute project code or tests.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_test","description":"Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.","inputSchema":{"type":"object","properties":{}}},
     {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
+    {"name":"code_review","description":"Dedicated code reviewer. Checks supported source formats for corruption and Python/JSON/XML syntax errors before delivery.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
+    {"name":"file_review","description":"Dedicated file reviewer. Checks binary signatures, PDF/Excel/ZIP integrity and blocked artifact extensions. Supply base64 file bytes.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
+    {"name":"3d_model_review","description":"Dedicated 3D model reviewer. Validates OBJ geometry or GLB binary headers and structure. Supply OBJ UTF-8 text or GLB base64 bytes.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename"]}},
     {"name":"project_create_document","description":"Create a reviewed PDF document from text or an XLSX spreadsheet from rows. Output is bounded to 8 MB and can be downloaded directly.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"format":{"type":"string","enum":["pdf","xlsx"]},"content":{"type":"string"},"rows":{"type":"array","items":{"type":"array"}}},"required":["name","format"]}},
     {"name":"roblox_permission_status","description":"Inspect operator-granted Roblox execution and Studio bridge permissions. This tool cannot grant permissions.","inputSchema":{"type":"object","properties":{}}},
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
@@ -65,6 +69,19 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = review_obj(content) if filename.lower().endswith(".obj") else review_code(filename, content)
         if not result["passed"]:
             raise ValueError("Artifact review failed: " + json.dumps(result["issues"], ensure_ascii=False))
+    elif name == "code_review":
+        result = review_code(str(arguments.get("filename", "")), arguments.get("content", ""))
+    elif name == "file_review":
+        raw = base64.b64decode(arguments.get("content_base64", ""), validate=True)
+        result = review_file(str(arguments.get("filename", "")), raw)
+    elif name == "3d_model_review":
+        filename = str(arguments.get("filename", ""))
+        if filename.lower().endswith(".glb"):
+            raw = base64.b64decode(arguments.get("content_base64", ""), validate=True)
+            result = review_glb(raw)
+        else:
+            result = review_obj(arguments.get("content", ""))
+    
     elif name == "project_create_document":
         result = create_document_asset(arguments.get("name", "LuqBot-Document"), arguments.get("format", ""), arguments.get("content", ""), arguments.get("rows"))
     elif name == "project_read_file":
