@@ -50,23 +50,19 @@ jobs:
       - name: Validate gateway configuration
         env:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
-          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
-          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
-          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
         run: |
           if [ "${#LUQMIND_ADMIN_KEY}" -lt 32 ]; then
             echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
             exit 1
           fi
-          if [ -z "$LUQMIND_CHAT_URL" ] || [ -z "$LUQMIND_CHAT_API_KEY" ] || [ -z "$LUQMIND_CHAT_MODEL" ]; then
-            echo "Chat provider secrets are not configured. The API gateway can start, but chat inference will remain unavailable."
-          fi
+          echo "LuqMind chat will use its own trained local checkpoint. No external chat provider secrets are required."
 
       - name: Install LuqMind server
         working-directory: LuqMind
         run: |
           python -m pip install --upgrade pip
-          python -m pip install .
+          python -m pip install ".[train]"
+          python training/train_luqmind.py --steps 700 --output artifacts/luqmind
 
       - name: Install Cloudflare temporary tunnel
         run: |
@@ -77,7 +73,6 @@ jobs:
         working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
-          LUQMIND_ALLOW_NO_PROVIDER: "1"
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
           LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
           LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
