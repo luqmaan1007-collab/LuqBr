@@ -24,5 +24,16 @@ class ArtifactReviewTests(unittest.TestCase):
         self.assertFalse(review_file("app.exe", b"MZ")["passed"])
         self.assertIn(".ipa", BLOCKED_OUTPUT_EXTENSIONS)
 
+    def test_code_reviewer_blocks_installers_and_model_checkpoints(self):
+        self.assertFalse(review_code("app.apk", "not a package")["passed"])
+        self.assertFalse(review_code("weights.gguf", "model data")["passed"])
+        self.assertIn(".app", BLOCKED_OUTPUT_EXTENSIONS)
+
+    def test_obj_negative_indices_are_checked_as_relative_indices(self):
+        valid = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n"
+        invalid = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -4 -2 -1\n"
+        self.assertTrue(review_obj(valid)["passed"])
+        self.assertFalse(review_obj(invalid)["passed"])
+
 if __name__ == "__main__":
     unittest.main()
