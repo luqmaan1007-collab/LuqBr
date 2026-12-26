@@ -4,6 +4,13 @@ from luqmind.response_review import detect_language, response_issues, safe_failu
 
 
 class ResponseReviewTests(unittest.TestCase):
+    def test_detects_single_word_greeting(self):
+        self.assertEqual(detect_language("Hi"), "en")
+        self.assertEqual(detect_language("Hello"), "en")
+
+    def test_flags_malformed_function_word_sequences(self):
+        self.assertIn("broken_function_word_sequence", response_issues("Hi", "Subtract 7 from for examples, but sides, contre the base scorts, and subse cousing, progression on the seps prevent assumptions. Use soo controls hower hit earn a response."))
+
     def test_detects_english_and_swedish(self):
         self.assertEqual(detect_language("Can you help me make this project better and fix the code?"), "en")
         self.assertEqual(detect_language("Kan du hjälpa mig att fixa den här koden och göra projektet bättre?"), "sv")
