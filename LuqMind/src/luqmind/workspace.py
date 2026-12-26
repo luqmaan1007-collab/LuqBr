@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 
-from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
+from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS
 
 MAX_FILES = 100
 MAX_FILE_BYTES = 200_000
@@ -21,6 +21,8 @@ def safe_path(root, value):
         raise ValueError("Project paths must be relative and cannot contain traversal segments")
     if relative.suffix.lower() in BLOCKED_OUTPUT_EXTENSIONS:
         raise ValueError("This output type is blocked by LuqBot's safe artifact policy.")
+    if relative.suffix.lower() in BINARY_ONLY_OUTPUT_EXTENSIONS:
+        raise ValueError("Use the reviewed PDF, Excel or learned 3D artifact generator for this binary format.")
     target = (root / str(relative)).resolve()
     if target != root and root not in target.parents:
         raise ValueError("Project path escapes the workspace")
