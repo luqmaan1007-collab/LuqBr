@@ -66,7 +66,7 @@ class ServerTests(unittest.TestCase):
         status, payload = self.request_json("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["backend"], "hosted_provider")
+        self.assertEqual(payload["backend"], "independent_local_model")
         self.assertTrue(payload["chat_ready"])
 
     def test_models_requires_key_and_reports_actual_model_metadata(self):
