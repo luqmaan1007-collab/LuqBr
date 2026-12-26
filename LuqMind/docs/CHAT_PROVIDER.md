@@ -8,7 +8,7 @@ Configure these environment variables on the LuqMind API service:
 - `LUQMIND_CHAT_API_KEY`: provider secret, stored only on the API server
 - `LUQMIND_CHAT_MODEL`: exact chat model identifier supported by that provider
 
-The API calls `POST {LUQMIND_CHAT_URL}/chat/completions` with streaming enabled. Never put the provider key in browser code, GitHub Pages files, or a public API key. Restart the API service after configuring the variables.
+The API calls `POST {LUQMIND_CHAT_URL}/chat/completions` with streaming enabled. Never put the provider key in browser code, GitHub Pages files, or a public API key. Restart the API service after configuring the variables. The LuqBot Gateway Only workflow reads the same values from GitHub Actions repository secrets. Add `LUQMIND_ADMIN_KEY`, `LUQMIND_CHAT_URL`, `LUQMIND_CHAT_API_KEY`, and `LUQMIND_CHAT_MODEL` under Settings → Secrets and variables → Actions. The gateway-only workflow can then start without downloading or training a local checkpoint; its API proxy remains temporary while the Actions job is running.
 
 ## Account API keys
 
