@@ -6,7 +6,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
+from .assets import asset_directory, create_roblox_scene, package_project
 from .documents import create_document_asset
 from .artifact_review import review_code, review_file, review_obj, review_glb, BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS
 from .sandbox import MiniSandbox
