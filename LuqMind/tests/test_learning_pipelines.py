@@ -27,7 +27,7 @@ class WikipediaKnowledgeTests(unittest.TestCase):
     def test_search_uses_matching_wikipedia_domain_and_persists(self, request):
         request.side_effect = [
             {"query": {"search": [{"title": "Grammatik"}]}},
-            {"query": {"pages": {"1": {"extract": "Grammatik beskriver språkets struktur."}}}}
+            {"query": {"pages": {"1": {"title": "Grammatik", "extract": "Grammatik beskriver språkets struktur."}}}}
         ]
         with tempfile.TemporaryDirectory() as temp:
             previous = os.environ.get("LUQMIND_KNOWLEDGE_PATH")
