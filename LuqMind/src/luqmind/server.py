@@ -20,6 +20,7 @@ from .uploads import save_upload
 from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat, chat_provider_configured
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
+from .plugins import plugin_tools
 from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure
 
