@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS
+from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS, review_code, review_file
 
 def asset_directory():
     path = Path(os.getenv("LUQMIND_ASSET_DIR", "artifacts/assets")).expanduser()
@@ -44,6 +44,9 @@ def package_project(files, name="luqmind-project"):
             raise ValueError("Binary PDF, Excel and 3D files must use their reviewed artifact generators.")
         if not isinstance(content, str):
             raise ValueError("Each file content must be text")
+        review = review_code(str(path), content)
+        if not review["passed"]:
+            raise ValueError("ZIP file failed code/file review before packaging: " + str(path) + ": " + ", ".join(review["issues"]))
         encoded = content.encode("utf-8")
         total += len(encoded)
         if len(encoded) > 500_000 or total > 2_000_000:
@@ -51,7 +54,11 @@ def package_project(files, name="luqmind-project"):
         normalized[str(path)] = encoded.decode("utf-8")
     asset_id = secrets.token_hex(16)
     archive = _save_zip(asset_id, normalized, {"name": _safe_name(name), "file_count": len(normalized), "format": "zip"})
-    return {"id": asset_id, "name": _safe_name(name), "file_count": len(normalized), "bytes": archive.stat().st_size, "download": "/v1/files/" + asset_id}
+    review = review_file("project.zip", archive.read_bytes())
+    if not review["passed"]:
+        archive.unlink(missing_ok=True)
+        raise ValueError("Generated ZIP failed file review: " + ", ".join(review["issues"]))
+    return {"id": asset_id, "name": _safe_name(name), "file_count": len(normalized), "bytes": archive.stat().st_size, "review": review, "download": "/v1/files/" + asset_id}
 
 def _validate_mesh(mesh):
     if not isinstance(mesh, dict):
