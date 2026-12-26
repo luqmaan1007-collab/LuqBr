@@ -44,7 +44,7 @@ class McpArtifactToolTests(unittest.TestCase):
             call_tool("project_write_file", {"path": "broken.obj", "content": "v 0 0 0\\nf 1 2 3\\n"})
 
     def test_workspace_accepts_reviewed_obj(self):
-        content = "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 3\\n"
+        content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
         result = call_tool("project_write_file", {"path": "triangle.obj", "content": content})
         self.assertTrue(result["structuredContent"]["review"]["passed"])
 
