@@ -4,6 +4,7 @@ import os
 import secrets
 import subprocess
 import zipfile
+from pathlib import Path
 
 from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
 from .documents import create_document_asset
@@ -16,6 +17,7 @@ from .roblox_permissions import permission_status, execute_luau
 from .test_runner import run_project_tests
 from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
+from .providers import generate_3d
 
 TOOLS = [
     {"name":"project_write_file","description":"Create or replace one text file inside the isolated workspace. Every write is automatically reviewed for corruption and supported syntax; blocked installer and model-training formats are rejected.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
@@ -32,7 +34,8 @@ TOOLS = [
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
     {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
-    {"name":"learned_mesh_generate","description":"Generate a learned OBJ mesh using the trained LuqBot mesh Transformer, review its geometry, and package OBJ/MTL plus GLB/BLEND exports when Blender is installed. No procedural geometry fallback is allowed. Requires a trained checkpoint.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
+    {"name":"learned_mesh_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates the mesh, and returns direct download files plus a ZIP. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
+    {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
@@ -58,17 +61,24 @@ def call_tool(name, arguments, identity="mcp-default"):
     root = workspace_root(os.getenv("LUQMIND_PROJECT_DIR", "artifacts/projects"), identity)
     if name == "project_write_file":
         filename = str(arguments.get("path", ""))
-        result = write_file(root, filename, arguments.get("content"))
-        review = review_code(filename, arguments.get("content"))
-        result["review"] = review
+        content = arguments.get("content")
+        review = review_code(filename, content)
         if not review["passed"]:
-            raise ValueError("Code/file review failed: " + json.dumps(review["issues"], ensure_ascii=False))
+            raise ValueError("Code/file review rejected the write before it reached disk: " + json.dumps(review["issues"], ensure_ascii=False))
+        result = write_file(root, filename, content)
+        result["review"] = review
     elif name == "artifact_review":
         filename = str(arguments.get("filename", ""))
         content = arguments.get("content", "")
-        result = review_obj(content) if filename.lower().endswith(".obj") else review_code(filename, content)
-        if not result["passed"]:
-            raise ValueError("Artifact review failed: " + json.dumps(result["issues"], ensure_ascii=False))
+        extension = Path(filename).suffix.lower()
+        if extension == ".obj":
+            result = review_obj(content)
+        elif extension == ".glb":
+            result = review_glb(base64.b64decode(arguments.get("content_base64", ""), validate=True))
+        elif arguments.get("content_base64"):
+            result = review_file(filename, base64.b64decode(arguments["content_base64"], validate=True))
+        else:
+            result = review_code(filename, content)
     elif name == "code_review":
         result = review_code(str(arguments.get("filename", "")), arguments.get("content", ""))
     elif name == "file_review":
@@ -101,32 +111,89 @@ def call_tool(name, arguments, identity="mcp-default"):
     elif name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
     elif name == "learned_mesh_generate":
-        from .learned_mesh import generate_learned_mesh
-        prompt = arguments.get("prompt", "")
-        generated = generate_learned_mesh(prompt)
-        mesh_review = review_obj(generated.get("obj", ""))
-        if not mesh_review["passed"]:
-            raise ValueError("3D model review rejected the learned mesh: " + json.dumps(mesh_review["issues"]))
-        package = create_mesh_asset(arguments.get("name", "luqbot-learned-mesh"), {"vertices": generated["vertices"], "faces": generated["faces"]}, prompt=prompt)
+        prompt = str(arguments.get("prompt", "")).strip()
+        if not prompt or len(prompt) > 8000:
+            raise ValueError("A 3D generation prompt between 1 and 8000 characters is required.")
+        generated = generate_3d(prompt, {"format": "glb", "response_format": "glb_or_obj"})
+        if not isinstance(generated, dict):
+            raise RuntimeError("The configured 3D provider returned no structured asset data.")
+        candidates = []
+        data_items = generated.get("data")
+        if isinstance(data_items, list):
+            candidates.extend(item for item in data_items if isinstance(item, dict))
+        candidates.append(generated)
+        files = {}
+        for item in candidates:
+            obj_text = item.get("obj") or item.get("obj_text") or item.get("model_obj")
+            if isinstance(obj_text, str) and obj_text.strip():
+                files[str(item.get("filename") or "model.obj")] = obj_text.encode("utf-8")
+            glb_encoded = item.get("glb_base64") or item.get("model_base64") or item.get("b64_json")
+            if isinstance(glb_encoded, str) and glb_encoded:
+                files[str(item.get("filename") or "model.glb")] = base64.b64decode(glb_encoded, validate=True)
+            nested = item.get("files")
+            if isinstance(nested, dict):
+                for filename, value in nested.items():
+                    if isinstance(value, str) and str(filename).lower().endswith(".obj"):
+                        files[str(filename)] = value.encode("utf-8")
+                    elif isinstance(value, str) and str(filename).lower().endswith(".glb"):
+                        files[str(filename)] = base64.b64decode(value, validate=True)
+        if not files:
+            raise RuntimeError("The 3D provider returned no downloadable OBJ text or GLB base64. Configure a provider that returns data[0].glb_base64 or data[0].obj; URL-only and procedural outputs are not accepted.")
+        asset_root = asset_directory()
         artifacts = []
-        obj_id = secrets.token_hex(16)
-        obj_name = str(arguments.get("name", "luqbot-learned-mesh")).replace("/", "-") + ".obj"
-        obj_path = asset_directory() / (obj_id + ".obj")
-        obj_path.write_text(generated.get("obj", ""), encoding="utf-8")
-        artifacts.append({"filename": obj_name, "name": obj_name, "download": "/v1/artifacts/" + obj_id + "/" + obj_name, "format": "OBJ"})
-        archive_path = asset_directory() / (package["id"] + ".zip")
-        with zipfile.ZipFile(archive_path, "r") as archive:
-            for member in archive.namelist():
-                if member.lower().endswith(".glb"):
-                    glb_data = archive.read(member)
-                    glb_review = review_glb(glb_data)
-                    if not glb_review["passed"]:
-                        raise ValueError("GLB file review rejected the Blender export: " + json.dumps(glb_review["issues"]))
-                    glb_id = secrets.token_hex(16)
-                    glb_name = member.rsplit("/", 1)[-1]
-                    (asset_directory() / (glb_id + ".glb")).write_bytes(glb_data)
-                    artifacts.append({"filename": glb_name, "name": glb_name, "download": "/v1/artifacts/" + glb_id + "/" + glb_name, "format": "GLB", "review": glb_review})
-        result = {**generated, "review": mesh_review, "package": package, "download": package.get("download"), "filename": generated.get("filename", "model.obj"), "artifacts": artifacts}
+        package_files = {}
+        for supplied_name, raw in files.items():
+            filename = Path(supplied_name).name
+            extension = Path(filename).suffix.lower()
+            if extension == ".obj":
+                try:
+                    review = review_obj(raw.decode("utf-8"))
+                except UnicodeDecodeError:
+                    raise ValueError("3D provider returned an OBJ file that is not valid UTF-8.")
+            elif extension == ".glb":
+                review = review_glb(raw)
+            else:
+                continue
+            if not review["passed"]:
+                raise ValueError("3D model review rejected " + filename + ": " + json.dumps(review["issues"], ensure_ascii=False))
+            if not raw or len(raw) > 8_000_000:
+                raise ValueError("Generated 3D asset is empty or exceeds the 8 MB output limit.")
+            artifact_id = secrets.token_hex(16)
+            (asset_root / (artifact_id + extension)).write_bytes(raw)
+            artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
+            package_files[filename] = raw
+        if not artifacts:
+            raise RuntimeError("The provider output contained no supported OBJ or GLB assets.")
+        package_id = secrets.token_hex(16)
+        package_path = asset_root / (package_id + ".zip")
+        with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for filename, raw in package_files.items():
+                archive.writestr(filename, raw)
+        zip_review = review_file("model-assets.zip", package_path.read_bytes())
+        if not zip_review["passed"]:
+            package_path.unlink(missing_ok=True)
+            raise ValueError("Generated 3D asset package failed file review: " + json.dumps(zip_review["issues"]))
+        artifacts.append({"filename": str(arguments.get("name") or "luqbot-model") + ".zip", "name": str(arguments.get("name") or "luqbot-model") + ".zip", "download": "/v1/files/" + package_id, "format": "ZIP", "review": zip_review})
+        result = {"provider": generated.get("model") or generated.get("provider") or "configured_3d_provider", "prompt": prompt, "reviewed": True, "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Provider-generated geometry was reviewed before delivery. No procedural substitute was used."}
+    elif name == "artifact_create_text_file":
+        filename = str(arguments.get("filename", "")).strip()
+        content = arguments.get("content")
+        if not filename or Path(filename).name != filename or not isinstance(content, str):
+            raise ValueError("Provide a simple filename and UTF-8 text content.")
+        extension = Path(filename).suffix.lower()
+        if extension in BLOCKED_OUTPUT_EXTENSIONS or extension in BINARY_ONLY_OUTPUT_EXTENSIONS or extension in {".app", ".pkg"}:
+            raise ValueError("This file type is blocked or requires a dedicated reviewed binary generator.")
+        encoded = content.encode("utf-8")
+        if not encoded or len(encoded) > 1_000_000:
+            raise ValueError("Text artifact must be between 1 byte and 1 MB.")
+        review = review_code(filename, content)
+        if not review["passed"]:
+            raise ValueError("Generated file failed review: " + json.dumps(review["issues"], ensure_ascii=False))
+        artifact_id = secrets.token_hex(16)
+        (asset_directory() / (artifact_id + (extension or ".txt"))).write_bytes(encoded)
+        result = {"id": artifact_id, "filename": filename, "name": filename, "bytes": len(encoded), "review": review, "download": "/v1/artifacts/" + artifact_id + "/" + filename}
+        if extension in {".html", ".htm"}:
+            result["preview_html"] = content
     elif name == "sandbox_exec":
         sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), identity)
         result = sandbox.execute(arguments.get("command", ""))
