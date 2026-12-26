@@ -68,7 +68,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.luqmind/knowledge.sqlite3
-          key: luqmind-web-knowledge-v1-\${{ github.run_id }}
+          key: luqmind-web-knowledge-v1-${{ github.run_id }}
           restore-keys: |
             luqmind-web-knowledge-v1-
 
