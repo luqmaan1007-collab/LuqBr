@@ -239,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
-            "For 3D asset requests, use learned_mesh_generate when its checkpoint is available or blender_create_polygon_asset for procedural geometry; do not claim photorealism without verified high-resolution geometry, UVs and PBR textures. For sound effects, use sound_effect_generate; it works offline without a provider API key and returns a WAV artifact. For terminal tasks, use docker_terminal, which runs in a network-disabled, resource-limited Docker container. For Roblox tasks, use Roblox tools only if they appear in Available tools JSON; their absence means the Roblox Studio Bridge is not connected. Do not invent Roblox pages or ask the user to visit a separate tool page. "
+            "For 3D asset requests, use learned_mesh_generate only. Never use procedural geometry or invent a mesh. If the learned checkpoint is missing or fails review, explain that a valid learned model is unavailable and do not return a fabricated substitute. Deliver direct OBJ and, when Blender export exists, GLB files. For source-code and file creation, every project_write_file call is reviewed automatically. Use artifact_review for any supplied or generated code, document, OBJ or GLB that needs an explicit check. Use project_create_document for PDF or Excel deliverables. Never create installers, app packages, disk images, ISO/IPA files or AI model checkpoints. For sound effects, use sound_effect_generate; it works offline without a provider API key and returns a WAV artifact. For terminal tasks, use docker_terminal, which runs in a network-disabled, resource-limited Docker container. For Roblox tasks, use Roblox tools only if they appear in Available tools JSON; their absence means the Roblox Studio Bridge is not connected. Do not invent Roblox pages or ask the user to visit a separate tool page. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Installed skills:\n" + skill_text + "\nAvailable tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
@@ -249,7 +249,9 @@ class Handler(BaseHTTPRequestHandler):
         executed_signatures = set()
         needs_validation = False
         validation_failed = False
+        self._event("agent.stage", {"stage": "thinking", "label": "Planning the next action"})
         for step in range(12):
+            self._event("agent.stage", {"stage": "thinking", "label": "Reviewing the plan"})
             raw = "".join(self.server.chat_stream(history, token_limit)).strip()
             decision = _parse_agent_decision(raw)
             if decision is None:
@@ -327,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 continue
             executed_signatures.add(signature)
+            stage = "plugin" if name.startswith("remote_") or name in {item["name"] for item in plugin_tools()} else "coding" if name == "project_write_file" else "building" if name in {"project_package_zip", "project_create_zip", "project_create_document", "learned_mesh_generate", "roblox_create_scene"} else "running_command" if name in {"docker_terminal", "sandbox_exec", "project_test", "roblox_execute_luau"} else "tool"
+            self._event("agent.stage", {"stage": stage, "label": "Using connected plugin " + name if stage == "plugin" else "Writing and reviewing code" if stage == "coding" else "Building and validating output" if stage == "building" else "Running command or tests" if stage == "running_command" else "Using " + name})
             self._event("tool.started", {"name": name, "step": step + 1, "status": "running"})
             try:
                 result = call_tool(name, arguments, identity)
@@ -354,6 +358,7 @@ class Handler(BaseHTTPRequestHandler):
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
                 self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
         final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed. Reply only in the same language as the latest user message; do not randomly change languages. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
+        self._event("agent.stage", {"stage": "reviewing", "label": "Reviewing final response and generated artifacts"})
         self._event("agent.review_started", {"stage": "final_response"})
         draft = "".join(self._generate_text(final_messages, token_limit)).strip()
         answer, repaired = self._review_answer(messages, draft, token_limit)
@@ -476,6 +481,33 @@ class Handler(BaseHTTPRequestHandler):
             body = target.read_bytes()
             self._headers(200, mimetypes.guess_type(target.name)[0] or "application/octet-stream", len(body))
             self.send_header("Content-Disposition", 'attachment; filename="' + target.name + '"')
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/v1/artifacts/"):
+            if not self._authorized():
+                self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
+                return
+            parts = path.removeprefix("/v1/artifacts/").split("/", 1)
+            if len(parts) != 2 or len(parts[0]) != 32 or any(char not in "0123456789abcdef" for char in parts[0]):
+                self._json(404, {"error": {"message": "Artifact not found", "type": "not_found"}})
+                return
+            filename = Path(parts[1]).name
+            if filename != parts[1] or filename in {"", ".", ".."}:
+                self._json(404, {"error": {"message": "Artifact not found", "type": "not_found"}})
+                return
+            extension = Path(filename).suffix.lower()
+            if extension in {".apk", ".exe", ".dmg", ".appimage", ".iso", ".ipa", ".msi", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}:
+                self._json(403, {"error": {"message": "This artifact type is blocked.", "type": "blocked_output"}})
+                return
+            target = asset_directory() / (parts[0] + extension)
+            if not target.is_file() or target.stat().st_size > 8_000_000:
+                self._json(404, {"error": {"message": "Artifact not found or exceeds the size limit", "type": "not_found"}})
+                return
+            body = target.read_bytes()
+            content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+            self._headers(200, content_type, len(body))
+            self.send_header("Content-Disposition", 'attachment; filename="' + filename.replace('"', "") + '"')
             self.end_headers()
             self.wfile.write(body)
             return
