@@ -1,0 +1,151 @@
+name: LuqMind Server Gateway
+
+on:
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/src/luqmind/**"
+      - "LuqMind/pyproject.toml"
+      - "LuqMind/requirements*.txt"
+      - ".github/workflows/luqmind-server-gateway.yml"
+  workflow_dispatch:
+    inputs:
+      max_tokens:
+        description: Maximum generated tokens per response
+        required: true
+        default: "160"
+        type: choice
+        options:
+          - "80"
+          - "160"
+          - "256"
+          - "512"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqmind-server-gateway
+  cancel-in-progress: true
+
+jobs:
+  server-gateway:
+    name: Start standalone LuqMind API gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/luqmind-v1-runtime
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: LuqMind/pyproject.toml
+
+      - name: Validate gateway configuration
+        env:
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
+        run: |
+          if [ "${#LUQMIND_ADMIN_KEY}" -lt 32 ]; then
+            echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
+            exit 1
+          fi
+          if [ -z "$LUQMIND_CHAT_URL" ] || [ -z "$LUQMIND_CHAT_API_KEY" ] || [ -z "$LUQMIND_CHAT_MODEL" ]; then
+            echo "Chat provider secrets are not configured. The API gateway can start, but chat inference will remain unavailable."
+          fi
+
+      - name: Install LuqMind server
+        working-directory: LuqMind
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+
+      - name: Install Cloudflare temporary tunnel
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+
+      - name: Start and verify API gateway
+        working-directory: LuqMind
+        env:
+          LUQMIND_BACKEND: local
+          LUQMIND_ALLOW_NO_PROVIDER: "1"
+          LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
+          LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
+          LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
+          LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
+          LUQMIND_BIND_HOST: 127.0.0.1
+          LUQMIND_PORT: "8787"
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
+          LUQMIND_CORS_ORIGIN: "*"
+          LUQMIND_ENABLE_LOCAL_PLUGINS: "1"
+          LUQMIND_PLUGIN_DIR: plugins
+        run: |
+          nohup python -u -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          SERVER_PID=$!
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/health >/tmp/luqmind-health.json 2>/dev/null; then
+              READY=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Gateway exited during startup." >&2
+              cat /tmp/luqmind-gateway.log >&2 || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Gateway did not become healthy within 120 seconds." >&2
+            cat /tmp/luqmind-gateway.log >&2 || true
+            exit 1
+          fi
+          cat /tmp/luqmind-health.json
+
+      - name: Publish temporary HTTPS endpoint
+        run: |
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          GATEWAY_URL=""
+          for attempt in $(seq 1 90); do
+            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
+            if [ -n "$GATEWAY_URL" ]; then
+              {
+                echo "## LuqMind standalone server gateway"
+                echo
+                echo "$GATEWAY_URL"
+                echo
+                echo "Health check: $GATEWAY_URL/health"
+                echo
+                echo "Temporary endpoint; it stops when this Actions job ends."
+              } >> "$GITHUB_STEP_SUMMARY"
+              printf '%s\n' "$GATEWAY_URL" > /tmp/luqmind-gateway-url
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$GATEWAY_URL" ]; then
+            echo "Cloudflare tunnel did not publish an HTTPS URL." >&2
+            cat /tmp/luqmind-tunnel.log >&2 || true
+            exit 1
+          fi
+
+      - name: Keep standalone gateway running
+        run: sleep 21500
+
+      - name: Print gateway diagnostics
+        if: always()
+        run: |
+          cat /tmp/luqmind-gateway.log || true
+          tail -n 100 /tmp/luqmind-tunnel.log || true
