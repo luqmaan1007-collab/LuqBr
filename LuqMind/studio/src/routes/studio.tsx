@@ -213,7 +213,11 @@ export function StudioPage(){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:String(data.question||"I need one detail before continuing."),question:true}:item))
         setActivity(current=>[...current,"Waiting for your answer · tap × to skip"])
        }
-       if(eventName==="tool.started")setActivity(current=>[...current,"Started "+data.name])
+       if(eventName==="tool.started"){
+        const action=data.action||{}
+        const preview=action.command?" · "+action.command:""
+        setActivity(current=>[...current,"▶ "+(action.label||"Started "+data.name)+preview])
+       }
        if(eventName==="tool.completed"){
         const toolResult=data.result||{}
         const reviewStatus=toolResult.review?.passed===true?" · artifact review passed":Array.isArray(toolResult.review?.issues)?" · artifact review reported issues":""
