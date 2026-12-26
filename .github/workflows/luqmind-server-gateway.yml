@@ -116,27 +116,36 @@ jobs:
 
       - name: Publish temporary HTTPS endpoint
         run: |
-          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          /tmp/cloudflared tunnel --no-autoupdate --loglevel info --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          TUNNEL_PID=$!
           GATEWAY_URL=""
-          for attempt in $(seq 1 90); do
+          for attempt in $(seq 1 120); do
             GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
             if [ -n "$GATEWAY_URL" ]; then
+              echo "PUBLIC_LUQMIND_API_URL=$GATEWAY_URL"
+              echo "PUBLIC_LUQMIND_HEALTH_URL=$GATEWAY_URL/health"
+              echo "::notice title=LuqMind public API URL::$GATEWAY_URL"
               {
                 echo "## LuqMind standalone server gateway"
                 echo
-                echo "$GATEWAY_URL"
+                echo "**Public API URL:** $GATEWAY_URL"
                 echo
-                echo "Health check: $GATEWAY_URL/health"
+                echo "**Health check:** $GATEWAY_URL/health"
                 echo
                 echo "Temporary endpoint; it stops when this Actions job ends."
-              } >> "$GITHUB_STEP_SUMMARY"
+              } | tee -a "$GITHUB_STEP_SUMMARY"
               printf '%s\n' "$GATEWAY_URL" > /tmp/luqmind-gateway-url
               break
+            fi
+            if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+              echo "Cloudflare tunnel process exited before publishing a URL." >&2
+              cat /tmp/luqmind-tunnel.log >&2 || true
+              exit 1
             fi
             sleep 2
           done
           if [ -z "$GATEWAY_URL" ]; then
-            echo "Cloudflare tunnel did not publish an HTTPS URL." >&2
+            echo "Cloudflare tunnel did not publish an HTTPS URL within 240 seconds." >&2
             cat /tmp/luqmind-tunnel.log >&2 || true
             exit 1
           fi
