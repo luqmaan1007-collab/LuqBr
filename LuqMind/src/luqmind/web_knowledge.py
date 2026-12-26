@@ -144,7 +144,7 @@ def search_and_remember(query, limit=3, language=None):
     return pages or cached
 
 def enrich_messages(messages):
-    if os.getenv("LUQMIND_WEB_SEARCH", "1").strip().lower() not in {"1", "true", "yes"}:
+    if os.getenv("LUQMIND_WEB_SEARCH", "0").strip().lower() not in {"1", "true", "yes"}:
         return messages
     latest = next((str(m.get("content", "")) for m in reversed(messages) if m.get("role") == "user"), "")
     try:
