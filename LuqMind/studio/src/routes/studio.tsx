@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react"
 import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
 
-type Artifact={name:string,url?:string,kind:string,html?:string}
+type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[]}
 type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
 
@@ -18,7 +18,7 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
    const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
    found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.html==="string"?item.html:undefined})
   }
-  if(typeof item.html==="string"&&!url)found.push({name:String(item.filename||"Preview.html"),kind:"html",html:item.html})
+  const html=typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:""\n  if(html&&!url)found.push({name:String(item.path||item.filename||"Preview.html"),kind:"html",html})\n  if(typeof item.audio_base64==="string")found.push({name:String(item.filename||"Generated sound.wav"),kind:"audio",audio:"data:"+(item.mime_type||"audio/wav")+";base64,"+item.audio_base64})
   if(Array.isArray(item))item.forEach(visit)
   else Object.values(item).forEach(visit)
  }
@@ -150,7 +150,7 @@ export function StudioPage(){
      {messages.slice(messages.length===1?1:1).map(message=><article className={"message "+message.role} key={message.id}>
       <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
       <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>
-       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta"><b>{item.name}</b><span>{item.kind==="html"?"HTML preview":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button></div>)}
+       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta"><b>{item.name}</b><span>{item.kind==="html"?"HTML preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button>:null}</div>)}
       </div>
      </article>)}
     </div>
