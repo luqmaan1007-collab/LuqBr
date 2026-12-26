@@ -34,6 +34,14 @@ class DocumentSupportTests(unittest.TestCase):
         self.assertTrue(result["review"]["passed"])
         self.assertTrue(result["download"].endswith(".xlsx"))
 
+    def test_create_reviewed_docx_and_pptx(self):
+        docx = create_document_asset("test-brief", "docx", "Project brief\nFirst paragraph.")
+        pptx = create_document_asset("test-slides", "pptx", "Opening slide\nOverview\n\nSecond slide\nNext steps")
+        self.assertTrue(docx["review"]["passed"])
+        self.assertTrue(pptx["review"]["passed"])
+        self.assertTrue(docx["download"].endswith(".docx"))
+        self.assertTrue(pptx["download"].endswith(".pptx"))
+
     def test_pdf_upload_extracts_text(self):
         output = BytesIO()
         pdf = canvas.Canvas(output, pagesize=A4)
