@@ -70,5 +70,5 @@ jobs:
       - run: python -m pip install . torch
       - name: Train a tiny checkpoint and load local inference
         run: |
-          python -m luqmind.train --data-dir data --output-dir /tmp/luqmind-smoke --steps 2 --batch-size 2 --block-size 32 --layers 1 --heads 4 --width 32
+          python -m luqmind.train --data-dir training --output-dir /tmp/luqmind-smoke --steps 2 --batch-size 2 --block-size 32 --layers 1 --heads 4 --width 32
           LUQMIND_MODEL_DIR=/tmp/luqmind-smoke python -c 'from luqmind.local_model import LocalModel; model=LocalModel("/tmp/luqmind-smoke"); print("".join(model.stream([{"role":"user","content":"Hello"}], 8)))'
