@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.26", "pypdf>=5.0", "openpyxl>=3.1", "reportlab>=4.2", 
 
 [project.optional-dependencies]
 train = ["torch>=2.3"]
+mesh = ["objaverse>=0.1.7", "trimesh>=4.0"]
 
 [project.scripts]
 luqmind = "luqmind.terminal:main"
