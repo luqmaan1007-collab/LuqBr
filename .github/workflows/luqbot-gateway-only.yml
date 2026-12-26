@@ -33,12 +33,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Validate gateway secret
+      - name: Validate gateway and model provider secrets
         env:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
         run: |
           if [ "${#LUQMIND_ADMIN_KEY}" -lt 32 ]; then
             echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
+            exit 1
+          fi
+          if [ -z "$LUQMIND_CHAT_URL" ] || [ -z "$LUQMIND_CHAT_API_KEY" ] || [ -z "$LUQMIND_CHAT_MODEL" ]; then
+            echo "Configure LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL. This workflow does not train or download a local model." >&2
             exit 1
           fi
       - name: Install inference runtime
