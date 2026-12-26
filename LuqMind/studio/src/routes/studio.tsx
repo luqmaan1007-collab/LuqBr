@@ -219,6 +219,9 @@ export function StudioPage(){
        if(eventName==="agent.plan_retry")setActivity(current=>[...current,"Repairing agent plan (reset "+data.reset+")"])
        if(eventName==="agent.plan_recovered")setActivity(current=>[...current,"Recovered agent planning using "+data.mode])
        if(eventName==="agent.loop_reset")setActivity(current=>[...current,"Reset repeated tool loop at "+data.tool])
+       if(eventName==="agent.review_started")setActivity(current=>[...current,"LuqBot Review: checking language and response quality"])
+       if(eventName==="agent.review_passed")setActivity(current=>[...current,"LuqBot Review: response passed"])
+       if(eventName==="agent.review_repaired")setActivity(current=>[...current,"LuqBot Review: corrected response before sending"])
       }catch{}
      }
     }
