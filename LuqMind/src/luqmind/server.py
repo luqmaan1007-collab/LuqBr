@@ -728,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid JSON-RPC request"}})
                 return
             if method == "notifications/initialized":
-                self._json(202, {"accepted": True})
+                self._headers(202, "application/json; charset=utf-8", 0)
                 return
             if method == "initialize":
                 self._json(200, {"jsonrpc": "2.0", "id": request_id, "result": {"protocolVersion": "2025-03-26", "capabilities": {"tools": {"listChanged": False}}, "serverInfo": {"name": "luqmind-mcp", "version": "1.0.0"}}})
