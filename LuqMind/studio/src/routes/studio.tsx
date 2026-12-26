@@ -221,8 +221,9 @@ export function StudioPage(){
        if(eventName==="tool.completed"){
         const toolResult=data.result||{}
         const reviewStatus=toolResult.review?.passed===true?" · artifact review passed":Array.isArray(toolResult.review?.issues)?" · artifact review reported issues":""
+        const reviewWarnings=Array.isArray(toolResult.review?.warnings)&&toolResult.review.warnings.length?" · review warning: "+toolResult.review.warnings.join(", "):""
         const commandStatus=toolResult.exit_code!==undefined?" · exit code "+toolResult.exit_code:""
-        setActivity(current=>[...current,"Completed "+data.name+reviewStatus+commandStatus])
+        setActivity(current=>[...current,"Completed "+data.name+reviewStatus+reviewWarnings+commandStatus])
         const artifacts=findArtifacts(data.result||{},gateway)
         if(artifacts.length)setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),...artifacts]}:item))
        }
