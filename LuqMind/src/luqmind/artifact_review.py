@@ -11,7 +11,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".aab", ".xapk", ".exe", ".dmg", ".app", ".appimage", ".iso", ".ipa", ".msi", ".pkg", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx", ".gguf", ".tflite", ".mlmodel", ".pb", ".engine", ".plan", ".model", ".appx", ".msix"}
-BINARY_ONLY_OUTPUT_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".glb", ".obj"}
+BINARY_ONLY_OUTPUT_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".glb", ".obj", ".mtl", ".zip", ".wav", ".mp3", ".ogg", ".flac", ".mp4", ".mov", ".avi"}
 
 def _extension(filename):
     return Path(str(filename)).suffix.lower()
@@ -100,6 +100,18 @@ def review_file(filename, data):
         issues.append("invalid_png_signature")
     if ext in {".jpg", ".jpeg"} and not data.startswith(b"\xff\xd8\xff"):
         issues.append("invalid_jpeg_signature")
+    if ext == ".wav" and (len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE"):
+        issues.append("invalid_wav_signature")
+    if ext == ".mp3" and not (data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0)):
+        issues.append("invalid_mp3_signature")
+    if ext == ".ogg" and not data.startswith(b"OggS"):
+        issues.append("invalid_ogg_signature")
+    if ext == ".flac" and not data.startswith(b"fLaC"):
+        issues.append("invalid_flac_signature")
+    if ext in {".mp4", ".mov"} and (len(data) < 12 or data[4:8] != b"ftyp"):
+        issues.append("invalid_mp4_container_signature")
+    if ext == ".avi" and (len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"AVI "):
+        issues.append("invalid_avi_signature")
     if ext == ".webp" and (len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP"):
         issues.append("invalid_webp_signature")
     if ext == ".gif" and not data.startswith((b"GIF87a", b"GIF89a")):
