@@ -1,0 +1,1 @@
+A closed round sphere with evenly spaced latitude rings and polygon quad faces.
