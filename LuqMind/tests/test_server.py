@@ -117,6 +117,24 @@ class ServerTests(unittest.TestCase):
         status, listing = self.request_json("GET", "/v1/account/keys", key=token)
         self.assertEqual(listing["data"], [])
 
+    def test_csv_analysis_endpoint_requires_auth_and_returns_statistics(self):
+        payload = {"csv_text": "name,score\\nA,10\\nB,20\\nC,30\\n"}
+        status, _ = self.request_json("POST", "/v1/data/analyze", payload)
+        self.assertEqual(status, 401)
+        status, result = self.request_json("POST", "/v1/data/analyze", payload, self.key)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["rows"], 3)
+        self.assertEqual(result["columns"], 2)
+        score = next(item for item in result["column_summary"] if item["column"] == "score")
+        self.assertEqual(score["mean"], 20)
+        self.assertEqual(score["median"], 20)
+
+    def test_cors_allows_the_github_pages_origin(self):
+        self.connection.request("GET", "/health", headers={"Origin": "https://luqmaan1007-collab.github.io"})
+        response = self.connection.getresponse()
+        response.read()
+        self.assertEqual(response.getheader("Access-Control-Allow-Origin"), "https://luqmaan1007-collab.github.io")
+
     def test_chat_completions_uses_local_model(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": False}
         status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
