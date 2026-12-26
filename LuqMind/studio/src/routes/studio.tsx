@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react"
 import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
+import {generateLocalReply,generateMiniAudio,localModelAvailable} from "../lib/local-model"
 
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[]}
@@ -30,6 +31,7 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
 
 export function StudioPage(){
  const [gateway,setGateway]=useState("")
+ const [localAvailable,setLocalAvailable]=useState(false)
  const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
  const [status,setStatus]=useState("Connecting")
  const [messages,setMessages]=useState<Message[]>([initial])
@@ -55,7 +57,9 @@ export function StudioPage(){
    try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}catch{}
   }
   try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}}}catch{}
-  setStatus("Gateway offline")
+  const localReady=await localModelAvailable()
+  setLocalAvailable(localReady)
+  setStatus(localReady?"Local model ready":"Gateway offline")
  }
  async function ensureSession(){
   const saved=localStorage.getItem("luqmind_token")
@@ -75,15 +79,25 @@ export function StudioPage(){
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(){
   const text=prompt.trim()
-  if(!text||busy||!gateway)return
+  if(!text||busy||(!gateway&&!localAvailable))return
   setPrompt("");setBusy(true);setActivity([])
   const user:Message={id:makeId(),role:"user",content:text}
   const assistant:Message={id:makeId(),role:"assistant",content:"",artifacts:[]}
   const next=[...messages,user,assistant]
   setMessages(next)
   try{
-   const auth=token||await ensureSession()
    const conversation=next.filter(item=>item.id!=="welcome"||messages.length>1).map(item=>({role:item.role,content:item.content})).filter(item=>item.content)
+   if(!gateway&&localAvailable){
+    const audioIntent=/\b(sound|audio|music|effect|ljud|ljudeffekt)\b/i.test(text)
+    const audio=audioIntent?generateMiniAudio(text):null
+    if(audio){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[{name:"LuqMind Mini Audio.wav",kind:"audio",audio:audio.url}]}:item));setActivity(["Generated audio locally with LuqMind Mini Audio Model v1 ("+audio.style+")."])}
+    const answer=await generateLocalReply(conversation,220)
+    const html=answer.match(/```html\s*([\s\S]*?)```/i)
+    if(html){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),{name:"Preview.html",kind:"html",html:html[1]}]}:item))}
+    setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:answer||"I couldn't generate a response from the local checkpoint."}:item))
+    return
+   }
+   const auth=token||await ensureSession()
    const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"system",content:"Reply in the same language as the latest user message. Never randomly switch languages. Use tools yourself when needed; do not ask the user to operate tools."},...conversation],stream:true,max_tokens:512})})
    if(!response.ok||!response.body)throw Error("Request failed ("+response.status+"): "+(await response.text()).slice(0,300))
    const reader=response.body.getReader(),decoder=new TextDecoder()
@@ -112,6 +126,9 @@ export function StudioPage(){
        }
        if(eventName==="tool.failed")setActivity(current=>[...current,"Could not use "+data.name+": "+(data.message||"tool error")])
        if(eventName==="agent.plan_failed")setActivity(current=>[...current,"Agent planning issue: "+data.reason])
+       if(eventName==="agent.plan_retry")setActivity(current=>[...current,"Repairing agent plan (reset "+data.reset+")"])
+       if(eventName==="agent.plan_recovered")setActivity(current=>[...current,"Recovered agent planning using "+data.mode])
+       if(eventName==="agent.loop_reset")setActivity(current=>[...current,"Reset repeated tool loop at "+data.tool])
       }catch{}
      }
     }
@@ -129,6 +146,7 @@ export function StudioPage(){
   }catch{window.open(item.url,"_blank","noopener")}
  }
  async function connectPlugin(){
+  if(!gateway)throw Error("Connect a tool gateway to install remote plugins. Local model chat works without it.")
   const auth=token||await ensureSession()
   const response=await fetch(gateway+"/v1/plugins/connect",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({plugin_id:pluginId,url:pluginUrl,token:pluginToken})})
   const data=await response.json();if(!response.ok)throw Error(data.error?.message||"Plugin connection failed")
@@ -141,6 +159,7 @@ export function StudioPage(){
   setPluginMessage(JSON.stringify(data,null,2));await loadPlugins(auth)
  }
  async function connectRoblox(){
+  if(!gateway)throw Error("The Roblox Studio Bridge needs a tool gateway. Local chat still works without it.")
   const auth=token||await ensureSession()
   const result=await fetch(gateway+"/v1/plugins/roblox-studio-bridge.zip",{headers:{Authorization:"Bearer "+auth}})
   if(!result.ok)throw Error("Could not download Roblox bridge")
@@ -148,7 +167,7 @@ export function StudioPage(){
   a.href=url;a.download="LuqMind-Roblox-Studio-Bridge.zip";a.click();URL.revokeObjectURL(url)
  }
  function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
- function openPlugins(){setPluginsOpen(true);void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
+ function openPlugins(){setPluginsOpen(true);if(!gateway){setPluginMessage("Remote plugins need a tool gateway. Local model chat does not.");return}void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
  return <div className="app-shell">
   <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
    <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
@@ -157,7 +176,7 @@ export function StudioPage(){
    <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button>
    <button className="side-link" onClick={()=>setSettingsOpen(true)}><Settings2 size={16}/> Settings</button>
    <div className="side-spacer"/>
-   <div className="side-status"><i className={status==="Ready"?"online":""}/>{status==="Ready"?"LuqMind is ready":status}</div>
+   <div className="side-status"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status==="Ready"?"LuqMind is ready":status}</div>
    <div className="side-foot">LuqMind · experimental model</div>
   </aside>
   {mobileMenu&&<button className="mobile-backdrop" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
@@ -176,9 +195,9 @@ export function StudioPage(){
     {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-3).map((item,index)=><div key={index}>{item}</div>)}</div></div>}
     <div ref={endRef}/>
    </section>
-   <footer className="composer-wrap"><div className="composer"><textarea ref={inputRef} value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Message LuqMind…" rows={1}/><div className="composer-tools"><span><Paperclip size={15}/> <span>Tools are selected automatically</span></span><button className="send-button" onClick={()=>void send()} disabled={busy||!prompt.trim()||status!=="Ready"} aria-label="Send message">{busy?<Square size={15}/>:<ArrowUp size={18}/>}</button></div></div><p className="composer-note">LuqMind can make mistakes. Check important information.</p></footer>
+   <footer className="composer-wrap"><div className="composer"><textarea ref={inputRef} value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Message LuqMind…" rows={1}/><div className="composer-tools"><span><Paperclip size={15}/> <span>Tools are selected automatically</span></span><button className="send-button" onClick={()=>void send()} disabled={busy||!prompt.trim()||(status!=="Ready"&&status!=="Local model ready")} aria-label="Send message">{busy?<Square size={15}/>:<ArrowUp size={18}/>}</button></div></div><p className="composer-note">LuqMind can make mistakes. Check important information.</p></footer>
   </main>
-  {settingsOpen&&<div className="modal-backdrop" onClick={()=>setSettingsOpen(false)}><section className="plugins-modal" onClick={event=>event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">LUQMIND</span><h2>Settings</h2></div><button className="icon-btn" onClick={()=>setSettingsOpen(false)}><X size={18}/></button></div><p className="modal-copy">Normal chat and built-in tools use your automatic private browser session. No API key is needed here.</p><div className="field"><label>Gateway URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-gateway.example"/></div><div className="modal-bottom"><button className="secondary-button" onClick={()=>{localStorage.setItem("luqmind_gateway",gateway.replace(/\/$/,""));setStatus("Saved gateway")}}>Save gateway</button><button className="secondary-button" onClick={()=>{localStorage.removeItem("luqmind_token");setToken("");setStatus("Session renews on next chat")}}>Reset session</button><button className="primary-button" onClick={()=>setSettingsOpen(false)}>Done</button></div><p className="modal-copy">A separate app key is only needed when your own game or app calls the REST API. <a href="https://github.com/luqmaan1007-collab/LuqBr/blob/feat/luqmind-v1-runtime/LuqMind/docs/API.md" target="_blank" rel="noreferrer">Read API docs</a>.</p></section></div>}
+  {settingsOpen&&<div className="modal-backdrop" onClick={()=>setSettingsOpen(false)}><section className="plugins-modal" onClick={event=>event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">LUQMIND</span><h2>Settings</h2></div><button className="icon-btn" onClick={()=>setSettingsOpen(false)}><X size={18}/></button></div><p className="modal-copy">LuqMind can download its small ONNX model and run chat directly in this browser. No gateway URL, server hosting or API key is needed for local chat. Advanced remote tools such as Docker and connected plugins still require a tool gateway.</p><p className="modal-copy">Local model status: {localAvailable?"Ready in this browser":"Model files are not deployed yet."}</p><div className="field"><label>Optional tool gateway URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-gateway.example"/></div><div className="modal-bottom"><button className="secondary-button" onClick={()=>{localStorage.setItem("luqmind_gateway",gateway.replace(/\/$/,""));setStatus("Saved gateway")}}>Save gateway</button><button className="secondary-button" onClick={()=>{localStorage.removeItem("luqmind_token");setToken("");setStatus("Session renews on next chat")}}>Reset session</button><button className="primary-button" onClick={()=>setSettingsOpen(false)}>Done</button></div><p className="modal-copy">A REST API key authenticates requests to a running API; it cannot host the model by itself. For no-hosting chat, this app uses the downloaded ONNX model locally. A public REST API for your own apps still requires a server or managed inference provider. <a href="https://github.com/luqmaan1007-collab/LuqBr/blob/feat/luqmind-v1-runtime/LuqMind/docs/API.md" target="_blank" rel="noreferrer">Read API docs</a>.</p></section></div>}
   {pluginsOpen&&<div className="modal-backdrop" onClick={()=>setPluginsOpen(false)}><section className="plugins-modal" onClick={event=>event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">EXTEND LUQMIND</span><h2>Connected plugins</h2></div><button className="icon-btn" onClick={()=>setPluginsOpen(false)}><X size={18}/></button></div><p className="modal-copy">LuqMind only sees tools from plugins you connect. Roblox is not a chat destination or separate workspace.</p><div className="plugin-row"><div className="plugin-symbol"><Plug size={18}/></div><div className="plugin-copy"><b>Roblox Studio Bridge</b><span>Install the bridge plugin in Roblox Studio. LuqMind can then use its connected tools when you ask.</span></div><button className="plugin-action" onClick={()=>void connectRoblox().catch(error=>alert(String(error)))}><Download size={14}/> Get bridge</button></div>{plugins.filter(plugin=>plugin.id!=="roblox-studio-bridge").map(plugin=><div className="plugin-row" key={plugin.id}><div className="plugin-symbol"><Plug size={18}/></div><div className="plugin-copy"><b>{plugin.name}</b><span>{plugin.description}</span></div><span className={plugin.connected?"plugin-connected":"plugin-disconnected"}>{plugin.connected?"Connected":"Not connected"}</span></div>)}<div className="plugin-row"><div className="plugin-copy"><b>Connect an MCP plugin</b><span>Credentials are only needed when the selected service requires them.</span><input value={pluginId} onChange={event=>setPluginId(event.target.value)} placeholder="Plugin ID"/><input value={pluginUrl} onChange={event=>setPluginUrl(event.target.value)} placeholder="MCP server URL"/><input type="password" value={pluginToken} onChange={event=>setPluginToken(event.target.value)} placeholder="Optional plugin token"/><div className="row"><button className="secondary-button" onClick={()=>void connectPlugin().catch(error=>setPluginMessage(String(error)))}>Connect plugin</button><button className="secondary-button" onClick={()=>void disconnectPlugin().catch(error=>setPluginMessage(String(error)))}>Disconnect</button></div>{pluginMessage&&<pre className="log">{pluginMessage}</pre>}</div></div><div className="modal-bottom"><button className="secondary-button" onClick={()=>void loadPlugins()}>Refresh connections</button><button className="primary-button" onClick={()=>setPluginsOpen(false)}>Done</button></div></section></div>}
   {preview&&<div className="preview-backdrop"><div className="preview-window"><div className="preview-title"><b>{preview.name}</b><button className="icon-btn" onClick={()=>setPreview(null)}><X size={17}/></button></div><iframe title="HTML artifact preview" sandbox="allow-scripts" srcDoc={preview.html||"<p>No inline HTML preview was included. Download the generated artifact to open it.</p>"}/></div></div>}
  </div>
