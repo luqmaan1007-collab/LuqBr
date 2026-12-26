@@ -21,6 +21,7 @@ from .providers import provider_status, analyze_image, generate_image, generate_
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
 from .data_analysis import analyze_csv_text
+from .response_review import code_blocks, detect_language, response_issues, safe_failure
 
 MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -181,6 +182,33 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
         self.wfile.flush()
 
+    def _generate_text(self, messages, token_limit):
+        if chat_provider_configured():
+            return self.server.chat_stream(messages, token_limit)
+        return self.server.model.stream(messages, token_limit)
+
+    def _review_answer(self, messages, draft, token_limit):
+        user_text = next((str(item.get("content", "")) for item in reversed(messages) if item.get("role") == "user"), "")
+        language = detect_language(user_text)
+        original = str(draft or "").strip()
+        issues = response_issues(user_text, original)
+        reviewer_messages = [
+            {"role": "system", "content": "You are LuqBot Review, a strict final-output quality reviewer. Review every assistant response before it is sent. Return only the corrected final response, with no review notes. Use the same language as the latest user message. Fix corrupted characters, broken fragments, accidental language switches and obvious contradictions. Preserve the original meaning, facts, filenames, URLs, numbers and tool results. Never invent work or claim tests passed without evidence. Preserve every fenced code block byte-for-byte; do not rewrite code, commands, JSON, paths or API identifiers. If the draft is already correct, return it unchanged."},
+            {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nDetected issues: " + json.dumps(issues)}
+        ]
+        try:
+            reviewed = "".join(self._generate_text(reviewer_messages, min(token_limit, 512))).strip()
+        except Exception:
+            reviewed = ""
+        if reviewed:
+            if code_blocks(original) and code_blocks(reviewed) != code_blocks(original):
+                reviewed = ""
+            if reviewed and not response_issues(user_text, reviewed):
+                return reviewed, bool(issues) or reviewed != original
+        if issues:
+            return safe_failure(language), True
+        return original, False
+
     def _agent_stream(self, messages, tool_calls=None, max_tokens=None):
         if not chat_provider_configured():
             self._json(503, {"error": {"message": "Chat model provider is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL.", "type": "provider_unavailable"}})
@@ -229,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "assistant", "content": raw[:2000]},
                     {"role": "user", "content": "RESET THIS PLANNING STEP. Return exactly one valid JSON object, no prose and no markdown. Use either {\"tool\":\"exact_available_tool_name\",\"arguments\":{},\"done\":false} or {\"done\":true,\"summary\":\"short result\"}. Arguments must be a JSON object. Available tool names: " + json.dumps([item["name"] for item in available])}
                 ]
-                retry_raw = "".join(self.server.model.stream(retry_history, token_limit)).strip()
+                retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
                 decision = _parse_agent_decision(retry_raw)
                 if decision is None and not tool_context:
                     decision = _fallback_agent_decision(messages, available)
@@ -298,10 +326,13 @@ class Handler(BaseHTTPRequestHandler):
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
                 self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
         final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed. Reply only in the same language as the latest user message; do not randomly change languages. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
-        for piece in self.server.model.stream(final_messages, token_limit):
-            if piece:
-                self._event("assistant.delta", {"content": piece})
-        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context), "planning_resets": planning_resets})
+        self._event("agent.review_started", {"stage": "final_response"})
+        draft = "".join(self._generate_text(final_messages, token_limit)).strip()
+        answer, repaired = self._review_answer(messages, draft, token_limit)
+        self._event("agent.review_repaired" if repaired else "agent.review_passed", {"stage": "final_response"})
+        if answer:
+            self._event("assistant.delta", {"content": answer})
+        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context), "planning_resets": planning_resets, "reviewed": True, "repaired": repaired})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
@@ -486,14 +517,14 @@ class Handler(BaseHTTPRequestHandler):
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
-        for piece in self.server.model.stream(messages, token_limit):
-            if not piece:
-                continue
+        draft = "".join(self._generate_text(messages, token_limit)).strip()
+        answer, repaired = self._review_answer(messages, draft, token_limit)
+        if answer:
             event = {
                 "id": "chatcmpl-luqmind",
                 "object": "chat.completion.chunk",
                 "model": PUBLIC_MODEL,
-                "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]
+                "choices": [{"index": 0, "delta": {"content": answer}, "finish_reason": None}]
             }
             self.wfile.write(("data: " + json.dumps(event, ensure_ascii=False) + "\n\n").encode("utf-8"))
             self.wfile.flush()
@@ -729,7 +760,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
             return
         try:
-            answer = "".join(self.server.model.stream(messages, requested_tokens))
+            draft = "".join(self._generate_text(messages, requested_tokens))\n            answer, _ = self._review_answer(messages, draft, requested_tokens)
         except Exception:
             self._json(500, {"error": {"message": "Local LuqMind inference failed", "type": "inference_error"}})
             return
