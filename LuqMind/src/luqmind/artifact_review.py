@@ -78,7 +78,7 @@ def review_file(filename, data):
                     issues.append("corrupt_zip_member:" + bad)
         except zipfile.BadZipFile:
             issues.append("invalid_zip")
-    if ext in {".obj", ".mtl"}:
+    if ext == ".obj":
         try:
             result = review_obj(data.decode("utf-8"))
             issues.extend(result["issues"])
