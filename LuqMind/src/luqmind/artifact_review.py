@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree
 
-BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".exe", ".dmg", ".appimage", ".iso", ".ipa", ".msi", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}
+BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".aab", ".xapk", ".exe", ".dmg", ".app", ".appimage", ".iso", ".ipa", ".msi", ".pkg", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}
 BINARY_ONLY_OUTPUT_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".glb", ".obj"}
 
 def _extension(filename):
@@ -20,6 +20,8 @@ def review_code(filename, content):
     issues = []
     text = content if isinstance(content, str) else ""
     ext = _extension(filename)
+    if ext in BLOCKED_OUTPUT_EXTENSIONS:
+        issues.append("blocked_output_type")
     if not isinstance(content, str):
         issues.append("content_not_text")
     elif ext == ".py":
@@ -66,19 +68,38 @@ def review_file(filename, data):
         issues.append("blocked_output_type")
     if not data:
         issues.append("empty_file")
-    if ext == ".pdf" and not data.startswith(b"%PDF-"):
-        issues.append("invalid_pdf_signature")
-    if ext in {".xlsx", ".xlsm"}:
+    if ext == ".pdf":
+        if not data.startswith(b"%PDF-"):
+            issues.append("invalid_pdf_signature")
+        else:
+            try:
+                from pypdf import PdfReader
+                reader = PdfReader(BytesIO(data), strict=True)
+                if len(reader.pages) > 500:
+                    issues.append("pdf_page_limit_exceeded")
+            except Exception:
+                issues.append("invalid_pdf_structure")
+    if ext in {".xlsx", ".xlsm", ".docx", ".pptx"}:
         try:
             with zipfile.ZipFile(BytesIO(data)) as archive:
                 names = set(archive.namelist())
-                if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
-                    issues.append("invalid_excel_package")
+                required = {
+                    ".xlsx": "xl/workbook.xml",
+                    ".xlsm": "xl/workbook.xml",
+                    ".docx": "word/document.xml",
+                    ".pptx": "ppt/presentation.xml"
+                }.get(ext)
+                if "[Content_Types].xml" not in names or required not in names:
+                    issues.append("invalid_office_package")
                 bad = archive.testzip()
                 if bad:
                     issues.append("corrupt_zip_member:" + bad)
         except zipfile.BadZipFile:
             issues.append("invalid_excel_zip")
+    if ext == ".png" and not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        issues.append("invalid_png_signature")
+    if ext in {".jpg", ".jpeg"} and not data.startswith(b"\\xff\\xd8\\xff"):
+        issues.append("invalid_jpeg_signature")
     if ext == ".zip":
         try:
             with zipfile.ZipFile(BytesIO(data)) as archive:
@@ -150,7 +171,10 @@ def review_obj(content):
                 continue
             try:
                 indices = [int(value.split("/")[0]) for value in parts[1:]]
-                if any(index == 0 or abs(index) > len(vertices) for index in indices):
+                resolved = [index - 1 if index > 0 else len(vertices) + index for index in indices]
+                if any(index == 0 or resolved_index < 0 or resolved_index >= len(vertices) for index, resolved_index in zip(indices, resolved)):
+                    raise ValueError()
+                if len(set(resolved)) < 3:
                     raise ValueError()
                 faces.append(indices)
             except ValueError:
