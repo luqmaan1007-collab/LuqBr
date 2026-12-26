@@ -64,6 +64,14 @@ jobs:
           python -m pip install ".[train]"
           python training/train_luqmind.py --steps 700 --output artifacts/luqmind
 
+      - name: Restore LuqMind web knowledge
+        uses: actions/cache@v4
+        with:
+          path: ~/.luqmind/knowledge.sqlite3
+          key: luqmind-web-knowledge-v1-\${{ github.run_id }}
+          restore-keys: |
+            luqmind-web-knowledge-v1-
+
       - name: Install Cloudflare temporary tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
@@ -73,10 +81,9 @@ jobs:
         working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
+          LUQMIND_WEB_SEARCH: "1"
+          LUQMIND_KNOWLEDGE_PATH: ~/.luqmind/knowledge.sqlite3
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
-          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
-          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
-          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
