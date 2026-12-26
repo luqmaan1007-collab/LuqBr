@@ -13,6 +13,7 @@ class WikipediaKnowledgeTests(unittest.TestCase):
         self.assertEqual(query_language("كيف تعمل اللغة؟"), "ar")
         self.assertEqual(query_language("机器学习"), "zh")
 
+    @patch.dict(os.environ, {"LUQMIND_WEB_SEARCH": "1"})
     @patch("luqmind.web_knowledge.search_and_remember")
     def test_live_research_is_attached_near_latest_user_prompt(self, search):
         search.return_value = [{"title": "Grammar", "url": "https://en.wikipedia.org/wiki/Grammar", "extract": "Grammar studies language structure."}]
