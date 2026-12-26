@@ -1,13 +1,42 @@
 import base64
 import hashlib
-import json
 import mimetypes
 import secrets
 import shutil
 import subprocess
+from io import BytesIO
 from pathlib import Path
 
-TEXT_EXTENSIONS = {".txt", ".md", ".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".yaml", ".yml", ".toml", ".ini", ".lua", ".luau", ".go", ".rs", ".swift", ".html", ".css", ".xml", ".csv", ".log", ".eng", ".sql"}
+from .artifact_review import review_file, BLOCKED_OUTPUT_EXTENSIONS
+
+TEXT_EXTENSIONS = {".txt", ".md", ".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".lua", ".luau", ".go", ".rs", ".swift", ".html", ".css", ".xml", ".csv", ".log", ".eng", ".sql"}
+
+def _extract_pdf(data):
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise ValueError("PDF extraction requires the pypdf package.") from exc
+    reader = PdfReader(BytesIO(data), strict=True)
+    if len(reader.pages) > 200:
+        raise ValueError("PDF uploads are limited to 200 pages.")
+    return "\n\n".join((page.extract_text() or "") for page in reader.pages)[:50000]
+
+def _extract_excel(data):
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise ValueError("Excel extraction requires the openpyxl package.") from exc
+    workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    output = []
+    for sheet in workbook.worksheets[:20]:
+        output.append("Sheet: " + sheet.title)
+        for row_index, row in enumerate(sheet.iter_rows(values_only=True), 1):
+            if row_index > 5000:
+                output.append("[sheet truncated at 5000 rows]")
+                break
+            output.append("\t".join("" if value is None else str(value) for value in row[:100]))
+    workbook.close()
+    return "\n".join(output)[:50000]
 
 def save_upload(filename, mime_type, encoded, root, identity):
     if not isinstance(filename, str) or not filename.strip() or len(filename) > 180:
@@ -20,24 +49,34 @@ def save_upload(filename, mime_type, encoded, root, identity):
         raise ValueError("Upload must use valid base64 data") from exc
     if not data or len(data) > 8_000_000:
         raise ValueError("Upload must be between 1 byte and 8 MB")
-    ext = Path(filename).suffix.lower()
-    detected = mime_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-    if detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS:
-        pass
-    else:
-        raise ValueError("Supported uploads are images and text/code documents")
+    safe_name = Path(filename).name
+    ext = Path(safe_name).suffix.lower()
+    detected = mime_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+    if ext in BLOCKED_OUTPUT_EXTENSIONS:
+        raise ValueError("This file type is blocked by LuqBot's safe artifact policy.")
+    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm"}
+    if not supported:
+        raise ValueError("Supported uploads are images, text/code, PDF and Excel XLSX/XLSM files.")
+    review = review_file(safe_name, data)
+    if not review["passed"]:
+        raise ValueError("File review rejected this upload: " + ", ".join(review["issues"]))
     folder = Path(root).expanduser() / hashlib.sha256(str(identity).encode()).hexdigest()[:24]
     folder.mkdir(parents=True, exist_ok=True)
     upload_id = secrets.token_hex(16)
     safe_ext = ext[:12] if ext else ".bin"
     target = folder / (upload_id + safe_ext)
     target.write_bytes(data)
-    result = {"id": upload_id, "filename": Path(filename).name, "mime_type": detected, "bytes": len(data), "kind": "image" if detected.startswith("image/") else "text", "download": "/v1/uploads/" + upload_id}
+    kind = "image" if detected.startswith("image/") else "pdf" if ext == ".pdf" else "excel" if ext in {".xlsx", ".xlsm"} else "text"
+    result = {"id": upload_id, "filename": safe_name, "mime_type": detected, "bytes": len(data), "kind": kind, "download": "/v1/uploads/" + upload_id, "review": review}
     if ext in TEXT_EXTENSIONS or detected.startswith("text/") or detected in {"application/json", "application/xml"}:
         try:
             result["text"] = data.decode("utf-8-sig")[:50000]
         except UnicodeDecodeError:
             result["text"] = ""
+    elif ext == ".pdf":
+        result["text"] = _extract_pdf(data)
+    elif ext in {".xlsx", ".xlsm"}:
+        result["text"] = _extract_excel(data)
     elif detected.startswith("image/"):
         tesseract = shutil.which("tesseract")
         if tesseract:
@@ -46,5 +85,5 @@ def save_upload(filename, mime_type, encoded, root, identity):
                 result["ocr_text"] = proc.stdout[:12000]
             except Exception:
                 result["ocr_text"] = ""
-        result["visual_understanding"] = "OCR text is available when extracted; this checkpoint has no image encoder and cannot interpret image pixels."
+        result["visual_understanding"] = "OCR text is available when extracted; image understanding requires a configured vision model."
     return result
