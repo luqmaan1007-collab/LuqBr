@@ -36,3 +36,14 @@
 @media(max-width:520px){.auth-card{padding:25px}.modal-bottom{flex-wrap:wrap}.key-row{align-items:flex-start}}
 
 .attach-button{display:inline-flex;align-items:center;gap:7px;cursor:pointer}.attach-button:focus-visible{outline:2px solid #ddd;outline-offset:3px;border-radius:6px}.file-input-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+.chat-history-list{display:grid;gap:3px;max-height:34vh;overflow-y:auto;margin:0 0 18px;padding:0 2px}
+.chat-history-empty{padding:7px 10px;color:#777;font-size:10px;line-height:1.5}
+.chat-history-row{display:flex;align-items:center;gap:3px;min-width:0;border-radius:8px}
+.chat-history-row:hover,.chat-history-row.active{background:#292929}
+.chat-history-open{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;background:transparent;color:#bdbdbd;padding:9px 9px;font-size:11px}
+.chat-history-row.active .chat-history-open{color:#fff}
+.chat-history-delete{flex:none;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:#777;font-size:16px;opacity:0}
+.chat-history-row:hover .chat-history-delete,.chat-history-row.active .chat-history-delete{opacity:1}
+.chat-history-delete:hover{background:#454545;color:#fff}
+@media(max-width:760px){.chat-history-delete{opacity:1}}
