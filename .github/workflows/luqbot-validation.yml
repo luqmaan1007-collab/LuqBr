@@ -9,6 +9,7 @@ on:
       - "LuqMind/src/**"
       - "LuqMind/training/**"
       - "LuqMind/site/index.html"
+      - "LuqMind/studio/**"
       - "LuqMind/plugins/**"
       - ".github/workflows/luqbot-validation.yml"
 
@@ -40,6 +41,11 @@ jobs:
           Path("/tmp/luqbot-site.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/luqbot-site.js
+      - name: Build TanStack LuqBot Studio
+        working-directory: LuqMind/studio
+        run: npm install && npm run build
+      - name: Validate PBR trainer dataset checks
+        run: python LuqMind/training/train_pbr.py --help
       - name: Validate plugin manifest schema JSON
         run: python -m json.tool LuqMind/plugins/manifest.schema.json > /dev/null
       - name: Check whitespace errors
