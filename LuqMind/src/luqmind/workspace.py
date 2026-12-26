@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 
+from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
+
 MAX_FILES = 100
 MAX_FILE_BYTES = 200_000
 MAX_TOTAL_BYTES = 2_000_000
@@ -17,6 +19,8 @@ def safe_path(root, value):
     relative = PurePosixPath(str(value).replace(chr(92), "/"))
     if relative.is_absolute() or not relative.parts or any(part in {"", ".", ".."} for part in relative.parts):
         raise ValueError("Project paths must be relative and cannot contain traversal segments")
+    if relative.suffix.lower() in BLOCKED_OUTPUT_EXTENSIONS:
+        raise ValueError("This output type is blocked by LuqBot's safe artifact policy.")
     target = (root / str(relative)).resolve()
     if target != root and root not in target.parents:
         raise ValueError("Project path escapes the workspace")
@@ -78,6 +82,8 @@ def package_workspace(root, name="luqmind-project"):
     for item in sorted(root.rglob("*")):
         if item.is_file():
             relative = item.relative_to(root).as_posix()
+            if item.suffix.lower() in BLOCKED_OUTPUT_EXTENSIONS:
+                raise ValueError("Blocked output type found in workspace: " + relative)
             if item.stat().st_size > MAX_FILE_BYTES:
                 raise ValueError("File exceeds package file-size limit: " + relative)
             files[relative] = item.read_text(encoding="utf-8")
