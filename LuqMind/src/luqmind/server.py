@@ -788,7 +788,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
             return
         try:
-            draft = "".join(self._generate_text(messages, requested_tokens))\n            answer, _ = self._review_answer(messages, draft, requested_tokens)
+            draft = "".join(self._generate_text(messages, requested_tokens))
+            answer, _ = self._review_answer(messages, draft, requested_tokens)
         except Exception:
             self._json(500, {"error": {"message": "Local LuqMind inference failed", "type": "inference_error"}})
             return
