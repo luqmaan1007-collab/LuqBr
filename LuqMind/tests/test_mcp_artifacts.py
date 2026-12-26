@@ -24,7 +24,7 @@ class MCPArtifactTests(unittest.TestCase):
 
     def test_provider_mesh_output_is_reviewed_and_delivered_without_procedural_fallback(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LUQMIND_ASSET_DIR": temp}), patch("luqmind.mcp.generate_3d", return_value={"model": "test-provider", "obj": VALID_OBJ}):
-            result = call_tool("learned_mesh_generate", {"prompt": "A test triangle mesh", "name": "triangle"}, "review-test")["structuredContent"]
+            result = call_tool("three_d_generate", {"prompt": "A test triangle mesh", "name": "triangle"}, "review-test")["structuredContent"]
             self.assertFalse(result["procedural_fallback"])
             self.assertTrue(result["reviewed"])
             self.assertTrue(any(item["format"] == "OBJ" for item in result["artifacts"]))
