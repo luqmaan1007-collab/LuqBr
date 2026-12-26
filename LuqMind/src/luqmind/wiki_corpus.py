@@ -90,6 +90,7 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     manifest = []
+    missing_languages = []
     for language in languages:
         pages = {}
         for topic in topics:
@@ -100,7 +101,9 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
                     pages[page["url"]] = page
             except Exception as exc:
                 print(json.dumps({"language": language, "topic": topic, "warning": str(exc)[:240]}), flush=True)
-        if not pages:
+        if len(pages) < min(4, len(topics)):
+            missing_languages.append(language)
+            print(json.dumps({"language": language, "warning": "insufficient article coverage", "articles": len(pages)}), flush=True)
             continue
         target = root / language / "multilingual.jsonl"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +124,8 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
         "attribution": "Retain article attribution and comply with each page's applicable CC BY-SA/GFDL license.",
         "articles": manifest
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if missing_languages:
+        raise SystemExit("Multilingual coverage is incomplete for: " + ", ".join(missing_languages) + ". Refusing to train a falsely multilingual checkpoint.")
     if not manifest:
         raise SystemExit("Wikipedia returned no training articles; refusing to train on an empty corpus.")
     return manifest
