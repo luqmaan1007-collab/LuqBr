@@ -1,0 +1,138 @@
+import ast
+import json
+import math
+import re
+import struct
+import zipfile
+from io import BytesIO
+from pathlib import Path
+from xml.etree import ElementTree
+
+BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".exe", ".dmg", ".appimage", ".iso", ".ipa", ".msi", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}
+
+def _extension(filename):
+    return Path(str(filename)).suffix.lower()
+
+def review_code(filename, content):
+    issues = []
+    text = content if isinstance(content, str) else ""
+    ext = _extension(filename)
+    if not isinstance(content, str):
+        issues.append("content_not_text")
+    elif ext == ".py":
+        try:
+            ast.parse(text, filename=str(filename))
+        except SyntaxError as exc:
+            issues.append("python_syntax:" + str(exc))
+    elif ext in {".json", ".jsonl"}:
+        try:
+            if ext == ".json":
+                json.loads(text)
+            else:
+                for line_number, line in enumerate(text.splitlines(), 1):
+                    if line.strip():
+                        try:
+                            json.loads(line)
+                        except json.JSONDecodeError as exc:
+                            issues.append("jsonl_line_" + str(line_number) + ":" + str(exc))
+        except json.JSONDecodeError as exc:
+            issues.append("json_syntax:" + str(exc))
+    elif ext in {".xml", ".svg", ".xhtml"}:
+        try:
+            ElementTree.fromstring(text)
+        except ElementTree.ParseError as exc:
+            issues.append("xml_syntax:" + str(exc))
+    if "\ufffd" in text:
+        issues.append("replacement_character")
+    if "\x00" in text:
+        issues.append("nul_character")
+    return {"reviewer": "code", "filename": str(filename), "passed": not issues, "issues": issues, "checks": ["encoding", "format_specific_syntax"]}
+
+def review_file(filename, data):
+    if not isinstance(data, bytes):
+        raise ValueError("File review requires bytes.")
+    ext = _extension(filename)
+    issues = []
+    if ext in BLOCKED_OUTPUT_EXTENSIONS:
+        issues.append("blocked_output_type")
+    if not data:
+        issues.append("empty_file")
+    if ext == ".pdf" and not data.startswith(b"%PDF-"):
+        issues.append("invalid_pdf_signature")
+    if ext in {".xlsx", ".xlsm"}:
+        try:
+            with zipfile.ZipFile(BytesIO(data)) as archive:
+                names = set(archive.namelist())
+                if "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
+                    issues.append("invalid_excel_package")
+                bad = archive.testzip()
+                if bad:
+                    issues.append("corrupt_zip_member:" + bad)
+        except zipfile.BadZipFile:
+            issues.append("invalid_excel_zip")
+    if ext == ".zip":
+        try:
+            with zipfile.ZipFile(BytesIO(data)) as archive:
+                bad = archive.testzip()
+                if bad:
+                    issues.append("corrupt_zip_member:" + bad)
+        except zipfile.BadZipFile:
+            issues.append("invalid_zip")
+    if ext in {".obj", ".mtl"}:
+        try:
+            result = review_obj(data.decode("utf-8"))
+            issues.extend(result["issues"])
+        except UnicodeDecodeError:
+            issues.append("invalid_obj_encoding")
+    if ext == ".glb":
+        if len(data) < 20:
+            issues.append("glb_too_short")
+        else:
+            magic, version, declared_length = struct.unpack_from("<4sII", data, 0)
+            if magic != b"glTF" or version != 2 or declared_length != len(data):
+                issues.append("invalid_glb_header")
+    return {"reviewer": "file", "filename": str(filename), "bytes": len(data), "passed": not issues, "issues": issues, "checks": ["file_signature", "container_integrity", "blocked_output_policy"]}
+
+def review_obj(content):
+    vertices = []
+    faces = []
+    issues = []
+    for line_number, raw in enumerate(str(content).splitlines(), 1):
+        parts = raw.strip().split()
+        if not parts or parts[0].startswith("#"):
+            continue
+        if parts[0] == "v":
+            if len(parts) < 4:
+                issues.append("vertex_line_" + str(line_number) + "_malformed")
+                continue
+            try:
+                point = [float(value) for value in parts[1:4]]
+                if not all(math.isfinite(value) for value in point):
+                    raise ValueError()
+                vertices.append(point)
+            except ValueError:
+                issues.append("vertex_line_" + str(line_number) + "_invalid")
+        elif parts[0] == "f":
+            if len(parts) < 4:
+                issues.append("face_line_" + str(line_number) + "_malformed")
+                continue
+            try:
+                indices = [int(value.split("/")[0]) for value in parts[1:]]
+                if any(index == 0 or abs(index) > len(vertices) for index in indices):
+                    raise ValueError()
+                faces.append(indices)
+            except ValueError:
+                issues.append("face_line_" + str(line_number) + "_invalid_index")
+    if len(vertices) < 3:
+        issues.append("too_few_vertices")
+    if not faces:
+        issues.append("no_faces")
+    if len(vertices) > 500000 or len(faces) > 500000:
+        issues.append("mesh_exceeds_review_limit")
+    return {"reviewer": "3d_mesh", "format": "OBJ", "vertex_count": len(vertices), "face_count": len(faces), "passed": not issues, "issues": issues, "checks": ["finite_vertices", "face_indices", "nonempty_geometry"]}
+
+def review_glb(data):
+    result = review_file("model.glb", data)
+    result["reviewer"] = "3d_mesh"
+    result["format"] = "GLB"
+    return result
