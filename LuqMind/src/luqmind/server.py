@@ -18,7 +18,7 @@ from .workspace import workspace_root, read_file
 from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
-from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat
+from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat, chat_provider_configured
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
 
@@ -160,6 +160,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _agent_stream(self, messages, tool_calls=None, max_tokens=None):
+        if not chat_provider_configured():
+            self._json(503, {"error": {"message": "Chat model provider is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL.", "type": "provider_unavailable"}})
+            return
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         run_id = str(uuid.uuid4())
@@ -325,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": chat_provider_configured(), "backend": "hosted_provider" if chat_provider_configured() else "unconfigured"})
             return
         if path == "/auth/me":
             user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
