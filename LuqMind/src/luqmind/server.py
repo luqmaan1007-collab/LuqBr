@@ -416,44 +416,6 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path == "/v1/account/keys":
-            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
-            if not user:
-                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
-                return
-            try:
-                payload = self._read_json()
-                name = payload.get("name")
-                model = payload.get("model", "luqmind-v1")
-                available = {item["id"] for item in self.server.model.list_models()} if hasattr(self.server.model, "list_models") else {"luqmind-v1"}
-                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-                    raise ValueError("name must contain 1 to 80 characters")
-                if model != "luqmind-v1":
-                    raise ValueError("This server currently supports only luqmind-v1")
-                self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
-            except (ValueError, OverflowError) as exc:
-                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
-            return
-        if path == "/v1/account/keys":
-            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
-            if not user:
-                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
-                return
-            try:
-                payload = self._read_json()
-                name = payload.get("name")
-                model = payload.get("model", PUBLIC_MODEL)
-                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-                    raise ValueError("name must contain 1 to 80 characters")
-                available = {PUBLIC_MODEL}
-                if model not in available:
-                    raise ValueError("Select a model supported by this LuqMind server")
-                self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
-            except OverflowError as exc:
-                self._json(413, {"error": {"message": str(exc), "type": "invalid_request_error"}})
-            except ValueError as exc:
-                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
-            return
         if path == "/v1/keys":
             if not self._admin_required():
                 return
@@ -523,6 +485,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/v1/account/keys":
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            try:
+                payload = self._read_json()
+                name = payload.get("name")
+                model = payload.get("model", PUBLIC_MODEL)
+                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+                    raise ValueError("name must contain 1 to 80 characters")
+                if model != PUBLIC_MODEL:
+                    raise ValueError("Select a model supported by this LuqMind server")
+                self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
+            except OverflowError as exc:
+                self._json(413, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            except ValueError as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            return
         if path == "/v1/keys":
             if not self._admin_required():
                 return
