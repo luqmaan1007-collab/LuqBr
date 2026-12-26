@@ -4,7 +4,7 @@
 
 Every workspace source write is checked before it is written. The agent can also call the dedicated `code_review`, `file_review` and `3d_model_review` tools. PDF, XLSX, DOCX and PPTX uploads are extracted for chat context and checked for container integrity. ZIP packages are checked before they are returned.
 
-Supported generated outputs include reviewed text/source files, HTML, CSV, JSON, YAML, PDF, XLSX, DOCX, PPTX, ZIP, OBJ and GLB. HTML files are delivered with an isolated preview and a separate download action. Text artifacts are limited to 1 MB; binary artifacts are limited to 8 MB.
+Supported generated outputs include reviewed text/source files, HTML, CSV, JSON, YAML, PDF, XLSX, DOCX, PPTX, ZIP, OBJ, GLB and reviewed base64 binary artifacts. Unknown binary formats are marked with a validation warning rather than falsely claiming format-specific integrity. HTML files are delivered with an isolated preview and a separate download action. Text artifacts are limited to 1 MB; binary artifacts are limited to 8 MB.
 
 Installer and executable outputs are blocked, including APK, AAB, EXE, DMG, APP, AppImage, ISO, IPA, MSI, PKG, DEB, RPM and MSIX/AppX. AI checkpoint formats are blocked, including PT, PTH, CKPT, safetensors, ONNX, GGUF, TFLite and MLModel. This is a safe artifact generator, not a package builder or model-training service.
 
