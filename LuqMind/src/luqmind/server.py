@@ -347,6 +347,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif name == "project_validate":
                     needs_validation = False
                     validation_failed = not bool(model_result.get("valid", False)) if isinstance(model_result, dict) else True
+                history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
                 history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(model_result, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
                 self._event("tool.completed", {"name": name, "step": step + 1, "status": "completed", "result": structured})
             except Exception as exc:
