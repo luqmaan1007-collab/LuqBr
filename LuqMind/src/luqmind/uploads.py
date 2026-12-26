@@ -54,7 +54,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
     detected = mime_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
     if ext in BLOCKED_OUTPUT_EXTENSIONS:
         raise ValueError("This file type is blocked by LuqBot's safe artifact policy.")
-    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm"}
+    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".obj", ".glb", ".mtl"}
     if not supported:
         raise ValueError("Supported uploads are images, text/code, PDF and Excel XLSX/XLSM files.")
     review = review_file(safe_name, data)
@@ -77,6 +77,10 @@ def save_upload(filename, mime_type, encoded, root, identity):
         result["text"] = _extract_pdf(data)
     elif ext in {".xlsx", ".xlsm"}:
         result["text"] = _extract_excel(data)
+    elif ext in {".obj", ".mtl"}:
+        result["text"] = data.decode("utf-8")[:50000]
+    elif ext == ".glb":
+        result["text"] = "Binary GLB mesh reviewed. " + str(review["passed"])
     elif detected.startswith("image/"):
         tesseract = shutil.which("tesseract")
         if tesseract:
