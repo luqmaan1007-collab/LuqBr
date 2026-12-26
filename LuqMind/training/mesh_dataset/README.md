@@ -7,3 +7,8 @@ Use high-quality, varied meshes with clean vertex and face topology. Keep source
 The training job reads only OBJ vertex and face records. It does not yet learn UV coordinates, image textures, rigging, animation or semantic text-to-3D alignment. Those are later model stages required for reliable photorealistic output.
 
 Start the workflow from GitHub Actions: LuqBot model training. Set the mesh dataset path to this directory. The resulting `luqbot-learned-mesh-checkpoint` artifact contains the model weights and training metadata.
+
+
+## Included starter meshes
+
+This repository includes eight procedurally generated OBJ examples: sphere, cylinder, cone, torus, beveled box, pyramid, capsule and ellipsoid. They are original synthetic geometry fixtures, not scanned or photorealistic assets. They make the training pipeline runnable and teach basic OBJ syntax and primitive topology; they are not enough to establish strong semantic text-to-3D generation. Add diverse, properly licensed detailed assets for meaningful model quality improvements.
