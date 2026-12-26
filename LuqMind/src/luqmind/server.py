@@ -149,7 +149,7 @@ class UnavailableModel:
     }
 
     def stream(self, messages, max_tokens=160):
-        yield "LuqBot chat is unavailable because no inference provider is configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL to enable AI responses."
+        yield "LuqBot local inference is unavailable because this server has no trained LuqMind checkpoint. Run the LuqMind training workflow and restart the gateway."
 
 
 class LuqMindHTTPServer(ThreadingHTTPServer):
@@ -195,8 +195,6 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _generate_text(self, messages, token_limit):
-        if chat_provider_configured():
-            return self.server.chat_stream(messages, token_limit)
         return self.server.model.stream(messages, token_limit)
 
     def _review_answer(self, messages, draft, token_limit):
@@ -222,15 +220,21 @@ class Handler(BaseHTTPRequestHandler):
         return original, False
 
     def _agent_stream(self, messages, tool_calls=None, max_tokens=None):
-        offline_local_ready = os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1" and not isinstance(self.server.model, UnavailableModel)
-        if not chat_provider_configured() and not offline_local_ready:
-            self._json(503, {"error": {"message": "Chat model provider is not configured and no offline local checkpoint is loaded.", "type": "provider_unavailable"}})
+        if isinstance(self.server.model, UnavailableModel):
+            self._json(503, {"error": {"message": "The independent LuqMind model is not loaded. Train or install a compatible local checkpoint, then restart the gateway.", "type": "local_model_unavailable"}})
             return
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
         run_id = str(uuid.uuid4())
         identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
+        draft = "".join(self.server.model.stream(messages, token_limit)).strip()
+        answer = draft or "LuqMind's local model did not generate text for this request. The experimental checkpoint may need more training."
+        self._event("run.started", {"run_id": run_id, "status": "running", "mode": "independent-local-model"})
+        self._event("agent.stage", {"stage": "generating", "label": "Generating with LuqMind's own trained model"})
+        self._event("assistant.delta", {"content": answer})
+        self._event("run.completed", {"run_id": run_id, "status": "completed", "backend": "independent-local-model"})
+        return
         self._event("run.started", {"run_id": run_id, "status": "running", "mode": "model-directed"})
         tool_context = []
         available = list_tools().get("tools", [])
@@ -445,8 +449,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            offline_ready = os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1" and not isinstance(self.server.model, UnavailableModel)
-            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": chat_provider_configured() or offline_ready, "backend": "offline_local" if offline_ready else "hosted_provider" if chat_provider_configured() else "unconfigured"})
+            local_ready = not isinstance(self.server.model, UnavailableModel)
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing"})
             return
         if path == "/auth/me":
             if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
@@ -619,8 +623,8 @@ class Handler(BaseHTTPRequestHandler):
         return normalized
 
     def _stream(self, messages, max_tokens=None):
-        if not chat_provider_configured():
-            self._json(503, {"error": {"message": "Chat model provider is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL.", "type": "provider_unavailable"}})
+        if isinstance(self.server.model, UnavailableModel):
+            self._json(503, {"error": {"message": "The independent LuqMind model is not loaded.", "type": "local_model_unavailable"}})
             return
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
@@ -963,16 +967,14 @@ def main():
     if os.getenv("LUQMIND_BACKEND", "local").strip().lower() != "local":
         raise SystemExit("Only the independent local LuqMind backend is supported.")
     model_dir = os.getenv("LUQMIND_MODEL_DIR", "artifacts/luqmind")
-    if chat_provider_configured():
-        model = HostedModelMetadata()
-    elif os.getenv("LUQMIND_ALLOW_NO_PROVIDER", "0") == "1":
+    if os.getenv("LUQMIND_ALLOW_NO_PROVIDER", "0") == "1" and not (Path(model_dir) / "model.pt").is_file():
         model = UnavailableModel()
     else:
         try:
             from .local_model import LocalModel
             model = LocalModel(model_dir)
         except Exception as exc:
-            raise SystemExit(f"Could not load local LuqMind model: {exc}") from exc
+            raise SystemExit(f"Could not load independent LuqMind checkpoint from {model_dir}: {exc}") from exc
     host = os.getenv("LUQMIND_BIND_HOST", "127.0.0.1")
     port = int(os.getenv("LUQMIND_PORT", "8787"))
     if not 1 <= port <= 65535:
@@ -983,7 +985,7 @@ def main():
     server.key_store = KeyStore(key_path)
     server.auth_store = AuthStore(os.getenv("LUQMIND_AUTH_PATH", "~/.luqmind/accounts.sqlite3"))
     server.model = model
-    server.chat_stream = lambda messages, token_limit: stream_chat(messages, token_limit)
+    server.chat_stream = lambda messages, token_limit: server.model.stream(messages, token_limit)
     raw_max_tokens = os.getenv("LUQMIND_MAX_TOKENS", "").strip()
     try:
         configured_max_tokens = int(raw_max_tokens) if raw_max_tokens else 160
