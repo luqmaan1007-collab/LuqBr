@@ -5,10 +5,12 @@ import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRou
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[],question?:boolean}
 type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
+type Conversation={id:string,title:string,created_at:number,updated_at:number}
 const OFFLINE_MODE=import.meta.env.VITE_LUQMIND_OFFLINE==="1"
 
 const makeId=()=>crypto.randomUUID()
 const initial:Message={id:"welcome",role:"assistant",content:"Hey! I'm LuqMind. What would you like to make or figure out?"}
+const storedUser=()=>{try{return JSON.parse(localStorage.getItem("luqmind_user")||"null")}catch{return null}}
 
 function findArtifacts(value:any,gateway:string):Artifact[]{
  const found:Artifact[]=[]
@@ -33,7 +35,7 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
 export function StudioPage(){
  const [gateway,setGateway]=useState(()=>OFFLINE_MODE?"http://127.0.0.1:8787":"")
  const [token,setToken]=useState(()=>OFFLINE_MODE?"luqmind-offline-local":localStorage.getItem("luqmind_token")||"")
- const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(()=>OFFLINE_MODE?{id:"offline-local",username:"Local user"}:null)
+ const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(()=>OFFLINE_MODE?{id:"offline-local",username:"Local user"}:storedUser())
  const [authChecking,setAuthChecking]=useState(()=>!OFFLINE_MODE&&Boolean(localStorage.getItem("luqmind_token")) )
  const [authMode,setAuthMode]=useState<"login"|"register">("login")
  const [authUsername,setAuthUsername]=useState("")
@@ -52,6 +54,9 @@ export function StudioPage(){
  const [modelUploadBusy,setModelUploadBusy]=useState("")
  const [status,setStatus]=useState("Connecting")
  const [messages,setMessages]=useState<Message[]>([initial])
+ const [conversationId,setConversationId]=useState(()=>makeId())
+ const [chatHistory,setChatHistory]=useState<Conversation[]>([])
+ const [historyLoading,setHistoryLoading]=useState(false)
  const [prompt,setPrompt]=useState("")
  const [busy,setBusy]=useState(false)
  const [activity,setActivity]=useState<string[]>([])
@@ -100,7 +105,7 @@ export function StudioPage(){
    const response=await fetch(gateway+(authMode==="register"?"/auth/register":"/auth/login"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:authUsername,password:authPassword})})
    const data=await response.json()
    if(!response.ok)throw Error(data.error?.message||"Authentication failed")
-   localStorage.setItem("luqmind_token",data.token);setToken(data.token);setAuthUser(data.user);setStatus(current=>current==="Local model unavailable"?current:"Ready")
+   localStorage.setItem("luqmind_token",data.token);localStorage.setItem("luqmind_user",JSON.stringify(data.user));setToken(data.token);setAuthUser(data.user);setStatus(current=>current==="Local model unavailable"?current:"Ready")
   }catch(error){setAuthError(error instanceof Error?error.message:String(error))}
   finally{setAuthBusy(false)}
  }
@@ -161,7 +166,7 @@ export function StudioPage(){
   await loadApiKeys()
  }
  async function signOut(){
-  localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null);setAuthChecking(false);setMessages([initial]);setApiOpen(false)
+  localStorage.removeItem("luqmind_token");localStorage.removeItem("luqmind_user");setToken("");setAuthUser(null);setAuthChecking(false);setMessages([initial]);setConversationId(makeId());setApiOpen(false)
  }
  async function uploadAttachments(files:File[]){
   const context:string[]=[]
@@ -188,7 +193,37 @@ export function StudioPage(){
   try{const response=await fetch(gateway+"/v1/plugins",{headers:{Authorization:"Bearer "+auth}});if(response.ok){const data=await response.json();setPlugins(data.plugins||[])}}catch{}
  }
  useEffect(()=>{void discover()},[])
- useEffect(()=>{if(OFFLINE_MODE){setAuthUser({id:"offline-local",username:"Local user"});setAuthChecking(false);return}if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();if(!active)return;setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{if(!active)return;localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
+ async function loadChatHistory(auth=token){
+  if(!gateway||!auth)return
+  setHistoryLoading(true)
+  try{const response=await fetch(gateway+"/v1/conversations",{headers:{Authorization:"Bearer "+auth}})
+   if(!response.ok)throw Error("Could not load chat history")
+   const data=await response.json();setChatHistory(Array.isArray(data.data)?data.data:[])
+  }catch(error){setStatus("Chat history unavailable");console.warn(error)}
+  finally{setHistoryLoading(false)}
+ }
+ async function saveConversation(id:string,items:Message[]){
+  const saved=items.filter(item=>item.id!=="welcome").map(item=>({role:item.role,content:item.content||""})).filter(item=>item.content.trim())
+  if(!gateway||!token||!saved.length)return
+  const response=await fetch(gateway+"/v1/conversations/save",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({id,messages:saved})})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error?.message||"Could not save chat")
+  setChatHistory(current=>[data,...current.filter(item=>item.id!==id)].sort((a,b)=>b.updated_at-a.updated_at))
+ }
+ async function openConversation(id:string){
+  if(!gateway||!token)return
+  const response=await fetch(gateway+"/v1/conversations/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+token}})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error?.message||"Could not open chat")
+  setConversationId(id);setMessages([initial,...(data.messages||[]).map((item:any,index:number)=>({id:id+"-"+index,role:item.role,content:item.content} as Message))]);setActivity([]);setMobileMenu(false)
+ }
+ async function deleteConversation(id:string){
+  const response=await fetch(gateway+"/v1/conversations/"+encodeURIComponent(id),{method:"DELETE",headers:{Authorization:"Bearer "+token}})
+  if(!response.ok)throw Error("Could not delete chat")
+  setChatHistory(current=>current.filter(item=>item.id!==id))
+  if(conversationId===id)newChat()
+ }
+ useEffect(()=>{if(OFFLINE_MODE){setAuthUser({id:"offline-local",username:"Local user"});setAuthChecking(false);return}if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(response.status===401){localStorage.removeItem("luqmind_token");localStorage.removeItem("luqmind_user");if(active){setToken("");setAuthUser(null)}return}if(!response.ok)throw Error("Gateway temporarily unavailable (HTTP "+response.status+")");const data=await response.json();if(!active)return;localStorage.setItem("luqmind_user",JSON.stringify(data.user));setAuthUser(data.user);void loadModels(token).catch(()=>{});void loadChatHistory(token)}).catch(error=>{if(!active)return;setStatus("Gateway unavailable · retrying");if(!authUser){const cached=storedUser();if(cached)setAuthUser(cached)}console.warn(error)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(overrideText?:string){
   const text=(overrideText??prompt).trim()
@@ -199,6 +234,7 @@ export function StudioPage(){
   const assistant:Message={id:makeId(),role:"assistant",content:"",artifacts:[]}
   const next=[...messages,user,assistant]
   setMessages(next)
+  let assistantText=""
   try{
    const uploadedContext=filesToUpload.length?await uploadAttachments(filesToUpload):""
    const csvFile=filesToUpload.find(file=>file.name.toLowerCase().endsWith(".csv"))
@@ -213,6 +249,7 @@ export function StudioPage(){
     }).join("\n")
     const report="CSV analysis: "+csvFile.name+"\nRows: "+analysis.rows+" · Columns: "+analysis.columns+"\n\n"+columns+"\n\nSample rows:\n"+JSON.stringify(analysis.sample_rows,null,2)+"\n\nThis report was calculated by LuqMind local CSV analysis."
     setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:report}:item))
+    await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:report}])
     return
    }
    const fullPrompt=[text,uploadedContext].filter(Boolean).join("\n\n")
@@ -236,11 +273,13 @@ export function StudioPage(){
        const data=JSON.parse(raw)
        if(eventName==="assistant.delta"||data.choices?.[0]?.delta?.content){
         const piece=data.content||data.choices?.[0]?.delta?.content||""
+        assistantText+=piece
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+piece}:item))
        }
        if(eventName==="agent.stage")setActivity(current=>[...current,data.label||data.stage||"Working"])
        if(eventName==="agent.question"){
-        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:String(data.question||"I need one detail before continuing."),question:true}:item))
+        assistantText=String(data.question||"I need one detail before continuing.")
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText,question:true}:item))
         setActivity(current=>[...current,"Waiting for your answer · tap × to skip"])
        }
        if(eventName==="tool.started"){
@@ -269,8 +308,10 @@ export function StudioPage(){
      }
     }
    }
-   setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:"I couldn't produce a response. The current model may not have followed the agent instruction format."}:item))
-  }catch(error){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:error instanceof Error?error.message:String(error)}:item))}
+   if(!assistantText)assistantText="I couldn't produce a response. The current model may not have followed the agent instruction format."
+   setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:assistantText}:item))
+   await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])
+  }catch(error){assistantText=error instanceof Error?error.message:String(error);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
   finally{setBusy(false);inputRef.current?.focus()}
  }
  async function downloadArtifact(item:Artifact,forceDownload=false){
@@ -302,7 +343,7 @@ export function StudioPage(){
   const blob=await result.blob(),url=URL.createObjectURL(blob),a=document.createElement("a")
   a.href=url;a.download="LuqMind-Roblox-Studio-Bridge.zip";a.click();URL.revokeObjectURL(url)
  }
- function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
+ function newChat(){setMessages([initial]);setConversationId(makeId());setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
  function openPlugins(){setPluginsOpen(true);if(!gateway){setPluginMessage("Remote plugins need a tool gateway. Local model chat does not.");return}void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
  if(!OFFLINE_MODE&&authChecking)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>Checking your session</h1><p>Verifying your sign-in before opening the workspace…</p></section></main>;
  if(!OFFLINE_MODE&&(!token||!authUser))return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="3–32 characters" required minLength={3} maxLength={32} pattern="[A-Za-z0-9_-]{3,32}" title="Use 3–32 letters, numbers, underscores or hyphens."/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Local model unavailable"?"API connected · LuqMind model missing":status==="Connecting"?"Connecting to LuqMind API…":"API offline"}</div>{status!=="Ready"&&<div className="gateway-entry"><label>API URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-api.example"/><button className="secondary-button" onClick={()=>void saveGateway()}>Connect API</button></div>}</section></main>;
@@ -310,6 +351,8 @@ export function StudioPage(){
   <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
    <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
    <button className="new-chat" onClick={newChat}><Plus size={17}/> New chat</button>
+   <div className="side-section">CHATS {historyLoading?"· LOADING":""}</div>
+   <div className="chat-history-list">{chatHistory.length===0?<div className="chat-history-empty">Your saved chats will appear here.</div>:chatHistory.map(chat=><div className={"chat-history-row "+(conversationId===chat.id?"active":"")} key={chat.id}><button className="chat-history-open" onClick={()=>void openConversation(chat.id).catch(error=>setAuthError(String(error)))} title={chat.title}>{chat.title}</button><button className="chat-history-delete" onClick={()=>void deleteConversation(chat.id).catch(error=>setAuthError(String(error)))} title="Delete chat">×</button></div>)}</div>
    <div className="side-section">WORKSPACE</div>
    <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button>{!OFFLINE_MODE&&<button className="side-link" onClick={()=>{setAuthError("");setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}}><KeyRound size={16}/> API Manager</button>}
    <button className="side-link" onClick={()=>{setSettingsOpen(true);void loadLocalModels().catch(error=>setAuthError(String(error)))}}><Settings2 size={16}/> Settings</button>
