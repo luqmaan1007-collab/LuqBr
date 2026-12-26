@@ -75,20 +75,25 @@ class KeyStore:
         self.path = str(Path(path).expanduser())
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+            db.execute("CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, owner_id TEXT, model TEXT NOT NULL DEFAULT 'luqmind-v1')")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(api_keys)").fetchall()}
+            if "owner_id" not in columns:
+                db.execute("ALTER TABLE api_keys ADD COLUMN owner_id TEXT")
+            if "model" not in columns:
+                db.execute("ALTER TABLE api_keys ADD COLUMN model TEXT NOT NULL DEFAULT 'luqmind-v1'")
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
 
-    def create(self, name):
+    def create(self, name, owner_id=None, model="luqmind-v1"):
         key = "lm_" + secrets.token_urlsafe(32)
         key_id = str(uuid.uuid4())
         digest = hashlib.sha256(key.encode()).hexdigest()
         with self._connect() as db:
-            db.execute("INSERT INTO api_keys (id, name, prefix, digest) VALUES (?, ?, ?, ?)", (key_id, name, key[:11], digest))
-        return {"id": key_id, "name": name, "key": key, "prefix": key[:11]}
+            db.execute("INSERT INTO api_keys (id, name, prefix, digest, owner_id, model) VALUES (?, ?, ?, ?, ?, ?)", (key_id, name, key[:11], digest, owner_id, model))
+        return {"id": key_id, "name": name, "key": key, "prefix": key[:11], "model": model}
 
     def valid(self, key):
         digest = hashlib.sha256(key.encode()).hexdigest()
@@ -97,12 +102,26 @@ class KeyStore:
 
     def list(self):
         with self._connect() as db:
-            rows = db.execute("SELECT id, name, prefix, created_at FROM api_keys ORDER BY created_at DESC").fetchall()
+            rows = db.execute("SELECT id, name, prefix, created_at, model FROM api_keys ORDER BY created_at DESC").fetchall()
         return [dict(row) for row in rows]
 
-    def revoke(self, key_id):
+    def list_for_user(self, owner_id):
         with self._connect() as db:
-            cursor = db.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
+            rows = db.execute("SELECT id, name, prefix, created_at, model FROM api_keys WHERE owner_id = ? ORDER BY created_at DESC", (owner_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def model_for(self, key):
+        digest = hashlib.sha256(key.encode()).hexdigest()
+        with self._connect() as db:
+            row = db.execute("SELECT model FROM api_keys WHERE digest = ?", (digest,)).fetchone()
+        return row["model"] if row else None
+
+    def revoke(self, key_id, owner_id=None):
+        with self._connect() as db:
+            if owner_id is None:
+                cursor = db.execute("DELETE FROM api_keys WHERE id = ?", (key_id,))
+            else:
+                cursor = db.execute("DELETE FROM api_keys WHERE id = ? AND owner_id = ?", (key_id, owner_id))
             return cursor.rowcount == 1
 
 class LuqMindHTTPServer(ThreadingHTTPServer):
@@ -308,6 +327,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self._json(200, {"status": "ok", "service": "luqmind-local-api", "backend": "local"})
             return
+        if path == "/auth/me":
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+            else:
+                self._json(200, {"user": user})
+            return
+        if path == "/v1/account/keys":
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            self._json(200, {"object": "list", "data": self.server.key_store.list_for_user(user["id"])})
+            return
         if path == "/v1/plugins":
             if not self._authorized():
                 self._json(401, {"error": {"message": "Invalid or missing API key", "type": "authentication_error"}})
@@ -379,6 +412,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", 'attachment; filename="luqmind-' + asset_id + '.zip"')
             self.end_headers()
             self.wfile.write(body)
+            return
+        if path == "/v1/account/keys":
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            try:
+                payload = self._read_json()
+                name = payload.get("name")
+                model = payload.get("model", "luqmind-v1")
+                available = {item["id"] for item in self.server.model.list_models()} if hasattr(self.server.model, "list_models") else {"luqmind-v1"}
+                if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+                    raise ValueError("name must contain 1 to 80 characters")
+                if model != "luqmind-v1":
+                    raise ValueError("This server currently supports only luqmind-v1")
+                self._json(201, self.server.key_store.create(name.strip(), user["id"], model))
+            except (ValueError, OverflowError) as exc:
+                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         if path == "/v1/keys":
             if not self._admin_required():
@@ -654,6 +705,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urlparse(self.path).path
+        if path.startswith("/v1/account/keys/"):
+            user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
+            if not user:
+                self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
+                return
+            key_id = path.removeprefix("/v1/account/keys/").strip()
+            if not key_id or "/" in key_id or not self.server.key_store.revoke(key_id, user["id"]):
+                self._json(404, {"error": {"message": "API key not found", "type": "not_found"}})
+                return
+            self._json(200, {"revoked": True, "id": key_id})
+            return
         if not path.startswith("/v1/keys/"):
             self._json(404, {"error": {"message": "Not found", "type": "not_found"}})
             return
