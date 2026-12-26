@@ -30,6 +30,7 @@ permissions:
 
 jobs:
   train-language:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.added, 'LuqMind/training/corpus.txt') || contains(github.event.head_commit.modified, 'LuqMind/training/corpus.txt') || contains(github.event.head_commit.added, 'LuqMind/training/train_luqmind.py') || contains(github.event.head_commit.modified, 'LuqMind/training/train_luqmind.py')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
