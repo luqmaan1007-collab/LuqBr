@@ -84,13 +84,17 @@ jobs:
           path: LuqMind/artifacts/mesh-model/*
           if-no-files-found: error
 
-      - name: Restore LuqMind web knowledge
+      - name: Restore LuqMind account and chat databases
         uses: actions/cache@v4
         with:
-          path: ~/.luqmind/knowledge.sqlite3
-          key: luqmind-web-knowledge-v1-${{ github.run_id }}
+          path: |
+            ~/.luqmind/accounts.sqlite3
+            ~/.luqmind/api_keys.sqlite3
+            ~/.luqmind/conversations.sqlite3
+            ~/.luqmind/knowledge.sqlite3
+          key: luqmind-persistent-data-v1-${{ github.run_id }}
           restore-keys: |
-            luqmind-web-knowledge-v1-
+            luqmind-persistent-data-v1-
 
       - name: Install Cloudflare temporary tunnel
         run: |
