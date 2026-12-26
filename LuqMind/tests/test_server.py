@@ -76,10 +76,12 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         model = payload["data"][0]
         self.assertEqual(model["parameter_target"], 4_000_000_000_000)
-        self.assertEqual(model["trained_parameter_count"], 1234)
+        self.assertIsNone(model["trained_parameter_count"])
+        self.assertEqual(model["local_checkpoint_parameter_count"], 1234)
+        self.assertEqual(model["provider_model"], "test-model")
         self.assertEqual(model["training_token_target"], 2_000_000_000_000)
         self.assertEqual(model["verified_training_tokens"], 640)
-        self.assertFalse(model["external_model_provider"])
+        self.assertTrue(model["external_model_provider"])
 
     def test_create_list_and_revoke_api_key(self):
         status, _ = self.request_json("POST", "/v1/keys", {"name": "No admin"}, key="wrong")
