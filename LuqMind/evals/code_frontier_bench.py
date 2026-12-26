@@ -1,6 +1,7 @@
 import argparse
 import ast
 import re
+import signal
 import sys
 
 from luqmind.providers import stream_chat
@@ -84,7 +85,14 @@ def evaluate_source(task, source):
         if not callable(function):
             return False, "required function missing"
         for args, expected in task["tests"]:
-            actual = function(*args)
+            def timeout_handler(signum, frame):
+                raise TimeoutError("solution exceeded the 2 second test limit")
+            signal.signal(signal.SIGALRM, timeout_handler)
+            signal.alarm(2)
+            try:
+                actual = function(*args)
+            finally:
+                signal.alarm(0)
             if actual != expected:
                 return False, "test mismatch"
         return True, "passed"
