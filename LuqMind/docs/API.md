@@ -4,7 +4,7 @@ LuqMind exposes an OpenAI-compatible REST API backed by its configured LuqMind c
 
 ## Chat without an API key
 
-The LuqMind web app creates a short-lived browser session automatically. Users do not paste API keys into the chat UI. The session is created with `POST /auth/register` and is stored in the browser. Normal chat uses that session token.
+The LuqMind web app creates a private guest account and session automatically with `POST /auth/register`. Users do not paste API keys into the chat UI. The browser stores the session token and normal chat uses it for the agent and its tools.
 
 ## REST API for games and apps
 
@@ -35,14 +35,14 @@ For agent mode, call `/v1/agent/runs` with the same message array and `"stream":
 
 A LuqMind app key is required for external integrations so a random website cannot consume your hosted model or access another user's workspace. It is not required for ordinary chat in the LuqMind web app. The admin key is only for key management and must never be shipped to a game or browser client.
 
-Third-party provider keys are optional integrations. Text inference uses the configured LuqMind checkpoint. Image, video, audio, or vision capabilities that do not have a bundled local model need an explicitly configured provider; the app must report that limitation instead of pretending generation happened.
+Third-party provider keys are optional integrations, not a requirement for normal chat. The bundled offline sound-effect tool synthesizes WAV effects without a provider key. 3D tools use the local mesh checkpoint or a procedural Blender-compatible generator; photorealistic quality is not guaranteed. Other external services may require their own credentials.
 
 ## Roblox and plugins
 
-Roblox is a connected capability, not a standalone chat page. Roblox-specific tools should be exposed to the agent only while the Roblox Studio bridge is connected. The user asks for an action in chat; the agent selects the connected tool. The Studio bridge still requires installation in Roblox Studio and the required Studio permissions.
+Roblox is a connected capability, not a standalone chat page. Roblox-specific tools are exposed to the agent only while the Roblox Studio bridge is connected. There is no separate Roblox workspace page; the user asks in chat and the agent chooses the bridge tools. The user asks for an action in chat; the agent selects the connected tool. The Studio bridge still requires installation in Roblox Studio and the required Studio permissions.
 
 ## Model limitations
 
 The current checkpoint is a small experimental byte-level transformer. It is not comparable to ChatGPT or Claude, and it may fail to follow instructions or maintain language reliably. A language prompt helps guide it but cannot replace multilingual instruction tuning and evaluation. The 4T-parameter and 2T-token figures are research targets, not achieved metrics.
 
-The GitHub Actions gateway is temporary and is not permanent production hosting.
+The GitHub Actions gateway is temporary and is not permanent production hosting.\n\n## Chat-first interface\n\nThe web app has only Chat, Plugins, and Settings. Tool execution is initiated by the agent from chat. Generated HTML files are surfaced as artifacts with an in-chat preview. The terminal tool uses Docker with networking disabled, a read-only container filesystem, resource limits, and only the current project workspace mounted.\n
