@@ -62,7 +62,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[train]"
-          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 3
+          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 5
           python -m luqmind.train --steps 6000 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 4 --layers 4 --heads 8 --width 256
 
       - name: Download license-filtered Objaverse mesh data
