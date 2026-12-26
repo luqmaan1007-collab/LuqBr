@@ -87,19 +87,32 @@ jobs:
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
-          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens }}
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
           LUQMIND_CORS_ORIGIN: "*"
           LUQMIND_ENABLE_LOCAL_PLUGINS: "1"
           LUQMIND_PLUGIN_DIR: plugins
         run: |
-          nohup python -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          nohup python -u -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          SERVER_PID=$!
+          READY=0
           for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then
+            if curl --silent --show-error --fail http://127.0.0.1:8787/health >/tmp/luqmind-health.json 2>/dev/null; then
+              READY=1
               break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "LuqMind server exited during startup (PID $SERVER_PID)." >&2
+              cat /tmp/luqmind-gateway.log >&2 || true
+              exit 1
             fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8787/health
+          if [ "$READY" -ne 1 ]; then
+            echo "LuqMind server did not become healthy within 120 seconds." >&2
+            cat /tmp/luqmind-gateway.log >&2 || true
+            exit 1
+          fi
+          cat /tmp/luqmind-health.json
       - name: Publish temporary HTTPS gateway
         run: |
           nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
