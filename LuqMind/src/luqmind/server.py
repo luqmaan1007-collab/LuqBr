@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import mimetypes
 import os
 import secrets
@@ -336,7 +337,12 @@ class Handler(BaseHTTPRequestHandler):
             executed_signatures.add(signature)
             stage = "plugin" if name.startswith("remote_") or name in {item["name"] for item in plugin_tools()} else "coding" if name == "project_write_file" else "building" if name in {"project_package_zip", "project_create_zip", "project_create_document", "artifact_create_text_file", "learned_mesh_generate", "roblox_create_scene"} else "running_command" if name in {"docker_terminal", "sandbox_exec", "project_test", "roblox_execute_luau"} else "tool"
             self._event("agent.stage", {"stage": stage, "label": "Using connected plugin " + name if stage == "plugin" else "Writing and reviewing code" if stage == "coding" else "Building and validating output" if stage == "building" else "Running command or tests" if stage == "running_command" else "Using " + name})
-            self._event("tool.started", {"name": name, "step": step + 1, "status": "running"})
+            action = {"kind": "plugin", "label": "Calling connected MCP tool"} if name.startswith("remote_") else {"kind": "command", "label": "Executing sandbox command"} if name == "docker_terminal" else {"kind": "build", "label": "Building and validating project"} if name in {"project_validate", "project_test", "project_package_zip"} else {"kind": "file", "label": "Writing and reviewing " + str(arguments.get("path", arguments.get("filename", "artifact")))} if name in {"project_write_file", "artifact_create_text_file"} else {"kind": "3d", "label": "Generating and reviewing 3D model"} if name == "learned_mesh_generate" else {"kind": "tool", "label": "Running " + name}
+            if name == "docker_terminal":
+                command_preview = str(arguments.get("command", ""))[:240]
+                command_preview = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s]+", r"\\1[redacted]", command_preview)
+                action["command"] = command_preview
+            self._event("tool.started", {"name": name, "step": step + 1, "status": "running", "action": action})
             try:
                 result = call_tool(name, arguments, identity)
                 structured = result.get("structuredContent", {})
