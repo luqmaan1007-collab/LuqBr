@@ -65,6 +65,23 @@ jobs:
           python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics --pages-per-topic 1
           python -m luqmind.train --steps 700 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 8 --layers 2 --heads 4 --width 128
 
+      - name: Train geometry encoder when licensed OBJ data is supplied
+        working-directory: LuqMind
+        run: |
+          if find data/meshes -type f -iname '*.obj' -print -quit 2>/dev/null | grep -q .; then
+            python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 500
+          else
+            echo "No licensed OBJ dataset found; mesh training is skipped, not replaced with synthetic geometry."
+          fi
+
+      - name: Upload experimental geometry checkpoint
+        if: hashFiles('LuqMind/data/meshes/**/*.obj') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: luqmind-mesh-geometry-checkpoint
+          path: LuqMind/artifacts/mesh-model/*
+          if-no-files-found: error
+
       - name: Restore LuqMind web knowledge
         uses: actions/cache@v4
         with:
