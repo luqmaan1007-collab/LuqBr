@@ -73,14 +73,46 @@ export function StudioPage(){
   setStatus("Gateway offline")
  }
  async function ensureSession(){
-  const saved=localStorage.getItem("luqmind_token")
-  if(saved)return saved
-  const username="guest"+crypto.randomUUID().replace(/-/g,"").slice(0,12)
-  const password=crypto.randomUUID()+crypto.randomUUID()
-  const response=await fetch(gateway+"/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})})
-  if(!response.ok)throw Error("Could not start your free LuqMind session ("+response.status+").")
+  if(!token||!authUser)throw Error("Sign in to your LuqMind account first.")
+  if(!gateway)throw Error("The LuqMind API gateway is offline.")
+  return token
+ }
+ async function authenticate(){
+  if(!gateway){setAuthError("The LuqMind API gateway is offline.");return}
+  setAuthBusy(true);setAuthError("")
+  try{
+   const response=await fetch(gateway+(authMode==="register"?"/auth/register":"/auth/login"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:authUsername,password:authPassword})})
+   const data=await response.json()
+   if(!response.ok)throw Error(data.error?.message||"Authentication failed")
+   localStorage.setItem("luqmind_token",data.token);setToken(data.token);setAuthUser(data.user);setStatus("Ready")
+  }catch(error){setAuthError(error instanceof Error?error.message:String(error))}
+  finally{setAuthBusy(false)}
+ }
+ async function loadApiKeys(){
+  if(!gateway||!token)return
+  const response=await fetch(gateway+"/v1/account/keys",{headers:{Authorization:"Bearer "+token}})
   const data=await response.json()
-  localStorage.setItem("luqmind_token",data.token);setToken(data.token);return data.token
+  if(!response.ok)throw Error(data.error?.message||"Could not load API keys")
+  setApiKeys(data.data||[])
+ }
+ async function createApiKey(){
+  if(!gateway||!token)throw Error("Sign in and connect the API gateway first")
+  setKeyBusy(true);setNewApiKey("")
+  try{
+   const response=await fetch(gateway+"/v1/account/keys",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({name:keyName,model:selectedModel})})
+   const data=await response.json()
+   if(!response.ok)throw Error(data.error?.message||"Could not create API key")
+   setNewApiKey(data.key);await loadApiKeys()
+  }finally{setKeyBusy(false)}
+ }
+ async function revokeApiKey(id:string){
+  const response=await fetch(gateway+"/v1/account/keys/"+encodeURIComponent(id),{method:"DELETE",headers:{Authorization:"Bearer "+token}})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error?.message||"Could not revoke API key")
+  await loadApiKeys()
+ }
+ async function signOut(){
+  localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null);setMessages([initial]);setApiOpen(false)
  }
  async function loadPlugins(auth=token){
   if(!gateway||!auth)return
