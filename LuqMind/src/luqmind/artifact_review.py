@@ -124,6 +124,13 @@ def review_file(filename, data):
                     issues.append("corrupt_zip_member:" + bad)
         except zipfile.BadZipFile:
             issues.append("invalid_zip")
+    if ext == ".mtl":
+        try:
+            material_text = data.decode("utf-8")
+            if "\\ufffd" in material_text or "\\x00" in material_text:
+                issues.append("invalid_mtl_text")
+        except UnicodeDecodeError:
+            issues.append("invalid_mtl_encoding")
     if ext == ".obj":
         try:
             result = review_obj(data.decode("utf-8"))
@@ -160,7 +167,10 @@ def review_file(filename, data):
                     offset += chunk_length
                 if not json_chunk_found:
                     issues.append("missing_glb_json_chunk")
-    return {"reviewer": "file", "filename": str(filename), "bytes": len(data), "passed": not issues, "issues": issues, "checks": ["file_signature", "container_integrity", "blocked_output_policy"]}
+    known_formats = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".zip", ".obj", ".glb", ".mtl", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".wav", ".mp3", ".ogg", ".flac", ".mp4", ".mov", ".avi"}
+    warnings = [] if ext in known_formats else ["format_specific_validation_unavailable"]
+    checks = ["non_empty", "known_signature_if_supported", "container_integrity_if_supported", "blocked_output_policy"]
+    return {"reviewer": "file", "filename": str(filename), "bytes": len(data), "passed": not issues, "issues": issues, "warnings": warnings, "checks": checks}
 
 def review_obj(content):
     vertices = []
