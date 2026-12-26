@@ -906,7 +906,12 @@ def main():
     server.auth_store = AuthStore(os.getenv("LUQMIND_AUTH_PATH", "~/.luqmind/accounts.sqlite3"))
     server.model = model
     server.chat_stream = lambda messages, token_limit: stream_chat(messages, token_limit)
-    server.max_tokens = max(1, min(int(os.getenv("LUQMIND_MAX_TOKENS", "160")), 512))
+    raw_max_tokens = os.getenv("LUQMIND_MAX_TOKENS", "").strip()
+    try:
+        configured_max_tokens = int(raw_max_tokens) if raw_max_tokens else 160
+    except ValueError:
+        configured_max_tokens = 160
+    server.max_tokens = max(1, min(configured_max_tokens, 512))
     print(f"LuqMind local API listening on http://{host}:{port}", flush=True)
     print("Inference backend: independent local LuqMind weights", flush=True)
     server.asset_dir = asset_directory()
