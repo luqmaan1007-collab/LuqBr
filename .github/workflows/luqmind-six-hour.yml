@@ -5,8 +5,12 @@ on:
     branches:
       - feat/luqmind-v1-runtime
     paths:
-      - "LuqMind/**"
-      - ".github/workflows/luqmind-six-hour.yml"
+      - "LuqMind/data/**"
+      - "LuqMind/src/luqmind/train.py"
+      - "LuqMind/src/luqmind/training_config.py"
+      - "LuqMind/src/luqmind/tokenizer.py"
+      - "LuqMind/src/luqmind/local_model.py"
+      - "LuqMind/pyproject.toml"
   workflow_dispatch:
     inputs:
       training_minutes:
