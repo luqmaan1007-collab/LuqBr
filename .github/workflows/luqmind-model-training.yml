@@ -15,15 +15,9 @@ on:
         description: Folder containing licensed OBJ training assets
         required: true
         default: "LuqMind/training/mesh_dataset"
-  push:
-    branches:
-      - feat/luqmind-v1-runtime
-    paths:
-      - "LuqMind/training/corpus.txt"
-      - "LuqMind/training/train_luqmind.py"
-      - "LuqMind/training/train_mesh.py"
-      - "LuqMind/training/mesh_dataset/**"
-      - "LuqMind/src/luqmind/learned_mesh.py"
+concurrency:
+  group: luqbot-model-training-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
