@@ -33,6 +33,7 @@ export function StudioPage(){
  const [gateway,setGateway]=useState("")
  const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
  const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(null)
+ const [authChecking,setAuthChecking]=useState(()=>Boolean(localStorage.getItem("luqmind_token")))
  const [authMode,setAuthMode]=useState<"login"|"register">("login")
  const [authUsername,setAuthUsername]=useState("")
  const [authPassword,setAuthPassword]=useState("")
@@ -72,6 +73,7 @@ export function StudioPage(){
   }
   try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){const info=await health.json();setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus(info.chat_ready?"Ready":"Provider not configured");return}}}}catch{}
   setStatus("Gateway offline")
+  setAuthChecking(false)
  }
  async function ensureSession(){
   if(!token||!authUser)throw Error("Sign in to your LuqMind account first.")
@@ -111,7 +113,7 @@ export function StudioPage(){
   if(!gateway||!token)return
   const response=await fetch(gateway+"/v1/account/keys",{headers:{Authorization:"Bearer "+token}})
   const data=await response.json()
-  if(!response.ok)throw Error(data.error?.message||"Could not load API keys")
+  if(!response.ok){if(response.status===404)throw Error("The connected gateway does not support account API keys yet. Redeploy the latest LuqBot gateway, then refresh.");throw Error(data.error?.message||"Could not load API keys (HTTP "+response.status+")")}
   setApiKeys(data.data||[])
  }
  async function createApiKey(){
@@ -120,7 +122,7 @@ export function StudioPage(){
   try{
    const response=await fetch(gateway+"/v1/account/keys",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({name:keyName,model:selectedModel})})
    const data=await response.json()
-   if(!response.ok)throw Error(data.error?.message||"Could not create API key")
+   if(!response.ok){if(response.status===404)throw Error("The connected gateway is outdated and does not have the account API key endpoint. Redeploy the latest LuqBot gateway.");throw Error(data.error?.message||"Could not create API key (HTTP "+response.status+")")}
    setNewApiKey(data.key);await loadApiKeys()
   }finally{setKeyBusy(false)}
  }
@@ -131,7 +133,7 @@ export function StudioPage(){
   await loadApiKeys()
  }
  async function signOut(){
-  localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null);setMessages([initial]);setApiOpen(false)
+  localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null);setAuthChecking(false);setMessages([initial]);setApiOpen(false)
  }
  async function uploadAttachments(files:File[]){
   const context:string[]=[]
@@ -158,7 +160,7 @@ export function StudioPage(){
   try{const response=await fetch(gateway+"/v1/plugins",{headers:{Authorization:"Bearer "+auth}});if(response.ok){const data=await response.json();setPlugins(data.plugins||[])}}catch{}
  }
  useEffect(()=>{void discover()},[])
- useEffect(()=>{if(!gateway||!token)return;void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)})},[gateway,token])
+ useEffect(()=>{if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();if(!active)return;setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{if(!active)return;localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(overrideText?:string){
   const text=(overrideText??prompt).trim()
@@ -274,13 +276,14 @@ export function StudioPage(){
  }
  function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
  function openPlugins(){setPluginsOpen(true);if(!gateway){setPluginMessage("Remote plugins need a tool gateway. Local model chat does not.");return}void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
+ if(authChecking)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>Checking your session</h1><p>Verifying your sign-in before opening the workspace…</p></section></main>;
  if(!token||!authUser)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="Your username" required minLength={3}/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Provider not configured"?"API connected · Chat model provider missing":status==="Connecting"?"Connecting to LuqMind API…":"API offline"}</div>{status!=="Ready"&&<div className="gateway-entry"><label>API URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-api.example"/><button className="secondary-button" onClick={()=>void saveGateway()}>Connect API</button></div>}</section></main>;
  return <div className="app-shell">
   <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
    <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
    <button className="new-chat" onClick={newChat}><Plus size={17}/> New chat</button>
    <div className="side-section">WORKSPACE</div>
-   <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button><button className="side-link" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}}><KeyRound size={16}/> API Manager</button>
+   <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button><button className="side-link" onClick={()=>{setAuthError("");setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}}><KeyRound size={16}/> API Manager</button>
    <button className="side-link" onClick={()=>setSettingsOpen(true)}><Settings2 size={16}/> Settings</button>
    <div className="side-spacer"/>
    <div className="side-status"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status==="Ready"?"LuqMind is ready":status}</div>
