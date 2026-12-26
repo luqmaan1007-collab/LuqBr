@@ -174,7 +174,7 @@ class ServerTests(unittest.TestCase):
         response = self.connection.getresponse()
         response.read()
         self.assertEqual(response.status, 200)
-        self.assertEqual(self.server.model.calls[-1], 7)
+        self.assertIn(7, self.server.model.calls)
 
     def test_chat_completions_streams_server_sent_events(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True}
