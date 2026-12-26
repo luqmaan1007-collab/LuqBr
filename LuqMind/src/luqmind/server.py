@@ -59,11 +59,8 @@ def _fallback_agent_decision(messages, available):
     if any(word in lowered for word in ("roblox", "luau", "studio bridge")) and "roblox_permission_status" in names:
         return {"tool": "roblox_permission_status", "arguments": {}, "done": False}
     if any(word in lowered for word in ("3d model", "3d mesh", "mesh", "obj model")):
-        tool = "learned_mesh_generate" if "learned_mesh_generate" in names else "blender_create_polygon_asset" if "blender_create_polygon_asset" in names else None
-        if tool == "learned_mesh_generate":
-            return {"tool": tool, "arguments": {"prompt": latest}, "done": False}
-        if tool == "blender_create_polygon_asset":
-            return {"tool": tool, "arguments": {"name": "LuqMind-Generated-Mesh", "prompt": latest}, "done": False}
+        if "learned_mesh_generate" in names:
+            return {"tool": "learned_mesh_generate", "arguments": {"prompt": latest}, "done": False}
     if any(word in lowered for word in ("list files", "show files", "what files", "visa filer", "lista filer")) and "project_list_files" in names:
         return {"tool": "project_list_files", "arguments": {}, "done": False}
     if any(word in lowered for word in ("validate", "check the project", "check files", "validera")) and "project_validate" in names:
@@ -795,11 +792,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         if path == "/v1/3d/mesh":
-            try:
-                result = create_mesh_asset(payload.get("name", "luqmind-mesh"), payload.get("mesh"), payload.get("material"), payload.get("prompt", ""), payload.get("preset"))
-                self._json(201, result)
-            except Exception as exc:
-                self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
+            self._json(410, {"error": {"message": "Procedural mesh generation is disabled. Use the reviewed learned_mesh_generate agent tool when a trained mesh checkpoint is available.", "type": "deprecated_generation_path"}})
             return
         if path == "/v1/roblox/scene":
             try:
