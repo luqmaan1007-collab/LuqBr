@@ -107,6 +107,9 @@ jobs:
           LUQMIND_BACKEND: local
           LUQMIND_WEB_SEARCH: "1"
           LUQMIND_KNOWLEDGE_PATH: ~/.luqmind/knowledge.sqlite3
+          LUQMIND_AUTH_PATH: ~/.luqmind/accounts.sqlite3
+          LUQMIND_KEYS_PATH: ~/.luqmind/api_keys.sqlite3
+          LUQMIND_CONVERSATIONS_PATH: ~/.luqmind/conversations.sqlite3
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
