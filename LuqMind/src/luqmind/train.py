@@ -25,7 +25,7 @@ def read_corpus(data_dir):
     encoded = []
     files = 0
     unique_bytes = 0
-    categories = {"chat", "code", "math", "roblox", "3d", "design", "animation", "typography", "sound", "multilingual"}
+    categories = {"chat", "code", "math", "roblox", "3d", "mesh", "grammar", "design", "animation", "typography", "sound", "multilingual"}
     category_counts = {name: 0 for name in sorted(categories | {"other"})}
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -98,7 +98,7 @@ def main():
     parser.add_argument("--output-dir", default="artifacts/luqmind")
     parser.add_argument("--minutes", type=float, default=10)
     parser.add_argument("--steps", type=int, default=0)
-    parser.add_argument("--block-size", type=int, default=128)
+    parser.add_argument("--block-size", type=int, default=512)
     parser.add_argument("--layers", type=int, default=2)
     parser.add_argument("--heads", type=int, default=4)
     parser.add_argument("--width", type=int, default=128)
