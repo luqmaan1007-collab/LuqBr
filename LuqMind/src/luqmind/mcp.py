@@ -163,6 +163,7 @@ def call_tool(name, arguments, identity="mcp-default"):
         asset_root = asset_directory()
         artifacts = []
         package_files = {}
+        geometry_count = 0
         normalized_files = {Path(name).name: raw for name, raw in files.items()}
         available_names = {name.casefold() for name in normalized_files}
         for filename, raw in normalized_files.items():
@@ -174,6 +175,7 @@ def call_tool(name, arguments, identity="mcp-default"):
         for filename, raw in normalized_files.items():
             extension = Path(filename).suffix.lower()
             if extension == ".obj":
+                geometry_count += 1
                 try:
                     obj_text = raw.decode("utf-8")
                     review = review_obj(obj_text)
@@ -184,6 +186,7 @@ def call_tool(name, arguments, identity="mcp-default"):
                     if len(parts) == 2 and parts[0] == "mtllib" and Path(parts[1]).name.casefold() not in available_names:
                         raise ValueError("OBJ references a missing material file: " + parts[1])
             elif extension == ".glb":
+                geometry_count += 1
                 review = review_glb(raw)
             elif extension == ".mtl":
                 try:
@@ -203,13 +206,16 @@ def call_tool(name, arguments, identity="mcp-default"):
             (asset_root / (artifact_id + extension)).write_bytes(raw)
             artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
             package_files[filename] = raw
-        if not artifacts:
-            raise RuntimeError("The provider output contained no supported OBJ or GLB assets.")
+        if not artifacts or geometry_count == 0:
+            raise RuntimeError("The provider output contained no reviewed OBJ or GLB geometry asset.")
         package_id = secrets.token_hex(16)
         package_path = asset_root / (package_id + ".zip")
         with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for filename, raw in package_files.items():
                 archive.writestr(filename, raw)
+        if package_path.stat().st_size > 8_000_000:
+            package_path.unlink(missing_ok=True)
+            raise ValueError("The generated 3D ZIP exceeds the 8 MB download limit.")
         zip_review = review_file("model-assets.zip", package_path.read_bytes())
         if not zip_review["passed"]:
             package_path.unlink(missing_ok=True)
