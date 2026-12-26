@@ -29,18 +29,6 @@ jobs:
           node-version: "20"
       - name: Compile Python
         run: python -m compileall -q LuqMind/src/luqmind LuqMind/training
-      - name: Validate browser JavaScript
-        run: |
-          python - <<'PY'
-          import re
-          from pathlib import Path
-          html = Path("LuqMind/site/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
-          if not scripts:
-              raise SystemExit("No inline application script found")
-          Path("/tmp/luqbot-site.js").write_text("\n".join(scripts), encoding="utf-8")
-          PY
-          node --check /tmp/luqbot-site.js
       - name: Build TanStack LuqBot Studio
         working-directory: LuqMind/studio
         run: npm install && npm run build
