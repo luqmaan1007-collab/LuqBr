@@ -237,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
             "Do not claim code was run when only static validation happened. "
-            "For 3D asset requests, use learned_mesh_generate only. Never use procedural geometry or invent a mesh. If the learned checkpoint is missing or fails review, explain that a valid learned model is unavailable and do not return a fabricated substitute. Deliver direct OBJ and, when Blender export exists, GLB files. If the user is building a game or app and an available connected plugin or MCP tool explicitly supports importing the generated OBJ/GLB, use that tool to insert the reviewed asset; otherwise deliver the direct files. Never claim insertion unless the tool confirms it. For source-code and file creation, every project_write_file call is reviewed automatically. Use code_review for source code, file_review for binary documents and archives, and 3d_model_review for OBJ or GLB geometry. Use project_create_document for PDF or Excel deliverables. Never create installers, app packages, disk images, ISO/IPA files or AI model checkpoints. For sound effects, use sound_effect_generate; it works offline without a provider API key and returns a WAV artifact. For terminal tasks, use docker_terminal, which runs in a network-disabled, resource-limited Docker container. For Roblox tasks, use Roblox tools only if they appear in Available tools JSON; their absence means the Roblox Studio Bridge is not connected. Do not invent Roblox pages or ask the user to visit a separate tool page. "
+            "For 3D asset requests, use learned_mesh_generate only; it is backed by the configured external 3D generation provider and accepts only provider-returned OBJ text or GLB base64. Never use procedural geometry, synthetic fixtures, local byte-model output, or invent a mesh. If the provider is not configured, returns URL-only data, or fails review, explain the exact limitation and do not return a substitute. Deliver reviewed OBJ/GLB files and a ZIP. If the user is building a game or app and an available connected plugin or MCP tool explicitly supports importing the generated OBJ/GLB, use that tool to insert the reviewed asset; otherwise deliver the direct files. Never claim insertion unless the tool confirms it. For source-code and file creation, every project_write_file call is reviewed before writing. Use code_review for source code, file_review for binary documents and archives, and 3d_model_review for OBJ or GLB geometry. Use artifact_create_text_file for standalone downloadable source/text/HTML files; HTML files must include a preview. Use project_create_document for PDF or Excel deliverables. Never create installers, app packages, disk images, ISO/IPA files or AI model checkpoints. For sound effects, use sound_effect_generate; it works offline without a provider API key and returns a WAV artifact. For terminal tasks, use docker_terminal, which runs in a network-disabled, resource-limited Docker container. For Roblox tasks, use Roblox tools only if they appear in Available tools JSON; their absence means the Roblox Studio Bridge is not connected. Do not invent Roblox pages or ask the user to visit a separate tool page. "
             "If a tool fails, inspect the error and try a safe correction. Maximum twelve tool calls. "
             "Installed skills:\n" + skill_text + "\nAvailable tools JSON: " + json.dumps(descriptions, ensure_ascii=False)
         )
@@ -247,6 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         executed_signatures = set()
         needs_validation = False
         validation_failed = False
+        waiting_for_user = False
         self._event("agent.stage", {"stage": "thinking", "label": "Planning the next action"})
         for step in range(12):
             self._event("agent.stage", {"stage": "thinking", "label": "Reviewing the plan"})
@@ -272,6 +273,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(decision, dict):
                 planning_resets += 1
                 self._event("agent.plan_retry", {"step": step + 1, "reset": planning_resets, "reason": "Decision must be a JSON object"})
+                break
+            question = decision.get("ask")
+            if isinstance(question, str) and question.strip():
+                waiting_for_user = True
+                self._event("agent.question", {"question": question.strip()[:1200], "step": step + 1, "can_skip": True})
                 break
             if decision.get("done") is True:
                 if needs_validation and "project_validate" in {item["name"] for item in available}:
@@ -327,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 continue
             executed_signatures.add(signature)
-            stage = "plugin" if name.startswith("remote_") or name in {item["name"] for item in plugin_tools()} else "coding" if name == "project_write_file" else "building" if name in {"project_package_zip", "project_create_zip", "project_create_document", "learned_mesh_generate", "roblox_create_scene"} else "running_command" if name in {"docker_terminal", "sandbox_exec", "project_test", "roblox_execute_luau"} else "tool"
+            stage = "plugin" if name.startswith("remote_") or name in {item["name"] for item in plugin_tools()} else "coding" if name == "project_write_file" else "building" if name in {"project_package_zip", "project_create_zip", "project_create_document", "artifact_create_text_file", "learned_mesh_generate", "roblox_create_scene"} else "running_command" if name in {"docker_terminal", "sandbox_exec", "project_test", "roblox_execute_luau"} else "tool"
             self._event("agent.stage", {"stage": stage, "label": "Using connected plugin " + name if stage == "plugin" else "Writing and reviewing code" if stage == "coding" else "Building and validating output" if stage == "building" else "Running command or tests" if stage == "running_command" else "Using " + name})
             self._event("tool.started", {"name": name, "step": step + 1, "status": "running"})
             try:
@@ -363,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
         self._event("agent.review_repaired" if repaired else "agent.review_passed", {"stage": "final_response"})
         if answer:
             self._event("assistant.delta", {"content": answer})
-        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context), "planning_resets": planning_resets, "reviewed": True, "repaired": repaired})
+        self._event("run.completed", {"run_id": run_id, "status": "waiting_for_user" if waiting_for_user else "completed" if completed else "partial", "tool_count": len(tool_context), "planning_resets": planning_resets, "reviewed": True, "repaired": repaired})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
@@ -761,12 +767,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/3d/generate":
             try:
-                result = generate_3d(payload.get("prompt", ""), payload.get("options", {}))
-                if isinstance(result, dict) and isinstance(result.get("vertices"), list) and isinstance(result.get("faces"), list):
-                    packaged = create_mesh_asset(payload.get("name", "LuqBotMesh"), {"vertices": result["vertices"], "faces": result["faces"]}, payload.get("material"), payload.get("prompt", ""), "learned")
-                    result["download"] = packaged.get("download")
-                    result["package"] = packaged
-                self._json(200, result)
+                identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
+                generated = call_tool("learned_mesh_generate", {"prompt": payload.get("prompt", ""), "name": payload.get("name", "luqbot-model")}, identity)
+                self._json(200, generated.get("structuredContent", {}))
             except Exception as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "3d_generation_error"}})
             return
@@ -792,7 +795,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": {"message": str(exc), "type": "invalid_request_error"}})
             return
         if path == "/v1/3d/mesh":
-            self._json(410, {"error": {"message": "Procedural mesh generation is disabled. Use the reviewed learned_mesh_generate agent tool when a trained mesh checkpoint is available.", "type": "deprecated_generation_path"}})
+            self._json(410, {"error": {"message": "Procedural mesh generation is disabled. Use the provider-backed /v1/3d/generate route; it requires a configured 3D provider and reviewed OBJ or GLB output.", "type": "deprecated_generation_path"}})
             return
         if path == "/v1/roblox/scene":
             try:
