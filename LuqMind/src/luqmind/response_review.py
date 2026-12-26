@@ -1,8 +1,8 @@
 import re
 
 _WORDS = {
-    "en": {"the", "and", "you", "your", "this", "that", "is", "are", "to", "of", "for", "with", "can", "will", "not", "it", "in", "on", "from", "what", "how", "when"},
-    "sv": {"och", "att", "det", "du", "din", "ditt", "den", "är", "som", "för", "med", "kan", "inte", "jag", "vi", "på", "av", "till", "hur", "vad", "när", "ska"},
+    "en": {"the", "and", "you", "your", "this", "that", "is", "are", "to", "of", "for", "with", "can", "will", "not", "it", "in", "on", "from", "what", "how", "when", "please", "make", "build", "fix", "why", "hello", "thanks", "want", "need", "create", "write"},
+    "sv": {"och", "att", "det", "du", "din", "ditt", "den", "är", "som", "för", "med", "kan", "inte", "jag", "vi", "på", "av", "till", "hur", "vad", "när", "ska", "gör", "vill", "varför", "snälla", "hej", "tack", "skapa", "skriv"},
     "es": {"el", "la", "los", "las", "y", "que", "de", "para", "con", "es", "son", "una", "un", "por", "como", "puede", "quiero", "hola"},
     "fr": {"le", "la", "les", "et", "est", "de", "des", "pour", "avec", "vous", "je", "tu", "une", "un", "que", "comment", "pas"},
     "de": {"der", "die", "das", "und", "ist", "mit", "für", "nicht", "ich", "du", "sie", "ein", "eine", "wie", "was", "kann"},
@@ -50,14 +50,19 @@ _SAFE_FAILURE = {
 
 
 def detect_language(text):
-    words = re.findall(r"[a-zA-ZÀ-ÿ]+", str(text).lower())
-    if len(words) < 4:
+    value = str(text or "").lower()
+    words = re.findall(r"[a-zA-ZÀ-ÿ]+", value)
+    if not words:
         return None
+    if re.search(r"[åäö]", value):
+        return "sv"
     scores = {language: sum(word in vocabulary for word in words) for language, vocabulary in _WORDS.items()}
     ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
-    if ranked[0][1] < 2 or ranked[0][1] == ranked[1][1]:
+    if ranked[0][1] == 0 or ranked[0][1] == ranked[1][1]:
         return None
-    if ranked[0][1] / max(1, len(words)) < 0.06:
+    if len(words) <= 3:
+        return ranked[0][0]
+    if ranked[0][1] < 2 or ranked[0][1] / len(words) < 0.06:
         return None
     return ranked[0][0]
 
@@ -72,6 +77,12 @@ def response_issues(user_text, answer):
         issues.append("invalid_characters")
     if re.search(r"(?:Ã.|Â.|â€™|â€œ|â€|ï¿½)", answer):
         issues.append("mojibake")
+    visible = [character for character in answer if not character.isspace()]
+    if len(visible) >= 30:
+        printable = sum(character.isprintable() for character in visible)
+        alphanumeric = sum(character.isalnum() for character in visible)
+        if printable / len(visible) < 0.98 or alphanumeric / len(visible) < 0.18:
+            issues.append("corrupted_text_shape")
     words = re.findall(r"\b[\w'-]+\b", answer.lower())
     if len(words) >= 20:
         counts = {}
