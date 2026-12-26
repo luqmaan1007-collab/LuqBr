@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -21,11 +22,16 @@ class FakeModel:
 
 class ServerTests(unittest.TestCase):
     def setUp(self):
+        self.old_chat_env = {name: os.environ.get(name) for name in ("LUQMIND_CHAT_URL", "LUQMIND_CHAT_API_KEY", "LUQMIND_CHAT_MODEL")}
+        os.environ["LUQMIND_CHAT_URL"] = "https://provider.test/v1"
+        os.environ["LUQMIND_CHAT_API_KEY"] = "test-key"
+        os.environ["LUQMIND_CHAT_MODEL"] = "test-model"
         self.temp = tempfile.TemporaryDirectory()
         self.server = LuqMindHTTPServer(("127.0.0.1", 0), Handler)
         self.server.admin_key = "b" * 40
         self.server.key_store = KeyStore(self.temp.name + "/keys.sqlite3")
         self.server.model = FakeModel()
+        self.server.chat_stream = self.server.model.stream
         self.server.max_tokens = 20
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -38,6 +44,11 @@ class ServerTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=3)
         self.temp.cleanup()
+        for name, value in self.old_chat_env.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
     def request_json(self, method, path, payload=None, key=None):
         headers = {}
@@ -53,7 +64,8 @@ class ServerTests(unittest.TestCase):
         status, payload = self.request_json("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["backend"], "local")
+        self.assertEqual(payload["backend"], "hosted_provider")
+        self.assertTrue(payload["chat_ready"])
 
     def test_models_requires_key_and_reports_actual_model_metadata(self):
         status, _ = self.request_json("GET", "/v1/models")
@@ -126,6 +138,7 @@ class ServerTests(unittest.TestCase):
                 else:
                     yield "Created and statically validated the project."
         self.server.model = PlanningModel()
+        self.server.chat_stream = self.server.model.stream
         body = {"messages": [{"role": "user", "content": "Create a tiny Python project, validate it and package it."}], "stream": True}
         self.connection.request("POST", "/v1/agent/runs", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
         response = self.connection.getresponse()
