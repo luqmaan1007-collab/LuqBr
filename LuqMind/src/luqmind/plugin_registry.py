@@ -228,7 +228,13 @@ def connect(plugin_id, url, token=""):
     if not isinstance(token, str) or len(token) > 4096:
         raise ValueError("MCP bearer token is too long.")
     connection = {"url": endpoint, "token": token}
-    result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
+    try:
+        result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
+    except Exception as first_error:
+        try:
+            result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
+        except Exception:
+            raise RuntimeError("MCP initialize failed for protocol versions 2025-03-26 and 2024-11-05: " + str(first_error)) from first_error
     if not isinstance(result, dict) or not isinstance(result.get("serverInfo"), dict):
         raise ValueError("MCP endpoint did not return valid serverInfo during initialize.")
     connection["session_id"] = session_id
@@ -255,6 +261,11 @@ def _remote_call(connection, method, params):
     result, session_id = _request_mcp(connection, method, params, 2)
     if session_id and session_id != connection.get("session_id"):
         connection["session_id"] = session_id
+        registry = _load()
+        for plugin_id, saved in registry["connections"].items():
+            if saved.get("url") == connection.get("url"):
+                saved["session_id"] = session_id
+        _save(registry)
     return result
 
 def bridge_zip_bytes():
@@ -304,12 +315,22 @@ def remote_tools():
     result = []
     for plugin_id, connection in registry["connections"].items():
         try:
-            listing = _remote_call(connection, "tools/list", {})
-            for tool in listing.get("tools", []):
-                name = tool.get("name")
-                if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", name):
-                    continue
-                result.append({"name":"remote_"+plugin_id.replace("-","_")+"__"+name,"description":"Remote MCP "+plugin_id+": "+str(tool.get("description",""))[:500],"inputSchema":tool.get("inputSchema",{"type":"object","properties":{}})})
+            cursor = None
+            for _ in range(20):
+                params = {"cursor": cursor} if cursor else {}
+                listing = _remote_call(connection, "tools/list", params)
+                tools = listing.get("tools", []) if isinstance(listing, dict) else []
+                for tool in tools:
+                    name = tool.get("name") if isinstance(tool, dict) else None
+                    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", name):
+                        continue
+                    schema = tool.get("inputSchema", {"type": "object", "properties": {}})
+                    if not isinstance(schema, dict) or schema.get("type") != "object":
+                        schema = {"type": "object", "properties": {}}
+                    result.append({"name":"remote_"+plugin_id.replace("-","_")+"__"+name,"description":"Remote MCP "+plugin_id+": "+str(tool.get("description",""))[:500],"inputSchema":schema})
+                cursor = listing.get("nextCursor") if isinstance(listing, dict) else None
+                if not cursor:
+                    break
         except Exception:
             continue
     return result
