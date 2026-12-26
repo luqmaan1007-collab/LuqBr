@@ -9,6 +9,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".exe", ".dmg", ".appimage", ".iso", ".ipa", ".msi", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}
+BINARY_ONLY_OUTPUT_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".glb", ".obj"}
 
 def _extension(filename):
     return Path(str(filename)).suffix.lower()
