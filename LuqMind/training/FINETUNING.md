@@ -23,10 +23,10 @@ pip install -e ".[train]"
 Run fine-tuning from an existing checkpoint:
 
 ```bash
-luqmind-finetune --base-checkpoint artifacts/luqmind --data-dir data/finetune --output-dir artifacts/luqmind-finetuned --steps 1000
+luqmind-finetune --base-dir artifacts/luqmind --data-dir data/finetune --output-dir artifacts/luqmind-finetuned --steps 1000
 ```
 
-The output contains `model.pt` and `model.json`. The metadata records the base checkpoint, dataset size, training settings, and before/after validation loss. A lower validation loss is not proof of better real-world answers; evaluate the resulting checkpoint against a separate, human-reviewed benchmark before deployment.
+The output contains `model.pt` and `model.json`. The metadata records the base checkpoint, dataset size, training settings, and before/after validation loss. Set `--holdout` to reserve a portion of the corpus for validation (default 0.1). A lower validation loss is not proof of better real-world answers; evaluate the resulting checkpoint against a separate, human-reviewed benchmark before deployment.
 
 ## Important limits
 
