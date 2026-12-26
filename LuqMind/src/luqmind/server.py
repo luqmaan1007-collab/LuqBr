@@ -48,6 +48,9 @@ def _fallback_agent_decision(messages, available):
     latest = str(messages[-1].get("content", ""))
     lowered = latest.casefold()
     names = {item.get("name") for item in available}
+    if any(word in lowered for word in ("analyze", "analyse", "data analysis", "csv", "spreadsheet", "dataset", "statistics", "correlation")) and "data_analyze_csv" in names:
+        csv_text = next((str(message.get("content", "")) for message in reversed(messages) if message.get("role") == "user" and (".csv" in str(message.get("content", "")).lower() or "," in str(message.get("content", "")))), latest)
+        return {"tool": "data_analyze_csv", "arguments": {"csv_text": csv_text[-180000:]}, "done": False}
     if any(word in lowered for word in ("sound", "audio", "sound effect", "ljud", "ljudeffekt")) and "sound_effect_generate" in names:
         return {"tool": "sound_effect_generate", "arguments": {"prompt": latest}, "done": False}
     if any(word in lowered for word in ("roblox", "luau", "studio bridge")) and "roblox_permission_status" in names:
