@@ -94,7 +94,7 @@ export function StudioPage(){
    const response=await fetch(gateway+(authMode==="register"?"/auth/register":"/auth/login"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:authUsername,password:authPassword})})
    const data=await response.json()
    if(!response.ok)throw Error(data.error?.message||"Authentication failed")
-   localStorage.setItem("luqmind_token",data.token);setToken(data.token);setAuthUser(data.user);setStatus("Ready")
+   localStorage.setItem("luqmind_token",data.token);setToken(data.token);setAuthUser(data.user);setStatus(current=>current==="Provider not configured"?current:"Ready")
   }catch(error){setAuthError(error instanceof Error?error.message:String(error))}
   finally{setAuthBusy(false)}
  }
@@ -213,7 +213,7 @@ export function StudioPage(){
   }catch{window.open(item.url,"_blank","noopener")}
  }
  async function connectPlugin(){
-  if(!gateway)throw Error("Connect a tool gateway to install remote plugins. Local model chat works without it.")
+  if(!gateway)throw Error("Connect the LuqMind API gateway to use chat and remote plugins.")
   const auth=token||await ensureSession()
   const response=await fetch(gateway+"/v1/plugins/connect",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({plugin_id:pluginId,url:pluginUrl,token:pluginToken})})
   const data=await response.json();if(!response.ok)throw Error(data.error?.message||"Plugin connection failed")
@@ -226,7 +226,7 @@ export function StudioPage(){
   setPluginMessage(JSON.stringify(data,null,2));await loadPlugins(auth)
  }
  async function connectRoblox(){
-  if(!gateway)throw Error("The Roblox Studio Bridge needs a tool gateway. Local chat still works without it.")
+  if(!gateway)throw Error("The Roblox Studio Bridge needs the LuqMind API gateway.")
   const auth=token||await ensureSession()
   const result=await fetch(gateway+"/v1/plugins/roblox-studio-bridge.zip",{headers:{Authorization:"Bearer "+auth}})
   if(!result.ok)throw Error("Could not download Roblox bridge")
