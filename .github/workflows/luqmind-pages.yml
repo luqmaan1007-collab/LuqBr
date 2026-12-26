@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -31,6 +32,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Download trained local model
+        uses: actions/download-artifact@v4
+        with:
+          name: luqmind-reference-checkpoint
+          path: /tmp/luqmind-model
+          run-id: 51934871064
+          github-token: ${{ github.token }}
+      - name: Add model files to static app
+        run: |
+          test -s /tmp/luqmind-model/luqmind.onnx
+          test -s /tmp/luqmind-model/model.json
+          mkdir -p LuqMind/studio/public/models/luqmind-v1
+          cp /tmp/luqmind-model/luqmind.onnx /tmp/luqmind-model/model.json LuqMind/studio/public/models/luqmind-v1/
       - name: Install dependencies
         working-directory: LuqMind/studio
         run: npm install
