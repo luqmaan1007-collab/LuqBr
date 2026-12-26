@@ -26,6 +26,13 @@ class ResponseReviewTests(unittest.TestCase):
     def test_safe_failure_is_localized(self):
         self.assertIn("Försök igen", safe_failure("sv"))
 
+    def test_detects_short_swedish_and_english_messages(self):
+        self.assertEqual(detect_language("gör det"), "sv")
+        self.assertEqual(detect_language("make it"), "en")
+
+    def test_flags_short_language_mismatch(self):
+        self.assertIn("language_mismatch", response_issues("gör det", "Make it now."))
+
 
 if __name__ == "__main__":
     unittest.main()
