@@ -69,9 +69,23 @@ jobs:
           MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
         run: |
           test -d "$MESH_DATASET"
-          count=$(find "$MESH_DATASET" -type f -iname '*.obj' | wc -l)
-          echo "Found $count OBJ training meshes"
-          test "$count" -ge 8
+          python - "$MESH_DATASET" <<'PY'
+          import sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          valid = []
+          for path in sorted(root.rglob("*.obj")):
+              text = path.read_text(encoding="utf-8", errors="ignore")
+              vertices = sum(line.startswith("v ") for line in text.splitlines())
+              faces = sum(line.startswith("f ") for line in text.splitlines())
+              if vertices >= 16 and faces >= 8:
+                  valid.append((path, vertices, faces))
+          print(f"Found {len(valid)} valid OBJ training meshes")
+          for path, vertices, faces in valid:
+              print(f"{path}: {vertices} vertices, {faces} faces")
+          if len(valid) < 8:
+              raise SystemExit("Need at least 8 valid OBJ files (16+ vertices and 8+ faces each).")
+          PY
       - name: Train LuqBot mesh Transformer
         env:
           MESH_DATASET: ${{ inputs.mesh_dataset_path || 'LuqMind/training/mesh_dataset' }}
