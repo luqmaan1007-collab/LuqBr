@@ -3,6 +3,7 @@ import os
 import subprocess
 
 from .assets import create_mesh_asset, create_roblox_scene, package_project
+from .artifact_review import review_code, review_file, review_obj, review_glb, BLOCKED_OUTPUT_EXTENSIONS
 from .sandbox import MiniSandbox
 from .workspace import workspace_root, write_file, read_file, list_files, validate_project, package_workspace
 from .plugins import plugin_tools, run_plugin
@@ -13,22 +14,22 @@ from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
 
 TOOLS = [
-    {"name":"project_write_file","description":"Create or replace one text file inside the current isolated project workspace.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
+    {"name":"project_write_file","description":"Create or replace one text file inside the isolated workspace. Every write is automatically reviewed for corruption and supported syntax; blocked installer and model-training formats are rejected.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
     {"name":"project_read_file","description":"Read a text file from the current project workspace.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}},
     {"name":"project_list_files","description":"List all files currently in the project workspace.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_validate","description":"Statically validate Python syntax and discover test files. Does not execute project code or tests.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_test","description":"Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.","inputSchema":{"type":"object","properties":{}}},
+    {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"roblox_permission_status","description":"Inspect operator-granted Roblox execution and Studio bridge permissions. This tool cannot grant permissions.","inputSchema":{"type":"object","properties":{}}},
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
-    {"name":"project_package_zip","description":"Package all text files in the current project workspace into a downloadable ZIP.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
+    {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
-    {"name":"learned_mesh_generate","description":"Generate a learned polygon mesh OBJ using the trained LuqBot mesh Transformer. Requires a checkpoint trained on real licensed OBJ meshes at LUQBOT_MESH_MODEL_PATH or artifacts/luqbot-mesh.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"]}},
-    {"name":"blender_create_polygon_asset","description":"Generate a polygon mesh from a prompt or explicit vertices and faces. Export OBJ and MTL, and GLB and BLEND too when Blender is installed.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"prompt":{"type":"string"},"preset":{"type":"string"},"mesh":{"type":"object"},"material":{"type":"object"}},"required":["name"]}},
+    {"name":"learned_mesh_generate","description":"Generate a learned OBJ mesh using the trained LuqBot mesh Transformer, review its geometry, and package OBJ/MTL plus GLB/BLEND exports when Blender is installed. No procedural geometry fallback is allowed. Requires a trained checkpoint.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
-    {"name":"sound_effect_generate","description":"Generate a short original procedural WAV sound effect offline without a third-party API key. Returns a playable audio data URL payload as base64.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"duration":{"type":"number"}},"required":["prompt"]}},
-    {"name":"project_create_zip","description":"Create a downloadable ZIP from explicitly supplied text files.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"files":{"type":"object","additionalProperties":{"type":"string"}}},"required":["files"]}}
+    {"name":"sound_effect_generate","description":"Generate a short original offline WAV sound effect. Returns a playable audio data URL payload as base64.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"duration":{"type":"number"}},"required":["prompt"]}},
+    {"name":"project_create_zip","description":"Create a downloadable ZIP from explicitly supplied supported text files.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"files":{"type":"object","additionalProperties":{"type":"string"}}},"required":["files"]}}
 ]
 
 def list_tools():
@@ -48,7 +49,18 @@ def call_tool(name, arguments, identity="mcp-default"):
             raise ValueError("Connect the Roblox Studio Bridge before using Roblox tools.")
     root = workspace_root(os.getenv("LUQMIND_PROJECT_DIR", "artifacts/projects"), identity)
     if name == "project_write_file":
-        result = write_file(root, arguments.get("path", ""), arguments.get("content"))
+        filename = str(arguments.get("path", ""))
+        result = write_file(root, filename, arguments.get("content"))
+        review = review_code(filename, arguments.get("content"))
+        result["review"] = review
+        if not review["passed"]:
+            raise ValueError("Code/file review failed: " + json.dumps(review["issues"], ensure_ascii=False))
+    elif name == "artifact_review":
+        filename = str(arguments.get("filename", ""))
+        content = arguments.get("content", "")
+        result = review_obj(content) if filename.lower().endswith(".obj") else review_code(filename, content)
+        if not result["passed"]:
+            raise ValueError("Artifact review failed: " + json.dumps(result["issues"], ensure_ascii=False))
     elif name == "project_read_file":
         result = read_file(root, arguments.get("path", ""))
     elif name == "project_list_files":
@@ -67,9 +79,13 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
     elif name == "learned_mesh_generate":
         from .learned_mesh import generate_learned_mesh
-        result = generate_learned_mesh(arguments.get("prompt", ""))
-    elif name == "blender_create_polygon_asset":
-        result = create_mesh_asset(arguments.get("name", "luqmind-mesh"), arguments.get("mesh"), arguments.get("material"), arguments.get("prompt", ""), arguments.get("preset"))
+        prompt = arguments.get("prompt", "")
+        generated = generate_learned_mesh(prompt)
+        mesh_review = review_obj(generated.get("obj", ""))
+        if not mesh_review["passed"]:
+            raise ValueError("3D model review rejected the learned mesh: " + json.dumps(mesh_review["issues"]))
+        package = create_mesh_asset(arguments.get("name", "luqbot-learned-mesh"), {"vertices": generated["vertices"], "faces": generated["faces"]}, prompt=prompt)
+        result = {**generated, "review": mesh_review, "package": package, "download": package.get("download"), "filename": generated.get("filename", "model.obj")}
     elif name == "sandbox_exec":
         sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), identity)
         result = sandbox.execute(arguments.get("command", ""))
