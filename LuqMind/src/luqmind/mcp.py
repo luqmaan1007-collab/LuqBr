@@ -1,8 +1,11 @@
 import json
 import os
+import secrets
 import subprocess
+import zipfile
 
-from .assets import create_mesh_asset, create_roblox_scene, package_project
+from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
+from .documents import create_document_asset
 from .artifact_review import review_code, review_file, review_obj, review_glb, BLOCKED_OUTPUT_EXTENSIONS
 from .sandbox import MiniSandbox
 from .workspace import workspace_root, write_file, read_file, list_files, validate_project, package_workspace
@@ -20,6 +23,7 @@ TOOLS = [
     {"name":"project_validate","description":"Statically validate Python syntax and discover test files. Does not execute project code or tests.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_test","description":"Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.","inputSchema":{"type":"object","properties":{}}},
     {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
+    {"name":"project_create_document","description":"Create a reviewed PDF document from text or an XLSX spreadsheet from rows. Output is bounded to 8 MB and can be downloaded directly.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"format":{"type":"string","enum":["pdf","xlsx"]},"content":{"type":"string"},"rows":{"type":"array","items":{"type":"array"}}},"required":["name","format"]}},
     {"name":"roblox_permission_status","description":"Inspect operator-granted Roblox execution and Studio bridge permissions. This tool cannot grant permissions.","inputSchema":{"type":"object","properties":{}}},
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
     {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
@@ -61,6 +65,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = review_obj(content) if filename.lower().endswith(".obj") else review_code(filename, content)
         if not result["passed"]:
             raise ValueError("Artifact review failed: " + json.dumps(result["issues"], ensure_ascii=False))
+    elif name == "project_create_document":
+        result = create_document_asset(arguments.get("name", "LuqBot-Document"), arguments.get("format", ""), arguments.get("content", ""), arguments.get("rows"))
     elif name == "project_read_file":
         result = read_file(root, arguments.get("path", ""))
     elif name == "project_list_files":
@@ -85,7 +91,21 @@ def call_tool(name, arguments, identity="mcp-default"):
         if not mesh_review["passed"]:
             raise ValueError("3D model review rejected the learned mesh: " + json.dumps(mesh_review["issues"]))
         package = create_mesh_asset(arguments.get("name", "luqbot-learned-mesh"), {"vertices": generated["vertices"], "faces": generated["faces"]}, prompt=prompt)
-        result = {**generated, "review": mesh_review, "package": package, "download": package.get("download"), "filename": generated.get("filename", "model.obj")}
+        artifacts = []
+        obj_id = secrets.token_hex(16)
+        obj_name = str(arguments.get("name", "luqbot-learned-mesh")).replace("/", "-") + ".obj"
+        obj_path = asset_directory() / (obj_id + ".obj")
+        obj_path.write_text(generated.get("obj", ""), encoding="utf-8")
+        artifacts.append({"filename": obj_name, "name": obj_name, "download": "/v1/artifacts/" + obj_id + "/" + obj_name, "format": "OBJ"})
+        archive_path = asset_directory() / (package["id"] + ".zip")
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            for member in archive.namelist():
+                if member.lower().endswith(".glb"):
+                    glb_id = secrets.token_hex(16)
+                    glb_name = member.rsplit("/", 1)[-1]
+                    (asset_directory() / (glb_id + ".glb")).write_bytes(archive.read(member))
+                    artifacts.append({"filename": glb_name, "name": glb_name, "download": "/v1/artifacts/" + glb_id + "/" + glb_name, "format": "GLB"})
+        result = {**generated, "review": mesh_review, "package": package, "download": package.get("download"), "filename": generated.get("filename", "model.obj"), "artifacts": artifacts}
     elif name == "sandbox_exec":
         sandbox = MiniSandbox(os.getenv("LUQMIND_SANDBOX_DIR", "artifacts/sandbox"), identity)
         result = sandbox.execute(arguments.get("command", ""))
