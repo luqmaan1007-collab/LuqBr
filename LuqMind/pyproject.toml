@@ -19,6 +19,7 @@ train = ["torch>=2.3"]
 luqmind = "luqmind.terminal:main"
 luqmind-server = "luqmind.server:main"
 luqmind-finetune = "luqmind.finetune:main"
+luqmind-mesh-train = "luqmind.mesh_learning:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
