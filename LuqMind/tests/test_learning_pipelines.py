@@ -41,9 +41,10 @@ class WikipediaKnowledgeTests(unittest.TestCase):
         }]
         with tempfile.TemporaryDirectory() as temp:
             manifest = build_corpus(temp, languages=("en",), topics=("grammar",))
-            target = __import__("pathlib").Path(temp) / "en" / "multilingual.txt"
+            target = __import__("pathlib").Path(temp) / "en" / "multilingual.jsonl"
             self.assertTrue(target.is_file())
             self.assertIn("Grammar is the structure", target.read_text(encoding="utf-8"))
+            self.assertIn("messages", target.read_text(encoding="utf-8"))
             self.assertEqual(len(manifest), 1)
 
 class MeshLearningDataTests(unittest.TestCase):
