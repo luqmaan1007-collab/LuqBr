@@ -65,10 +65,12 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
     for language in languages:
         pages = {}
         for topic in topics:
+            try:
                 localized_topic = LOCALIZED_TOPICS.get(language, {}).get(topic, topic)
                 for page in fetch_topic_pages(language, localized_topic, pages_per_topic):
                     page["topic"] = topic
                     pages[page["url"]] = page
+            except Exception as exc:
                 print(json.dumps({"language": language, "topic": topic, "warning": str(exc)[:240]}), flush=True)
         if not pages:
             continue
