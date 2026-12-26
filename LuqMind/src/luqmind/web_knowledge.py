@@ -1,15 +1,19 @@
+import email.utils
 import json
 import os
 import re
 import sqlite3
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from .response_review import detect_language
 
-USER_AGENT = "LuqMind/1.0 (independent research assistant)"
+USER_AGENT = "LuqMind/1.1 (https://github.com/luqmaan1007-collab/LuqBr; contact via GitHub issues)"
 SKIP = {"hi", "hello", "hey", "thanks", "thank you", "ok", "okay", "good morning", "good night"}
+_LAST_REQUEST_AT = 0.0
 
 def _database():
     path = Path(os.getenv("LUQMIND_KNOWLEDGE_PATH", "~/.luqmind/knowledge.sqlite3")).expanduser()
@@ -18,10 +22,32 @@ def _database():
     db.execute("CREATE TABLE IF NOT EXISTS pages (url TEXT PRIMARY KEY, title TEXT NOT NULL, extract TEXT NOT NULL, saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
     return db
 
-def _get_json(url):
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=8) as response:
-        return json.loads(response.read(2_000_000).decode("utf-8"))
+def _get_json(url, attempts=5):
+    global _LAST_REQUEST_AT
+    for attempt in range(attempts):
+        wait = 0.4 - (time.monotonic() - _LAST_REQUEST_AT)
+        if wait > 0:
+            time.sleep(wait)
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=12) as response:
+                _LAST_REQUEST_AT = time.monotonic()
+                payload = json.loads(response.read(4_000_000).decode("utf-8"))
+                if payload.get("error", {}).get("code") == "maxlag":
+                    raise RuntimeError("Wikimedia maxlag")
+                return payload
+        except urllib.error.HTTPError as exc:
+            _LAST_REQUEST_AT = time.monotonic()
+            if exc.code not in {429, 503} or attempt == attempts - 1:
+                raise
+            retry_after = exc.headers.get("Retry-After")
+            try:
+                delay = float(retry_after) if retry_after else 5.0 * (2 ** attempt)
+            except ValueError:
+                parsed = email.utils.parsedate_to_datetime(retry_after)
+                delay = max(5.0, parsed.timestamp() - time.time())
+            time.sleep(min(max(delay, 5.0), 60.0))
+    raise RuntimeError("Wikipedia request retries exhausted")
 
 def query_language(query):
     value = str(query or "")
@@ -55,24 +81,27 @@ def search_and_remember(query, limit=3, language=None):
     language = language or query_language(query)
     if not re.fullmatch(r"[a-z]{2,3}", language):
         language = "en"
-    endpoint = f"https://{language}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
-        "action": "query", "list": "search", "srsearch": query, "srlimit": limit,
-        "format": "json", "utf8": 1
+    endpoint = f"https://{language}.wikipedia.org/w/api.php?"
+    search_url = endpoint + urllib.parse.urlencode({
+        "action": "query", "list": "search", "srsearch": query,
+        "srlimit": max(1, min(int(limit), 5)), "format": "json", "utf8": 1, "maxlag": 5
     })
-    found = _get_json(endpoint).get("query", {}).get("search", [])
+    found = _get_json(search_url).get("query", {}).get("search", [])
+    titles = list(dict.fromkeys(str(item.get("title", "")).strip() for item in found if item.get("title")))
+    if not titles:
+        return []
+    extract_url = endpoint + urllib.parse.urlencode({
+        "action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
+        "redirects": 1, "titles": "|".join(titles), "format": "json", "maxlag": 5
+    })
+    data = _get_json(extract_url).get("query", {}).get("pages", {})
     pages = []
-    for item in found[:limit]:
-        title = item.get("title", "")
-        page_url = f"https://{language}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-        extract_url = f"https://{language}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
-            "action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
-            "redirects": 1, "titles": title, "format": "json"
-        })
-        data = _get_json(extract_url).get("query", {}).get("pages", {})
-        extract = next(iter(data.values()), {}).get("extract", "").strip()
-        if not extract:
+    for item in data.values():
+        title = str(item.get("title", "")).strip()
+        extract = str(item.get("extract", "")).strip()[:1800]
+        if not title or not extract:
             continue
-        extract = extract[:1800]
+        page_url = f"https://{language}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
         pages.append({"title": title, "url": page_url, "extract": extract})
     if pages:
         with _database() as db:
@@ -92,9 +121,7 @@ def enrich_messages(messages):
         pages = []
     if not pages:
         return messages
-    research = " | ".join(
-        f"{p['title']}: {p['extract'][:100]} ({p['url']})" for p in pages[:2]
-    )
+    research = " | ".join(f"{p['title']}: {p['extract'][:100]} ({p['url']})" for p in pages[:2])
     result = [dict(message) for message in messages]
     for index in range(len(result) - 1, -1, -1):
         if result[index].get("role") == "user":
