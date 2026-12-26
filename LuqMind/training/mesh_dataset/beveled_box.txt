@@ -1,0 +1,1 @@
+A beveled rectangular box with outer and inner vertex rings and polygon faces.
