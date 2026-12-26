@@ -34,7 +34,7 @@ TOOLS = [
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
     {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
-    {"name":"learned_mesh_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates the mesh, and returns direct download files plus a ZIP. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
+    {"name":"three_d_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates the mesh, and returns direct download files plus a ZIP. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
@@ -121,7 +121,7 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = package_project(package_workspace(root), arguments.get("name", "luqmind-project"))
     elif name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
-    elif name == "learned_mesh_generate":
+    elif name == "three_d_generate":
         prompt = str(arguments.get("prompt", "")).strip()
         if not prompt or len(prompt) > 8000:
             raise ValueError("A 3D generation prompt between 1 and 8000 characters is required.")
