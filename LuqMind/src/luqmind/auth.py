@@ -42,7 +42,7 @@ class AuthStore:
         with self._connect() as db:
             row = db.execute("SELECT id, username, salt, password_hash FROM users WHERE username = ?", (str(username).strip().lower(),)).fetchone()
         if not row or not hmac.compare_digest(self._derive(str(password), row["salt"]), row["password_hash"]):
-            raise ValueError("Incorrect username or password")
+            raise ValueError("Account or password not recognized. If this started after a redeployment, the gateway may have lost its account database; redeploy with persistent storage before creating a replacement account.")
         return self._session(row["id"], row["username"])
 
     def _session(self, user_id, username):
