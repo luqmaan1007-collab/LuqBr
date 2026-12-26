@@ -47,6 +47,8 @@ class McpArtifactToolTests(unittest.TestCase):
         content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
         result = call_tool("project_write_file", {"path": "triangle.obj", "content": content})
         self.assertTrue(result["structuredContent"]["review"]["passed"])
+        packaged = call_tool("project_package_zip", {"name": "mesh-project"})
+        self.assertGreater(packaged["structuredContent"]["file_count"], 0)
 
     def test_removed_learned_mesh_tool_has_no_procedural_fallback(self):
         names = {tool["name"] for tool in list_tools()["tools"]}
