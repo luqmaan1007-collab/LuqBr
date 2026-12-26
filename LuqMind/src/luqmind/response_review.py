@@ -1,7 +1,7 @@
 import re
 
 _WORDS = {
-    "en": {"the", "and", "you", "your", "this", "that", "is", "are", "to", "of", "for", "with", "can", "will", "not", "it", "in", "on", "from", "what", "how", "when", "please", "make", "build", "fix", "why", "hello", "thanks", "want", "need", "create", "write"},
+    "en": {"the", "and", "you", "your", "this", "that", "is", "are", "to", "of", "for", "with", "can", "will", "not", "it", "in", "on", "from", "what", "how", "when", "please", "make", "build", "fix", "why", "hi", "hello", "thanks", "want", "need", "create", "write"},
     "sv": {"och", "att", "det", "du", "din", "ditt", "den", "är", "som", "för", "med", "kan", "inte", "jag", "vi", "på", "av", "till", "hur", "vad", "när", "ska", "gör", "vill", "varför", "snälla", "hej", "tack", "skapa", "skriv"},
     "es": {"el", "la", "los", "las", "y", "que", "de", "para", "con", "es", "son", "una", "un", "por", "como", "puede", "quiero", "hola"},
     "fr": {"le", "la", "les", "et", "est", "de", "des", "pour", "avec", "vous", "je", "tu", "une", "un", "que", "comment", "pas"},
@@ -51,6 +51,7 @@ _SAFE_FAILURE = {
 
 def detect_language(text):
     value = str(text or "").lower()
+    words = re.findall(r"[^\\W_]+", value, flags=re.UNICODE)
     if not words:
         return None
     if re.search(r"[åäö]", value):
