@@ -9,6 +9,17 @@ from pathlib import Path
 USER_AGENT = "LuqMind/1.0 (Wikipedia training corpus; educational research)"
 DEFAULT_LANGUAGES = ("en", "sv", "es", "fr", "de", "pt", "it", "nl", "ar", "zh")
 DEFAULT_TOPICS = ("grammar", "syntax", "language", "linguistics")
+LOCALIZED_TOPICS = {
+    "sv": {"grammar": "grammatik", "syntax": "syntax", "language": "språk", "linguistics": "lingvistik"},
+    "es": {"grammar": "gramática", "syntax": "sintaxis", "language": "lenguaje", "linguistics": "lingüística"},
+    "fr": {"grammar": "grammaire", "syntax": "syntaxe", "language": "langue", "linguistics": "linguistique"},
+    "de": {"grammar": "Grammatik", "syntax": "Syntax", "language": "Sprache", "linguistics": "Linguistik"},
+    "pt": {"grammar": "gramática", "syntax": "sintaxe", "language": "linguagem", "linguistics": "linguística"},
+    "it": {"grammar": "grammatica", "syntax": "sintassi", "language": "linguaggio", "linguistics": "linguistica"},
+    "nl": {"grammar": "grammatica", "syntax": "syntaxis", "language": "taal", "linguistics": "taalkunde"},
+    "ar": {"grammar": "قواعد اللغة", "syntax": "النحو", "language": "لغة", "linguistics": "علم اللغة"},
+    "zh": {"grammar": "语法", "syntax": "句法", "language": "语言", "linguistics": "语言学"},
+}
 
 def _request_json(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
@@ -54,23 +65,26 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
     for language in languages:
         pages = {}
         for topic in topics:
-            try:
-                for page in fetch_topic_pages(language, topic, pages_per_topic):
+                localized_topic = LOCALIZED_TOPICS.get(language, {}).get(topic, topic)
+                for page in fetch_topic_pages(language, localized_topic, pages_per_topic):
+                    page["topic"] = topic
                     pages[page["url"]] = page
-            except Exception as exc:
                 print(json.dumps({"language": language, "topic": topic, "warning": str(exc)[:240]}), flush=True)
         if not pages:
             continue
-        target = root / language / "multilingual.txt"
+        target = root / language / "multilingual.jsonl"
         target.parent.mkdir(parents=True, exist_ok=True)
-        chunks = []
+        records = []
         for page in pages.values():
-            chunks.append(
-                f"Language: {language}\nTopic: {page['topic']}\n"
-                f"Title: {page['title']}\nSource: {page['url']}\n\n{page['text']}"
-            )
+            records.append({
+                "messages": [
+                    {"role": "system", "content": f"You are LuqMind. Answer fluently in {language}. Use correct grammar and explain clearly."},
+                    {"role": "user", "content": f"Explain the topic {page['title']} in {language}."},
+                    {"role": "assistant", "content": page["text"] + f"\nSource: {page['url']}"}
+                ]
+            })
             manifest.append({key: page[key] for key in ("language", "topic", "title", "url")})
-        target.write_text("\n\n---\n\n".join(chunks) + "\n", encoding="utf-8")
+        target.write_text("\n".join(json.dumps(record, ensure_ascii=False) for record in records) + "\n", encoding="utf-8")
         print(json.dumps({"language": language, "articles": len(pages), "bytes": target.stat().st_size}), flush=True)
     manifest_path = root / "sources.json"
     manifest_path.write_text(json.dumps({
