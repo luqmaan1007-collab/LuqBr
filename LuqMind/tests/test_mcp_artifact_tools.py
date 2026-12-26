@@ -48,17 +48,11 @@ class McpArtifactToolTests(unittest.TestCase):
         result = call_tool("project_write_file", {"path": "triangle.obj", "content": content})
         self.assertTrue(result["structuredContent"]["review"]["passed"])
 
-    def test_missing_mesh_checkpoint_has_no_procedural_fallback(self):
-        old = os.environ.get("LUQBOT_MESH_MODEL_PATH")
-        os.environ["LUQBOT_MESH_MODEL_PATH"] = self.temp.name + "/missing"
-        try:
-            with self.assertRaisesRegex(RuntimeError, "Procedural geometry is disabled"):
-                call_tool("learned_mesh_generate", {"prompt": "a tree"})
-        finally:
-            if old is None:
-                os.environ.pop("LUQBOT_MESH_MODEL_PATH", None)
-            else:
-                os.environ["LUQBOT_MESH_MODEL_PATH"] = old
+    def test_removed_learned_mesh_tool_has_no_procedural_fallback(self):
+        names = {tool["name"] for tool in list_tools()["tools"]}
+        self.assertNotIn("learned_mesh_generate", names)
+        with self.assertRaisesRegex(ValueError, "Unknown MCP tool"):
+            call_tool("learned_mesh_generate", {"prompt": "a tree"})
 
 if __name__ == "__main__":
     unittest.main()
