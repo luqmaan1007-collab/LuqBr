@@ -36,8 +36,8 @@ class ArtifactReviewTests(unittest.TestCase):
         self.assertFalse(review_obj(invalid)["passed"])
 
     def test_png_jpeg_and_glb_binary_signatures(self):
-        self.assertTrue(review_file("image.png", b"\\x89PNG\\r\\n\\x1a\\n")["passed"])
-        self.assertTrue(review_file("image.jpg", b"\\xff\\xd8\\xff")["passed"])
+        self.assertTrue(review_file("image.png", b"\x89PNG\r\n\x1a\n")["passed"])
+        self.assertTrue(review_file("image.jpg", b"\xff\xd8\xff")["passed"])
         import json
         import struct
         chunk = json.dumps({"asset": {"version": "2.0"}}).encode("utf-8")
