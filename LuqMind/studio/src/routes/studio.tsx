@@ -56,7 +56,8 @@ export function StudioPage(){
   if(!gateway||!key||!prompt.trim()||streaming)return
   setStreaming(true);setAnswer("")
   try{
-   const response=await fetch(gateway+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"user",content:prompt}],stream:true,max_tokens:512})})
+   const authToken=localStorage.getItem("luqmind_token")||key
+   const response=await fetch(gateway+"/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+authToken},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"user",content:prompt}],stream:true,max_tokens:512})})
    if(!response.ok||!response.body)throw Error("Gateway request failed: "+response.status)
    const reader=response.body.getReader(),decoder=new TextDecoder()
    let buffer=""
@@ -96,7 +97,7 @@ export function StudioPage(){
    {section==="chat"?<div className="content-grid">
     <section className="chat-column">
      <div className="welcome"><div className="welcome-icon"><WandSparkles size={22}/></div><h2>What are we creating today?</h2><p>Build apps, design worlds, generate assets and ship projects with LuqBot.</p></div>
-     <Card className="composer-card"><CardContent className="composer-content"><Textarea value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Describe what you want LuqBot to build…"/><div className="composer-footer"><span><Sparkles size={14}/> LuqBot · live streamed output</span><Button onClick={send} disabled={streaming||!prompt.trim()||!key||!gateway}>{streaming?"Generating…":"Send"}<Send size={15}/></Button></div></CardContent></Card>
+     <Card className="composer-card"><CardContent className="composer-content"><Textarea value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Describe what you want LuqBot to build…"/><div className="composer-footer"><span><Sparkles size={14}/> LuqBot · live streamed output</span><Button onClick={send} disabled={streaming||!prompt.trim()||!(key||localStorage.getItem("luqmind_token"))||!gateway}>{streaming?"Generating…":"Send"}<Send size={15}/></Button></div></CardContent></Card>
      {answer&&<Card className="answer-card"><CardHeader><CardTitle><Sparkles size={16}/> LuqBot</CardTitle></CardHeader><CardContent><div className="answer-text">{answer}{streaming?<span className="cursor">▋</span>:null}</div></CardContent></Card>}
     </section>
     <aside className="right-column">
