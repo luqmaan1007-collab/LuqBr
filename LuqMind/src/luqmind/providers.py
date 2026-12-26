@@ -72,14 +72,21 @@ def generate_video(prompt, options=None):
     return _post(endpoint, key, payload, 600)
 
 def generate_3d(prompt, options=None):
-    if os.getenv("LUQBOT_MESH_MODEL_PATH", "").strip() or os.path.isdir("artifacts/luqbot-mesh"):
-        from .learned_mesh import generate_learned_mesh
-        return generate_learned_mesh(prompt)
     endpoint, key, model = _config("three_d")
-    payload = {"prompt": str(prompt)[:8000], "options": options if isinstance(options, dict) else {}}
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("A non-empty 3D prompt is required.")
+    payload = {
+        "prompt": prompt[:8000],
+        "options": options if isinstance(options, dict) else {},
+        "output_format": "glb_or_obj",
+        "return_file_data": True
+    }
     if model:
         payload["model"] = model
-    return _post(endpoint, key, payload, 600)
+    result = _post(endpoint, key, payload, 600)
+    if not isinstance(result, dict):
+        raise RuntimeError("The configured 3D provider must return a JSON object containing OBJ text or GLB base64.")
+    return result
 
 def chat_provider_configured():
     return bool(os.getenv("LUQMIND_CHAT_URL", "").strip() and os.getenv("LUQMIND_CHAT_API_KEY", "").strip() and os.getenv("LUQMIND_CHAT_MODEL", "").strip())
