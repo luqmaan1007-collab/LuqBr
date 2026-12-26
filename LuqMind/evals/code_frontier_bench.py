@@ -9,7 +9,7 @@ TASKS = [
     {
         "name": "normalize_spaces",
         "prompt": "Write def normalize_spaces(text): that trims leading/trailing whitespace and replaces every run of whitespace with one ordinary space. Use only Python built-ins.",
-        "tests": [(("  hello\\n\\tworld  ",), "hello world"), (("",), ""), (("a   b",), "a b")]
+        "tests": [(("  hello\n\tworld  ",), "hello world"), (("",), ""), (("a   b",), "a b")]
     },
     {
         "name": "is_palindrome",
@@ -67,7 +67,7 @@ SAFE_BUILTINS = {
 }
 
 def extract_source(answer):
-    match = re.search(r"```(?:python|py)?\\s*(.*?)```", answer, re.I | re.S)
+    match = re.search(r"```(?:python|py)?\s*(.*?)```", answer, re.I | re.S)
     return (match.group(1) if match else answer).strip()
 
 def evaluate_source(task, source):
