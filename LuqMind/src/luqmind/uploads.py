@@ -70,7 +70,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
         raise ValueError("This file type is blocked by LuqBot's safe artifact policy.")
     supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".obj", ".glb", ".mtl"}
     if not supported:
-        raise ValueError("Supported uploads are images, text/code, PDF and Excel XLSX/XLSM files.")
+        raise ValueError("Supported uploads are images, text/code, PDF, Excel XLSX/XLSM, Word DOCX and PowerPoint PPTX files.")
     review = review_file(safe_name, data)
     if not review["passed"]:
         raise ValueError("File review rejected this upload: " + ", ".join(review["issues"]))
