@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react"
 import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
-import {generateLocalReply,generateMiniAudio,localModelAvailable} from "../lib/local-model"
+
 
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[]}
