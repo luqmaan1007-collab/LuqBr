@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
 from .documents import create_document_asset
-from .artifact_review import review_code, review_file, review_obj, review_glb, BLOCKED_OUTPUT_EXTENSIONS
+from .artifact_review import review_code, review_file, review_obj, review_glb, BLOCKED_OUTPUT_EXTENSIONS, BINARY_ONLY_OUTPUT_EXTENSIONS
 from .sandbox import MiniSandbox
 from .workspace import workspace_root, write_file, read_file, list_files, validate_project, package_workspace
 from .plugins import plugin_tools, run_plugin
@@ -67,6 +67,11 @@ def call_tool(name, arguments, identity="mcp-default"):
             raise ValueError("Code/file review rejected the write before it reached disk: " + json.dumps(review["issues"], ensure_ascii=False))
         result = write_file(root, filename, content)
         result["review"] = review
+        if filename.lower().endswith((".html", ".htm")):
+            artifact_id = secrets.token_hex(16)
+            artifact_name = Path(filename).name
+            (asset_directory() / (artifact_id + Path(artifact_name).suffix.lower())).write_text(content, encoding="utf-8")
+            result.update({"filename": artifact_name, "name": artifact_name, "download": "/v1/artifacts/" + artifact_id + "/" + artifact_name, "preview_html": content})
     elif name == "artifact_review":
         filename = str(arguments.get("filename", ""))
         content = arguments.get("content", "")
