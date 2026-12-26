@@ -141,6 +141,27 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(payload["choices"][0]["message"]["content"], "LuqMind local response")
 
+    def test_review_blocks_gibberish_before_sending(self):
+        class GibberishModel:
+            metadata = FakeModel.metadata
+            def stream(self, messages, max_tokens):
+                yield "Subtracks for wain independent usit ested services. The dis a varialion fonter controllers programp, a short metative a plightly large, and from meshis pregeneraterate fastic ontrosmal using inputs. Use more not fixe a bike the base the sevent steps the calls."
+        self.server.model = GibberishModel()
+        self.server.chat_stream = self.server.model.stream
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "HI"}], "stream": False}
+        status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
+        self.assertEqual(status, 200)
+        answer = payload["choices"][0]["message"]["content"]
+        self.assertNotIn("Subtracks", answer)
+        self.assertIn("try again", answer)
+
+    def test_review_keeps_swedish_for_swedish_user(self):
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Kan du hjälpa mig att fixa den här koden och göra projektet bättre?"}], "stream": False}
+        status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
+        self.assertEqual(status, 200)
+        answer = payload["choices"][0]["message"]["content"]
+        self.assertIn("Försök igen", answer)
+
     def test_chat_effort_token_budget_is_honored(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True, "max_tokens": 7}
         self.connection.request("POST", "/v1/chat/completions", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
