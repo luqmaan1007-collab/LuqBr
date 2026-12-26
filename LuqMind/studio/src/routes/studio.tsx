@@ -18,7 +18,9 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
    const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
    found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.html==="string"?item.html:undefined})
   }
-  const html=typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:""\n  if(html&&!url)found.push({name:String(item.path||item.filename||"Preview.html"),kind:"html",html})\n  if(typeof item.audio_base64==="string")found.push({name:String(item.filename||"Generated sound.wav"),kind:"audio",audio:"data:"+(item.mime_type||"audio/wav")+";base64,"+item.audio_base64})
+  const html=typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:""
+  if(html&&!url)found.push({name:String(item.path||item.filename||"Preview.html"),kind:"html",html})
+  if(typeof item.audio_base64==="string")found.push({name:String(item.filename||"Generated sound.wav"),kind:"audio",audio:"data:"+(item.mime_type||"audio/wav")+";base64,"+item.audio_base64})
   if(Array.isArray(item))item.forEach(visit)
   else Object.values(item).forEach(visit)
  }
