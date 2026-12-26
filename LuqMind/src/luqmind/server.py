@@ -340,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
             action = {"kind": "plugin", "label": "Calling connected MCP tool"} if name.startswith("remote_") else {"kind": "command", "label": "Executing sandbox command"} if name == "docker_terminal" else {"kind": "build", "label": "Building and validating project"} if name in {"project_validate", "project_test", "project_package_zip"} else {"kind": "file", "label": "Writing and reviewing " + str(arguments.get("path", arguments.get("filename", "artifact")))} if name in {"project_write_file", "artifact_create_text_file"} else {"kind": "3d", "label": "Generating and reviewing 3D model"} if name == "learned_mesh_generate" else {"kind": "tool", "label": "Running " + name}
             if name == "docker_terminal":
                 command_preview = str(arguments.get("command", ""))[:240]
-                command_preview = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s]+", r"\\1[redacted]", command_preview)
+                command_preview = re.sub(r"(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s]+", r"\1[redacted]", command_preview)
                 action["command"] = command_preview
             self._event("tool.started", {"name": name, "step": step + 1, "status": "running", "action": action})
             try:
