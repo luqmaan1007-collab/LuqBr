@@ -1,11 +1,11 @@
-name: Deploy LuqMind Pages
+name: Deploy LuqBot Studio
 
 on:
   push:
     branches:
       - feat/luqmind-v1-runtime
     paths:
-      - "LuqMind/site/**"
+      - "LuqMind/studio/**"
       - ".github/workflows/luqmind-pages.yml"
   workflow_dispatch:
 
@@ -22,14 +22,25 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: \${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: LuqMind/studio/package-lock.json
+      - name: Install dependencies
+        working-directory: LuqMind/studio
+        run: npm install
+      - name: Build TanStack Studio
+        working-directory: LuqMind/studio
+        run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: LuqMind/site
+          path: LuqMind/studio/dist
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
