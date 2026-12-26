@@ -1,6 +1,13 @@
 name: LuqBot Gateway Only
 
 on:
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/src/luqmind/**"
+      - "LuqMind/studio/src/routes/studio.tsx"
+      - ".github/workflows/luqbot-gateway-only.yml"
   workflow_dispatch:
     inputs:
       max_tokens:
