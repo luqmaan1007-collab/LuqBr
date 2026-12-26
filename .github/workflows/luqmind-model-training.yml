@@ -19,9 +19,11 @@ on:
     branches:
       - feat/luqmind-v1-runtime
     paths:
-      - "LuqMind/training/**"
+      - "LuqMind/training/corpus.txt"
+      - "LuqMind/training/train_luqmind.py"
+      - "LuqMind/training/train_mesh.py"
+      - "LuqMind/training/mesh_dataset/**"
       - "LuqMind/src/luqmind/learned_mesh.py"
-      - ".github/workflows/luqmind-model-training.yml"
 
 permissions:
   contents: read
