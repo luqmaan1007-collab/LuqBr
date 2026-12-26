@@ -409,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise ValueError("Invalid Content-Length")
         if length <= 0 or length > MAX_BODY:
-            raise OverflowError("Request body must be between 1 byte and 2 MB")
+            raise OverflowError("Request body must be between 1 byte and 12 MB")
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
