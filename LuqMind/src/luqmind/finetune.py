@@ -19,16 +19,17 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=0.00003)
     parser.add_argument("--holdout", type=float, default=0.1)
     args = parser.parse_args()
-    if args.steps < 1 or args.batch_size < 1 or not 0 <= args.holdout < 0.5:
+    if args.steps < 1 or args.batch_size < 1 or args.learning_rate <= 0 or not 0 <= args.holdout < 0.5:
         raise SystemExit("Invalid fine-tuning settings.")
     base = Path(args.base_dir)
     metadata = json.loads((base / "model.json").read_text(encoding="utf-8"))
     data, files, byte_count, categories = read_corpus(args.data_dir)
     block = int(metadata["config"]["block_size"])
-    if len(data) < block * 3:
-        raise SystemExit("Fine-tuning corpus is too small for this model context length.")
-    split = max(block * 2, int(len(data) * (1 - args.holdout)))
-    split = min(split, len(data) - block - 1)
+    minimum_partition = block + 2
+    if len(data) < minimum_partition * 2:
+        raise SystemExit("Fine-tuning corpus must contain at least two model-context windows for training and validation.")
+    split = int(len(data) * (1 - args.holdout))
+    split = min(max(split, minimum_partition), len(data) - minimum_partition)
     train_data, valid_data = data[:split], data[split:]
     random.seed(20261226)
     torch.manual_seed(20261226)
