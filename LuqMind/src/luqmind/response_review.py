@@ -51,7 +51,6 @@ _SAFE_FAILURE = {
 
 def detect_language(text):
     value = str(text or "").lower()
-    words = re.findall(r"[a-zA-ZÀ-ÿ]+", value)
     if not words:
         return None
     if re.search(r"[åäö]", value):
@@ -83,7 +82,6 @@ def response_issues(user_text, answer):
         alphanumeric = sum(character.isalnum() for character in visible)
         if printable / len(visible) < 0.98 or alphanumeric / len(visible) < 0.18:
             issues.append("corrupted_text_shape")
-    words = re.findall(r"\b[\w'-]+\b", answer.lower())
     if len(words) >= 20:
         counts = {}
         for word in words:
@@ -92,12 +90,13 @@ def response_issues(user_text, answer):
             issues.append("excessive_repetition")
     prose = re.sub(r"(?s)```.*?```|https?://\S+", " ", answer)
     prose_words = re.findall(r"\b[\w-]+\b", prose.lower())
+    words = prose_words
     answer_language = detect_language(prose)
     long_unusual = [word for word in prose_words if len(word) >= 8 and word not in _COMMON_LONG_WORDS]
     if answer_language in {"en", "sv"} and len(prose_words) >= 30 and len(long_unusual) >= 4 and len(long_unusual) / len(prose_words) > 0.12:
         issues.append("suspicious_word_fragments")
     source_language = detect_language(user_text)
-    answer_language = detect_language(answer)
+    answer_language = detect_language(prose)
     if source_language and answer_language and source_language != answer_language:
         issues.append("language_mismatch")
     return issues
