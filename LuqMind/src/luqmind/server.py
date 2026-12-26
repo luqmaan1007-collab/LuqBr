@@ -124,6 +124,18 @@ class KeyStore:
                 cursor = db.execute("DELETE FROM api_keys WHERE id = ? AND owner_id = ?", (key_id, owner_id))
             return cursor.rowcount == 1
 
+class HostedModelMetadata:
+    metadata = {
+        "parameter_count": 0,
+        "training_bytes": 0,
+        "training_steps": 0,
+        "training_tokens_processed": 0
+    }
+
+    def list_models(self):
+        return [{"id": PUBLIC_MODEL, "object": "model", "owned_by": "configured_provider"}]
+
+
 class LuqMindHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -743,10 +755,13 @@ def main():
     if os.getenv("LUQMIND_BACKEND", "local").strip().lower() != "local":
         raise SystemExit("Only the independent local LuqMind backend is supported.")
     model_dir = os.getenv("LUQMIND_MODEL_DIR", "artifacts/luqmind")
-    try:
-        model = LocalModel(model_dir)
-    except Exception as exc:
-        raise SystemExit(f"Could not load local LuqMind model: {exc}") from exc
+    if chat_provider_configured():
+        model = HostedModelMetadata()
+    else:
+        try:
+            model = LocalModel(model_dir)
+        except Exception as exc:
+            raise SystemExit(f"Could not load local LuqMind model: {exc}") from exc
     host = os.getenv("LUQMIND_BIND_HOST", "127.0.0.1")
     port = int(os.getenv("LUQMIND_PORT", "8787"))
     if not 1 <= port <= 65535:
