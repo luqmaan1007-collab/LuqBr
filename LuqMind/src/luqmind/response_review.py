@@ -86,7 +86,7 @@ def response_issues(user_text, answer):
     prose = re.sub(r"(?s)```.*?```|https?://\S+", " ", answer)
     prose_words = re.findall(r"\b[\w-]+\b", prose.lower())
     words = prose_words
-    if re.search(r"\\b(?:from\\s+for|for\\s+from|for\\s+for|to\\s+to|the\\s+the|and\\s+and|but\\s+but|of\\s+of|with\\s+with|on\\s+on|in\\s+in|is\\s+is|are\\s+are)\\b", prose.lower()):
+    if re.search(r"\b(?:from\s+for|for\s+from|for\s+for|to\s+to|the\s+the|and\s+and|but\s+but|of\s+of|with\s+with|on\s+on|in\s+in|is\s+is|are\s+are)\b", prose.lower()):
         issues.append("broken_function_word_sequence")
     if len(words) >= 20:
         counts = {}
