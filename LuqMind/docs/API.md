@@ -1,53 +1,26 @@
 # LuqMind REST API
 
-LuqMind exposes an OpenAI-compatible REST API backed by its configured LuqMind model checkpoint. The API does not require an external model-provider key when the local checkpoint is available.
+LuqMind exposes an OpenAI-compatible REST API backed by its configured LuqMind checkpoint.
 
-## Start locally
+## Chat without an API key
 
-```bash
-cd LuqMind
-python -m pip install ".[train]"
-export LUQMIND_MODEL_DIR="artifacts/luqmind"
-export LUQMIND_ADMIN_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-luqmind-server
-```
-
-The server listens on `127.0.0.1:8787` by default.
-
-## Browser chat authentication
-
-The Studio creates a free browser session automatically. It uses these endpoints; users do not need to paste an API key into the chat UI:
-
-- `POST /auth/register` with `{"username":"...","password":"..."}`
-- `POST /auth/login` with the same fields
-- `GET /auth/me` with `Authorization: Bearer SESSION_TOKEN`
-
-Session tokens are accepted by the same protected API routes as generated app keys.
+The LuqMind web app creates a short-lived browser session automatically. Users do not paste API keys into the chat UI. The session is created with `POST /auth/register` and is stored in the browser. Normal chat uses that session token.
 
 ## REST API for games and apps
 
-External games and apps should use an app key in the `Authorization: Bearer YOUR_APP_KEY` header. App keys are for developer integrations, not ordinary browser chat. Create and revoke app keys using the admin-only key manager:
+External games and apps use a dedicated app key in the `Authorization: Bearer YOUR_APP_KEY` header. This is separate from ordinary chat sign-in and keeps public clients from sharing an administrator credential.
 
-- `GET /v1/keys`
-- `POST /v1/keys` with `{"name":"My game"}`
-- `DELETE /v1/keys/{id}`
-
-Key-management routes require the separate `LUQMIND_ADMIN_KEY`.
-
-## Endpoints
-
-- `GET /health` — public health check
-- `GET /v1/models` — model metadata
-- `POST /v1/chat/completions` — OpenAI-compatible chat completion
-- `POST /v1/agent/runs` — agent run; the model selects available tools and streams activity events
-- `GET /v1/plugins` — connected plugin status
-- `POST /v1/plugins/install`, `/connect`, `/disconnect` — plugin lifecycle
-- `POST /v1/3d/generate` and `POST /v1/3d/mesh` — 3D generation
-- `POST /v1/media/audio` — audio generation
-- `POST /v1/roblox/scene` — Roblox scene package generation
+- `GET /health`
 - `GET /v1/models`
+- `POST /v1/chat/completions`
+- `POST /v1/agent/runs`
+- `GET /v1/plugins`
+- `POST /v1/plugins/install`, `/connect`, `/disconnect`
+- `POST /v1/files` and `GET /v1/files/{id}`
+- `POST /v1/3d/mesh` and `POST /v1/3d/generate`
+- `POST /v1/media/audio`
 
-## Chat completion
+## Example
 
 ```bash
 curl "$LUQMIND_GATEWAY_URL/v1/chat/completions" \
@@ -56,31 +29,20 @@ curl "$LUQMIND_GATEWAY_URL/v1/chat/completions" \
   -d '{"model":"luqmind-v1","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-## Agent run
+For agent mode, call `/v1/agent/runs` with the same message array and `"stream": true`. The server streams tool activity and assistant text.
 
-Use the agent endpoint when you want LuqMind to decide which connected tools to call:
+## API keys and provider keys
 
-```bash
-curl -N "$LUQMIND_GATEWAY_URL/v1/agent/runs" \
-  -H "Authorization: Bearer $LUQMIND_APP_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"model":"luqmind-v1","stream":true,"messages":[{"role":"user","content":"Create a small platform game"}]}'
-```
+A LuqMind app key is required for external integrations so a random website cannot consume your hosted model or access another user's workspace. It is not required for ordinary chat in the LuqMind web app. The admin key is only for key management and must never be shipped to a game or browser client.
 
-The stream emits `run.started`, `tool.started`, `tool.completed`, `tool.failed`, `assistant.delta`, and `run.completed` events.
+Third-party provider keys are optional integrations. Text inference uses the configured LuqMind checkpoint. Image, video, audio, or vision capabilities that do not have a bundled local model need an explicitly configured provider; the app must report that limitation instead of pretending generation happened.
 
-## Provider keys
+## Roblox and plugins
 
-Basic local text chat uses the local LuqMind checkpoint and does not need a third-party provider key. Some optional capabilities, such as hosted image, video, audio, or vision generation, may require a configured provider. A provider key is needed only for that provider-backed capability; it is not the same as the user's LuqMind app key.
+Roblox is a connected capability, not a standalone chat page. Roblox-specific tools should be exposed to the agent only while the Roblox Studio bridge is connected. The user asks for an action in chat; the agent selects the connected tool. The Studio bridge still requires installation in Roblox Studio and the required Studio permissions.
 
-## Temporary GitHub Actions gateway
+## Model limitations
 
-The Actions gateway is temporary. Its URL and local database disappear when the hosted runner ends. Do not treat it as permanent production hosting.
+The current checkpoint is a small experimental byte-level transformer. It is not comparable to ChatGPT or Claude, and it may fail to follow instructions or maintain language reliably. A language prompt helps guide it but cannot replace multilingual instruction tuning and evaluation. The 4T-parameter and 2T-token figures are research targets, not achieved metrics.
 
-## Security
-
-Never put `LUQMIND_ADMIN_KEY` in a frontend bundle or public source control. Use per-app bearer keys for external clients and keep them on a trusted backend. Browser sessions are intended for Studio use. A public deployment should use HTTPS, rate limits, origin restrictions, and persistent storage.
-
-## Model status
-
-The current checkpoint is a small experimental byte-level transformer. The large parameter and token counts shown as research targets are not achieved model metrics. Tool execution is agent orchestration around the model; it does not mean the underlying checkpoint is a large frontier model.
+The GitHub Actions gateway is temporary and is not permanent production hosting.
