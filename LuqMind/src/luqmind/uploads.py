@@ -80,7 +80,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
     safe_ext = ext[:12] if ext else ".bin"
     target = folder / (upload_id + safe_ext)
     target.write_bytes(data)
-    kind = "image" if detected.startswith("image/") else "pdf" if ext == ".pdf" else "excel" if ext in {".xlsx", ".xlsm"} else "text"
+    kind = "image" if detected.startswith("image/") else "pdf" if ext == ".pdf" else "excel" if ext in {".xlsx", ".xlsm"} else "word" if ext == ".docx" else "presentation" if ext == ".pptx" else "text"
     result = {"id": upload_id, "filename": safe_name, "mime_type": detected, "bytes": len(data), "kind": kind, "download": "/v1/uploads/" + upload_id, "review": review}
     if ext in TEXT_EXTENSIONS or detected.startswith("text/") or detected in {"application/json", "application/xml"}:
         try:
