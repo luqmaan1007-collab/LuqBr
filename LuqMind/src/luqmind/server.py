@@ -342,7 +342,11 @@ class Handler(BaseHTTPRequestHandler):
                     model_result.pop("audio_base64", None)
                     model_result["audio_ready"] = True
                 tool_context.append({"tool": name, "result": model_result})
-                if name == "project_write_file":\n                    needs_validation = True\n                elif name == "project_validate":\n                    needs_validation = False\n                    validation_failed = not bool(model_result.get("valid", False)) if isinstance(model_result, dict) else True\n                history.append({"role": "assistant", "content": json.dumps(decision, ensure_ascii=False)})
+                if name == "project_write_file":
+                    needs_validation = True
+                elif name == "project_validate":
+                    needs_validation = False
+                    validation_failed = not bool(model_result.get("valid", False)) if isinstance(model_result, dict) else True
                 history.append({"role": "user", "content": "Tool result for " + name + ": " + json.dumps(model_result, ensure_ascii=False)[:12000] + ". Decide the next useful action."})
                 self._event("tool.completed", {"name": name, "step": step + 1, "status": "completed", "result": structured})
             except Exception as exc:
