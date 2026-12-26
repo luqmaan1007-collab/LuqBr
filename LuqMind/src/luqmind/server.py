@@ -18,7 +18,7 @@ from .workspace import workspace_root, read_file
 from .auth import AuthStore
 from .sandbox import MiniSandbox
 from .uploads import save_upload
-from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, generate_3d, stream_chat, chat_provider_configured
+from .providers import provider_status, analyze_image, generate_image, generate_video, generate_audio, stream_chat, chat_provider_configured
 from .roblox_permissions import permission_status, execute_luau, set_user_permission
 from . import plugin_registry
 from .plugins import plugin_tools
