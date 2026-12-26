@@ -100,6 +100,10 @@ def review_file(filename, data):
         issues.append("invalid_png_signature")
     if ext in {".jpg", ".jpeg"} and not data.startswith(b"\xff\xd8\xff"):
         issues.append("invalid_jpeg_signature")
+    if ext == ".webp" and (len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WEBP"):
+        issues.append("invalid_webp_signature")
+    if ext == ".gif" and not data.startswith((b"GIF87a", b"GIF89a")):
+        issues.append("invalid_gif_signature")
     if ext == ".zip":
         try:
             with zipfile.ZipFile(BytesIO(data)) as archive:
