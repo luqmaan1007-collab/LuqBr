@@ -40,7 +40,7 @@ jobs:
           npm run build
           mkdir -p dist/legacy
           cp ../site/index.html dist/legacy/index.html
-          if [ -f ../site/gateway.json ]; then cp ../site/gateway.json dist/legacy/gateway.json; fi
+          if [ -f ../site/gateway.json ]; then cp ../site/gateway.json dist/gateway.json; cp ../site/gateway.json dist/legacy/gateway.json; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
