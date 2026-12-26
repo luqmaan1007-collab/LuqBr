@@ -1,51 +1,84 @@
-import {useEffect,useState} from "react"
-import {Activity,MessageSquare,Plug,Send,ShieldCheck,Sparkles,WandSparkles,Code2} from "lucide-react"
-import {Button} from "../components/ui/button"
-import {Card,CardContent,CardHeader,CardTitle} from "../components/ui/card"
-import {Textarea} from "../components/ui/textarea"
+import {useEffect,useRef,useState} from "react"
+import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
+
+type Artifact={name:string,url?:string,kind:string,html?:string}
+type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[]}
+type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
+
+const makeId=()=>crypto.randomUUID()
+const initial:Message={id:"welcome",role:"assistant",content:"Hey! I'm LuqMind. What would you like to make or figure out?"}
+
+function findArtifacts(value:any,gateway:string):Artifact[]{
+ const found:Artifact[]=[]
+ const visit=(item:any)=>{
+  if(!item||typeof item!=="object")return
+  const url=typeof item.download==="string"?item.download:typeof item.url==="string"&&item.url.startsWith("/v1/files/")?item.url:""
+  if(url){
+   const name=String(item.filename||item.name||item.path||"Generated file")
+   const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
+   found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.html==="string"?item.html:undefined})
+  }
+  if(typeof item.html==="string"&&!url)found.push({name:String(item.filename||"Preview.html"),kind:"html",html:item.html})
+  if(Array.isArray(item))item.forEach(visit)
+  else Object.values(item).forEach(visit)
+ }
+ visit(value)
+ return found.filter((item,index)=>found.findIndex(other=>other.url===item.url&&other.name===item.name)===index).slice(0,8)
+}
 
 export function StudioPage(){
  const [gateway,setGateway]=useState("")
  const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
+ const [status,setStatus]=useState("Connecting")
+ const [messages,setMessages]=useState<Message[]>([initial])
  const [prompt,setPrompt]=useState("")
- const [answer,setAnswer]=useState("")
- const [status,setStatus]=useState("Connecting…")
- const [streaming,setStreaming]=useState(false)
- const [tools,setTools]=useState<string[]>([])
+ const [busy,setBusy]=useState(false)
+ const [activity,setActivity]=useState<string[]>([])
+ const [plugins,setPlugins]=useState<Plugin[]>([])
+ const [pluginsOpen,setPluginsOpen]=useState(false)
+ const [preview,setPreview]=useState<Artifact|null>(null)
+ const [mobileMenu,setMobileMenu]=useState(false)
+ const endRef=useRef<HTMLDivElement>(null)
+ const inputRef=useRef<HTMLTextAreaElement>(null)
 
  async function discover(){
-  const saved=localStorage.getItem("luqmind_gateway")
-  const candidates=[saved,window.location.origin,"http://127.0.0.1:8787"].filter(Boolean) as string[]
+  const candidates=[localStorage.getItem("luqmind_gateway"),window.location.origin,"http://127.0.0.1:8787"].filter(Boolean) as string[]
   for(const raw of [...new Set(candidates)]){
    const candidate=raw.replace(/\/$/,"")
-   try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Connected");return}}catch{}
+   try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}catch{}
   }
-  try{
-   const response=await fetch("./gateway.json",{cache:"no-store"})
-   if(response.ok){const config=await response.json();if(typeof config.url==="string"&&config.url.startsWith("https://")){const candidate=config.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Connected");return}}}
-  }catch{}
+  try{const response=await fetch("./gateway.json",{cache:"no-store"});if(response.ok){const data=await response.json();if(typeof data.url==="string"){const candidate=data.url.replace(/\/$/,"");const health=await fetch(candidate+"/health",{signal:AbortSignal.timeout(4000)});if(health.ok){setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus("Ready");return}}}}catch{}
   setStatus("Gateway offline")
  }
  async function ensureSession(){
   const saved=localStorage.getItem("luqmind_token")
-  if(saved){setToken(saved);return saved}
+  if(saved)return saved
   const username="guest"+crypto.randomUUID().replace(/-/g,"").slice(0,12)
   const password=crypto.randomUUID()+crypto.randomUUID()
   const response=await fetch(gateway+"/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})})
-  if(!response.ok)throw Error("Could not create your free LuqMind session ("+response.status+")")
+  if(!response.ok)throw Error("Could not start your free LuqMind session ("+response.status+").")
   const data=await response.json()
-  localStorage.setItem("luqmind_token",data.token)
-  setToken(data.token)
-  return data.token
+  localStorage.setItem("luqmind_token",data.token);setToken(data.token);return data.token
+ }
+ async function loadPlugins(auth=token){
+  if(!gateway||!auth)return
+  try{const response=await fetch(gateway+"/v1/plugins",{headers:{Authorization:"Bearer "+auth}});if(response.ok){const data=await response.json();setPlugins(data.plugins||[])}}catch{}
  }
  useEffect(()=>{void discover()},[])
+ useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(){
-  if(!gateway||!prompt.trim()||streaming)return
-  setStreaming(true);setAnswer("");setTools([])
+  const text=prompt.trim()
+  if(!text||busy||!gateway)return
+  setPrompt("");setBusy(true);setActivity([])
+  const user:Message={id:makeId(),role:"user",content:text}
+  const assistant:Message={id:makeId(),role:"assistant",content:"",artifacts:[]}
+  const next=[...messages,user,assistant]
+  setMessages(next)
   try{
-   const authToken=token||await ensureSession()
-   const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+authToken},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"user",content:prompt}],stream:true,max_tokens:512})})
-   if(!response.ok||!response.body)throw Error("LuqMind request failed: "+response.status+" "+(await response.text()).slice(0,300))
+   const auth=token||await ensureSession()
+   const conversation=next.filter(item=>item.id!=="welcome"||messages.length>1).map(item=>({role:item.role,content:item.content})).filter(item=>item.content)
+   const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({model:"luqmind-v1",messages:[{role:"system",content:"Reply in the same language as the latest user message. Never randomly switch languages. Use tools yourself when needed; do not ask the user to operate tools."},...conversation],stream:true,max_tokens:512})})
+   if(!response.ok||!response.body)throw Error("Request failed ("+response.status+"): "+(await response.text()).slice(0,300))
    const reader=response.body.getReader(),decoder=new TextDecoder()
    let buffer=""
    while(true){
@@ -60,40 +93,73 @@ export function StudioPage(){
       const raw=line.slice(5).trim();if(!raw||raw==="[DONE]")continue
       try{
        const data=JSON.parse(raw)
-       if(eventName==="assistant.delta")setAnswer(current=>current+(data.content||""))
-       if(eventName==="tool.started")setTools(current=>[...current,"Using "+data.name])
-       if(eventName==="tool.completed")setTools(current=>[...current,"Finished "+data.name])
-       if(eventName==="tool.failed")setTools(current=>[...current,"Tool failed: "+data.name])
-       if(data.choices?.[0]?.delta?.content)setAnswer(current=>current+data.choices[0].delta.content)
+       if(eventName==="assistant.delta"||data.choices?.[0]?.delta?.content){
+        const piece=data.content||data.choices?.[0]?.delta?.content||""
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+piece}:item))
+       }
+       if(eventName==="tool.started")setActivity(current=>[...current,"Using "+data.name])
+       if(eventName==="tool.completed"){
+        setActivity(current=>[...current,"Completed "+data.name])
+        const artifacts=findArtifacts(data.result||{},gateway)
+        if(artifacts.length)setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),...artifacts]}:item))
+       }
+       if(eventName==="tool.failed")setActivity(current=>[...current,"Could not use "+data.name+": "+(data.message||"tool error")])
+       if(eventName==="agent.plan_failed")setActivity(current=>[...current,"Agent planning issue: "+data.reason])
       }catch{}
      }
     }
    }
-  }catch(error){setAnswer(error instanceof Error?error.message:String(error))}
-  finally{setStreaming(false)}
+   setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:"I couldn't produce a response. The current model may not have followed the agent instruction format."}:item))
+  }catch(error){setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:error instanceof Error?error.message:String(error)}:item))}
+  finally{setBusy(false);inputRef.current?.focus()}
  }
- return <div className="studio-shell">
-  <aside className="sidebar">
-   <div className="brand"><div className="brand-mark"><Sparkles size={18}/></div><div><strong>LuqMind</strong><span>AI WORKSPACE</span></div></div>
-   <div className="workspace-label">WORKSPACE</div>
-   <nav><button className="nav-item active"><MessageSquare size={17}/>Chat</button><button className="nav-item" onClick={()=>window.open(gateway+"/v1/plugins","_blank")}><Plug size={17}/>Connected tools</button><button className="nav-item" onClick={()=>window.open("https://github.com/luqmaan1007-collab/LuqBr/tree/feat/luqmind-v1-runtime/LuqMind/docs","_blank")}><Code2 size={17}/>REST API docs</button></nav>
-   <div className="sidebar-bottom"><span className={status==="Connected"?"status-dot":"status-dot offline"}/>{status}</div>
+ async function downloadArtifact(item:Artifact){
+  if(item.html){setPreview(item);return}
+  if(!item.url)return
+  try{const response=await fetch(item.url,{headers:{Authorization:"Bearer "+token}});if(!response.ok)throw Error("Download failed")
+   const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement("a")
+   anchor.href=url;anchor.download=item.name;anchor.click();URL.revokeObjectURL(url)
+  }catch{window.open(item.url,"_blank","noopener")}
+ }
+ async function connectRoblox(){
+  const auth=token||await ensureSession()
+  const result=await fetch(gateway+"/v1/plugins/roblox-studio-bridge.zip",{headers:{Authorization:"Bearer "+auth}})
+  if(!result.ok)throw Error("Could not download Roblox bridge")
+  const blob=await result.blob(),url=URL.createObjectURL(blob),a=document.createElement("a")
+  a.href=url;a.download="LuqMind-Roblox-Studio-Bridge.zip";a.click();URL.revokeObjectURL(url)
+ }
+ function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
+ function openPlugins(){setPluginsOpen(true);void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
+ return <div className="app-shell">
+  <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
+   <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
+   <button className="new-chat" onClick={newChat}><Plus size={17}/> New chat</button>
+   <div className="side-section">WORKSPACE</div>
+   <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button>
+   <a className="side-link" href="https://github.com/luqmaan1007-collab/LuqBr/blob/feat/luqmind-v1-runtime/LuqMind/docs/API.md" target="_blank" rel="noreferrer"><Code2 size={16}/> REST API</a>
+   <div className="side-spacer"/>
+   <div className="side-status"><i className={status==="Ready"?"online":""}/>{status==="Ready"?"LuqMind is ready":status}</div>
+   <div className="side-foot">LuqMind · experimental model</div>
   </aside>
-  <main className="main-panel">
-   <header className="topbar"><div><span className="eyebrow">YOUR AI AGENT</span><h1>Tell LuqMind what to do.</h1></div><div className="top-actions"><span className="connection-label"><span className={status==="Connected"?"status-dot":"status-dot offline"}/>{status}</span><Button variant="outline" size="sm" onClick={discover}><Activity size={15}/> Refresh</Button></div></header>
-   <div className="content-grid">
-    <section className="chat-column">
-     <div className="welcome"><div className="welcome-icon"><WandSparkles size={22}/></div><h2>One chat. Every connected capability.</h2><p>Ask naturally. LuqMind decides whether to write code, create 3D assets, generate sound, or use a connected plugin.</p></div>
-     <Card className="composer-card"><CardContent className="composer-content"><Textarea value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Build a game, create a 3D model, make sound, or use a connected tool…"/><div className="composer-footer"><span><Sparkles size={14}/> Agent mode · tools selected automatically</span><Button onClick={send} disabled={streaming||!prompt.trim()||!gateway}>{streaming?"Working…":"Send"}<Send size={15}/></Button></div></CardContent></Card>
-     {tools.length>0&&<Card className="answer-card"><CardHeader><CardTitle><Activity size={16}/> Agent activity</CardTitle></CardHeader><CardContent><div className="answer-text">{tools.map((item,index)=><div key={index}>{item}</div>)}</div></CardContent></Card>}
-     {answer&&<Card className="answer-card"><CardHeader><CardTitle><Sparkles size={16}/> LuqMind</CardTitle></CardHeader><CardContent><div className="answer-text">{answer}{streaming?<span className="cursor">▋</span>:null}</div></CardContent></Card>}
-    </section>
-    <aside className="right-column">
-     <Card><CardHeader><CardTitle>Ready to use</CardTitle></CardHeader><CardContent><div className="status-row"><span className={status==="Connected"?"status-dot":"status-dot offline"}/>{status}</div><p className="microcopy">No API key needed for chat. LuqMind creates a free private browser session automatically. API keys are only for external apps and game integrations.</p><Button variant="secondary" className="w-full" onClick={discover}>Reconnect</Button></CardContent></Card>
-     <Card><CardHeader><CardTitle>How tools work</CardTitle></CardHeader><CardContent className="stats"><div><span>3D & sound</span><strong>Ask in chat</strong></div><div><span>Roblox</span><strong>Only when bridged</strong></div><div><span>Agent</span><strong>Chooses tools</strong></div><div><span>REST API</span><strong>For your apps</strong></div></CardContent></Card>
-    </aside>
-   </div>
-   <footer className="footer"><span><ShieldCheck size={14}/> Session token stays in this browser.</span><span><Activity size={14}/> LuqMind · Agent workspace</span></footer>
+  {mobileMenu&&<button className="mobile-backdrop" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
+  <main className="chat-app">
+   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button></div></header>
+   <section className="conversation">
+    {messages.length===1&&<div className="hero"><div className="hero-mark"><Sparkles size={25}/></div><h1>What can I help you with?</h1><p>Ask naturally. I'll choose the tools I need.</p><div className="suggestions"><button onClick={()=>setPrompt("Build me a responsive website and show me a preview.")}><FileCode2 size={16}/> Build a website</button><button onClick={()=>setPrompt("Create a 3D low-poly character model.")}><Sparkles size={16}/> Create a 3D model</button><button onClick={()=>setPrompt("Help me build a game with sound effects.")}><Activity size={16}/> Make a game</button></div></div>}
+    <div className="messages">
+     {messages.slice(messages.length===1?1:1).map(message=><article className={"message "+message.role} key={message.id}>
+      <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
+      <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>
+       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta"><b>{item.name}</b><span>{item.kind==="html"?"HTML preview":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button></div>)}
+      </div>
+     </article>)}
+    </div>
+    {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-3).map((item,index)=><div key={index}>{item}</div>)}</div></div>}
+    <div ref={endRef}/>
+   </section>
+   <footer className="composer-wrap"><div className="composer"><textarea ref={inputRef} value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Message LuqMind…" rows={1}/><div className="composer-tools"><span><Paperclip size={15}/> <span>Tools are selected automatically</span></span><button className="send-button" onClick={()=>void send()} disabled={busy||!prompt.trim()||status!=="Ready"} aria-label="Send message">{busy?<Square size={15}/>:<ArrowUp size={18}/>}</button></div></div><p className="composer-note">LuqMind can make mistakes. Check important information.</p></footer>
   </main>
+  {pluginsOpen&&<div className="modal-backdrop" onClick={()=>setPluginsOpen(false)}><section className="plugins-modal" onClick={event=>event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">EXTEND LUQMIND</span><h2>Connected plugins</h2></div><button className="icon-btn" onClick={()=>setPluginsOpen(false)}><X size={18}/></button></div><p className="modal-copy">LuqMind only sees tools from plugins you connect. Roblox is not a chat destination or separate workspace.</p><div className="plugin-row"><div className="plugin-symbol"><Plug size={18}/></div><div className="plugin-copy"><b>Roblox Studio Bridge</b><span>Install the bridge plugin in Roblox Studio. LuqMind can then use its connected tools when you ask.</span></div><button className="plugin-action" onClick={()=>void connectRoblox().catch(error=>alert(String(error)))}><Download size={14}/> Get bridge</button></div>{plugins.filter(plugin=>plugin.id!=="roblox-studio-bridge").map(plugin=><div className="plugin-row" key={plugin.id}><div className="plugin-symbol"><Plug size={18}/></div><div className="plugin-copy"><b>{plugin.name}</b><span>{plugin.description}</span></div><span className={plugin.connected?"plugin-connected":"plugin-disconnected"}>{plugin.connected?"Connected":"Not connected"}</span></div>)}<div className="modal-bottom"><button className="secondary-button" onClick={()=>void loadPlugins()}>Refresh connections</button><button className="primary-button" onClick={()=>setPluginsOpen(false)}>Done</button></div></section></div>}
+  {preview&&<div className="preview-backdrop"><div className="preview-window"><div className="preview-title"><b>{preview.name}</b><button className="icon-btn" onClick={()=>setPreview(null)}><X size={17}/></button></div><iframe title="HTML artifact preview" sandbox="allow-scripts" srcDoc={preview.html||"<p>No inline HTML preview was included. Download the generated artifact to open it.</p>"}/></div></div>}
  </div>
 }
