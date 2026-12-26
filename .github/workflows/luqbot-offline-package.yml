@@ -1,0 +1,167 @@
+name: Build LuqBot Offline ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      training_steps:
+        description: CPU training steps for the bundled experimental local model
+        required: true
+        default: "700"
+  push:
+    branches:
+      - feat/luqmind-v1-runtime
+    paths:
+      - "LuqMind/**"
+      - ".github/workflows/luqbot-offline-package.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqbot-offline-package
+  cancel-in-progress: true
+
+jobs:
+  package-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: LuqMind
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install CPU PyTorch and LuqMind runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install .
+      - name: Train the bundled local checkpoint
+        env:
+          TRAINING_STEPS: ${{ github.event.inputs.training_steps || '700' }}
+        run: |
+          case "$TRAINING_STEPS" in
+            ''|*[!0-9]*) echo "training_steps must be an integer." >&2; exit 1 ;;
+          esac
+          if [ "$TRAINING_STEPS" -lt 2 ] || [ "$TRAINING_STEPS" -gt 10000 ]; then
+            echo "training_steps must be between 2 and 10000." >&2
+            exit 1
+          fi
+          python training/train_luqmind.py --steps "$TRAINING_STEPS" --output artifacts/luqmind
+          test -s artifacts/luqmind/model.pt
+          test -s artifacts/luqmind/model.json
+      - name: Build no-login offline Studio
+        working-directory: LuqMind/studio
+        env:
+          VITE_LUQMIND_OFFLINE: "1"
+        run: |
+          npm install
+          npm run build
+      - name: Prepare offline bundle and dependency wheelhouse
+        working-directory: LuqMind
+        run: |
+          set -euxo pipefail
+          ROOT="$PWD"
+          BUNDLE="$ROOT/LuqBot-Offline"
+          mkdir -p "$BUNDLE/LuqMind" "$BUNDLE/studio" "$BUNDLE/models/luqmind" "$BUNDLE/wheelhouse" "$BUNDLE/data"
+          cp -R src "$BUNDLE/LuqMind/src"
+          cp pyproject.toml README.md "$BUNDLE/LuqMind/"
+          cp -R artifacts/luqmind/. "$BUNDLE/models/luqmind/"
+          cp -R studio/dist/. "$BUNDLE/studio/"
+          python -m pip download --dest "$BUNDLE/wheelhouse" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple ".[train]"
+          cat > "$BUNDLE/install-offline.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          ROOT="$(cd "$(dirname "$0")" && pwd)"
+          python3 --version
+          python3 -m venv "$ROOT/.venv"
+          "$ROOT/.venv/bin/python" -m pip install --no-index --find-links "$ROOT/wheelhouse" "$ROOT/LuqMind[train]"
+          echo "LuqBot Offline dependencies installed."
+          SH
+          cat > "$BUNDLE/start-offline.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          ROOT="$(cd "$(dirname "$0")" && pwd)"
+          if [ ! -x "$ROOT/.venv/bin/python" ]; then
+            echo "Run ./install-offline.sh once before starting LuqBot." >&2
+            exit 1
+          fi
+          export LUQMIND_BACKEND=local
+          export LUQMIND_OFFLINE_NO_AUTH=1
+          export LUQMIND_ADMIN_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          export LUQMIND_BIND_HOST=127.0.0.1
+          export LUQMIND_PORT=8787
+          export LUQMIND_MODEL_DIR="$ROOT/models/luqmind"
+          export LUQMIND_KEYS_PATH="$ROOT/data/api_keys.sqlite3"
+          export LUQMIND_AUTH_PATH="$ROOT/data/accounts.sqlite3"
+          export LUQMIND_MODEL_LIBRARY="$ROOT/data/models"
+          export LUQMIND_UPLOAD_DIR="$ROOT/data/uploads"
+          export LUQMIND_SANDBOX_DIR="$ROOT/data/sandbox"
+          export LUQMIND_CORS_ORIGINS="http://127.0.0.1:4173,http://localhost:4173"
+          "$ROOT/.venv/bin/python" -m luqmind.server > "$ROOT/data/server.log" 2>&1 &
+          API_PID=$!
+          "$ROOT/.venv/bin/python" -m http.server 4173 --bind 127.0.0.1 --directory "$ROOT/studio" > "$ROOT/data/web.log" 2>&1 &
+          WEB_PID=$!
+          cleanup() {
+            kill "$WEB_PID" "$API_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT INT TERM
+          READY=0
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              cat "$ROOT/data/server.log" >&2
+              exit 1
+            fi
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then READY=1; break; fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat "$ROOT/data/server.log" >&2
+            echo "LuqMind API did not become ready." >&2
+            exit 1
+          fi
+          echo "LuqBot Offline is running at http://127.0.0.1:4173"
+          echo "Close this terminal or press Ctrl+C to stop."
+          wait "$WEB_PID"
+          SH
+          cat > "$BUNDLE/README-OFFLINE.txt" <<'TXT'
+          LUQBOT OFFLINE
+
+          This is a Linux x86_64 offline bundle. It includes the LuqMind Studio
+          web app, local Python API, CPU PyTorch wheels, and an experimental
+          LuqMind checkpoint trained by this workflow.
+
+          FIRST RUN (internet is not needed):
+            chmod +x install-offline.sh start-offline.sh
+            ./install-offline.sh
+            ./start-offline.sh
+            Open http://127.0.0.1:4173
+
+          No account, login, API key, or external inference provider is used.
+          The API binds to localhost only. Do not expose this no-login mode to
+          a LAN or public network.
+
+          The included checkpoint is a small experimental starter model, not a
+          frontier-quality assistant. Training steps are configurable in the
+          GitHub Actions workflow. The app and runtime work offline after
+          installation; optional remote plugins and web-connected features do
+          not.
+
+          Uploaded models and user data are stored under ./data.
+          TXT
+          chmod +x "$BUNDLE/install-offline.sh" "$BUNDLE/start-offline.sh"
+          cd "$ROOT"
+          zip -qr LuqBot-Offline-Linux-x86_64.zip LuqBot-Offline
+          ls -lh LuqBot-Offline-Linux-x86_64.zip
+      - name: Upload downloadable offline ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuqBot-Offline-Linux-x86_64
+          path: LuqMind/LuqBot-Offline-Linux-x86_64.zip
+          if-no-files-found: error
+          retention-days: 30
