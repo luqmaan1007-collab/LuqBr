@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-USER_AGENT = "LuqMind/1.1 (https://github.com/luqmaan1007-collab/LuqBr; contact via GitHub issues)"
+USER_AGENT = "LuqMind/1.2 (https://github.com/luqmaan1007-collab/LuqBr; contact via GitHub issues)"
 DEFAULT_LANGUAGES = ("en", "sv", "es", "fr", "de", "pt", "it", "nl", "ar", "zh")
 DEFAULT_TOPICS = ("grammar", "syntax", "language", "linguistics", "morphology", "phonology", "semantics", "writing_system")
 LOCALIZED_TOPICS = {
@@ -23,17 +23,45 @@ LOCALIZED_TOPICS = {
     "ar": {"grammar": "قواعد اللغة", "syntax": "النحو", "language": "لغة", "linguistics": "علم اللغة", "morphology": "الصرف", "phonology": "علم الأصوات", "semantics": "علم الدلالة", "writing_system": "نظام الكتابة"},
     "zh": {"grammar": "语法", "syntax": "句法", "language": "语言", "linguistics": "语言学", "morphology": "形态学", "phonology": "音系学", "semantics": "语义学", "writing_system": "文字系统"},
 }
+LANGUAGE_NAMES = {
+    "en": "English", "sv": "Swedish", "es": "Spanish", "fr": "French",
+    "de": "German", "pt": "Portuguese", "it": "Italian", "nl": "Dutch",
+    "ar": "Arabic", "zh": "Chinese",
+}
+PROMPTS = {
+    "en": ("Explain {title} clearly and accurately. Give a short definition and important details.",
+          "You are LuqMind. Answer naturally and grammatically in English. Keep the user's language. Do not invent facts."),
+    "sv": ("Förklara {title} tydligt och korrekt. Ge en kort definition och viktiga detaljer.",
+          "Du är LuqMind. Svara naturligt och grammatiskt på svenska. Behåll användarens språk och hitta inte på fakta."),
+    "es": ("Explica {title} de forma clara y precisa. Da una definición breve y los detalles importantes.",
+          "Eres LuqMind. Responde de forma natural y gramatical en español. Mantén el idioma del usuario y no inventes datos."),
+    "fr": ("Explique {title} clairement et avec précision. Donne une courte définition et les détails importants.",
+          "Tu es LuqMind. Réponds naturellement et correctement en français. Garde la langue de l'utilisateur et n'invente pas de faits."),
+    "de": ("Erkläre {title} klar und korrekt. Gib eine kurze Definition und die wichtigsten Einzelheiten.",
+          "Du bist LuqMind. Antworte natürlich und grammatikalisch korrekt auf Deutsch. Behalte die Sprache des Nutzers bei und erfinde keine Fakten."),
+    "pt": ("Explique {title} de forma clara e precisa. Dê uma definição breve e os detalhes importantes.",
+          "Você é LuqMind. Responda de forma natural e gramatical em português. Mantenha o idioma do usuário e não invente fatos."),
+    "it": ("Spiega {title} in modo chiaro e accurato. Fornisci una breve definizione e i dettagli importanti.",
+          "Sei LuqMind. Rispondi in italiano in modo naturale e grammaticalmente corretto. Mantieni la lingua dell'utente e non inventare fatti."),
+    "nl": ("Leg {title} duidelijk en nauwkeurig uit. Geef een korte definitie en de belangrijkste details.",
+          "Je bent LuqMind. Antwoord natuurlijk en grammaticaal correct in het Nederlands. Behoud de taal van de gebruiker en verzin geen feiten."),
+    "ar": ("اشرح {title} بوضوح ودقة. قدّم تعريفًا موجزًا والتفاصيل المهمة.",
+          "أنت LuqMind. أجب باللغة العربية بصورة طبيعية وسليمة نحويًا. حافظ على لغة المستخدم ولا تختلق الحقائق."),
+    "zh": ("请清楚准确地解释{title}。给出简短定义和重要细节。",
+          "你是 LuqMind。请使用自然、通顺的中文回答。保持用户使用的语言，不要编造事实。"),
+}
 _LAST_REQUEST_AT = 0.0
+_MIN_REQUEST_INTERVAL = 2.0
 
-def _request_json(url, attempts=6):
+def _request_json(url, attempts=7):
     global _LAST_REQUEST_AT
     for attempt in range(attempts):
-        wait = 0.4 - (time.monotonic() - _LAST_REQUEST_AT)
+        wait = _MIN_REQUEST_INTERVAL - (time.monotonic() - _LAST_REQUEST_AT)
         if wait > 0:
             time.sleep(wait)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=45) as response:
                 _LAST_REQUEST_AT = time.monotonic()
                 payload = json.loads(response.read(8_000_000).decode("utf-8"))
                 if payload.get("error", {}).get("code") == "maxlag":
@@ -45,15 +73,21 @@ def _request_json(url, attempts=6):
                 raise
             retry_after = exc.headers.get("Retry-After")
             try:
-                delay = float(retry_after) if retry_after else 5.0 * (2 ** attempt)
+                delay = float(retry_after) if retry_after else min(30.0 * (2 ** attempt), 900.0)
             except ValueError:
                 parsed = email.utils.parsedate_to_datetime(retry_after)
-                delay = max(5.0, parsed.timestamp() - time.time())
-            time.sleep(min(max(delay, 5.0), 180.0))
+                delay = max(30.0, parsed.timestamp() - time.time())
+            delay = min(max(delay, 30.0), 900.0)
+            print(json.dumps({"event": "wikipedia_rate_limited", "retry_after_seconds": delay, "attempt": attempt + 1}), flush=True)
+            time.sleep(delay + random.uniform(0, min(5.0, delay * 0.1)))
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(min(10.0 * (2 ** attempt), 300.0))
         except RuntimeError as exc:
             if "maxlag" not in str(exc) or attempt == attempts - 1:
                 raise
-            time.sleep(min(5.0 * (2 ** attempt), 180.0))
+            time.sleep(min(30.0 * (2 ** attempt), 900.0))
     raise RuntimeError("Wikipedia request retries exhausted")
 
 def fetch_topic_pages(language, topic, limit=1):
@@ -93,10 +127,19 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
     missing_languages = []
     for language in languages:
         pages = {}
+        cache_dir = root / ".cache" / language
+        cache_dir.mkdir(parents=True, exist_ok=True)
         for topic in topics:
+            cache_file = cache_dir / (topic + ".json")
             try:
-                localized_topic = LOCALIZED_TOPICS.get(language, {}).get(topic, topic)
-                for page in fetch_topic_pages(language, localized_topic, pages_per_topic):
+                if cache_file.is_file():
+                    cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                    fetched = cached if isinstance(cached, list) else []
+                else:
+                    localized_topic = LOCALIZED_TOPICS.get(language, {}).get(topic, topic)
+                    fetched = fetch_topic_pages(language, localized_topic, pages_per_topic)
+                    cache_file.write_text(json.dumps(fetched, ensure_ascii=False), encoding="utf-8")
+                for page in fetched:
                     page["topic"] = topic
                     pages[page["url"]] = page
             except Exception as exc:
@@ -108,16 +151,18 @@ def build_corpus(output_dir, languages=DEFAULT_LANGUAGES, topics=DEFAULT_TOPICS,
         target = root / language / "multilingual.jsonl"
         target.parent.mkdir(parents=True, exist_ok=True)
         records = []
+        prompt_template, system_prompt = PROMPTS.get(language, PROMPTS["en"])
+        language_name = LANGUAGE_NAMES.get(language, language)
         for page in pages.values():
-            prompt = f"Explain {page['title']} clearly and accurately in {language}. Give a short definition and important details."
+            prompt = prompt_template.format(title=page["title"])
             records.append({"messages": [
-                {"role": "system", "content": f"You are LuqMind. Respond naturally and grammatically in {language}. Preserve the language of the user's question. Do not invent facts."},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
                 {"role": "assistant", "content": page["text"] + f"\nSource: {page['url']}"}
             ]})
             manifest.append({key: page[key] for key in ("language", "topic", "title", "url")})
         target.write_text("\n".join(json.dumps(record, ensure_ascii=False) for record in records) + "\n", encoding="utf-8")
-        print(json.dumps({"language": language, "articles": len(pages), "bytes": target.stat().st_size}), flush=True)
+        print(json.dumps({"language": language, "language_name": language_name, "articles": len(pages), "training_examples": len(records), "bytes": target.stat().st_size}), flush=True)
     manifest_path = root / "sources.json"
     manifest_path.write_text(json.dumps({
         "source": "Wikipedia via the public MediaWiki Action API",
