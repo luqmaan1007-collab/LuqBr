@@ -206,6 +206,19 @@ def _request_mcp(connection, method, params, request_id=2):
         raise RuntimeError(str(result["error"].get("message", "Remote MCP error")))
     return result.get("result", {}), session_id
 
+def _notify_mcp(connection, method, params):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if connection.get("token"):
+        headers["Authorization"] = "Bearer " + connection["token"]
+    if connection.get("session_id"):
+        headers["Mcp-Session-Id"] = connection["session_id"]
+    payload = {"jsonrpc": "2.0", "method": method, "params": params}
+    request = Request(connection["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
+    with urlopen(request, timeout=20) as response:
+        session_id = response.headers.get("Mcp-Session-Id")
+        response.read(100_000)
+    return session_id or connection.get("session_id")
+
 def connect(plugin_id, url, token=""):
     plugin_id = _valid_id(plugin_id)
     registry = _load()
@@ -222,7 +235,7 @@ def connect(plugin_id, url, token=""):
     registry["connections"][plugin_id] = connection
     _save(registry)
     try:
-        _request_mcp(connection, "notifications/initialized", {}, 0)
+        connection["session_id"] = _notify_mcp(connection, "notifications/initialized", {})
     except Exception:
         pass
     tools, refreshed_session = _request_mcp(connection, "tools/list", {}, 3)
@@ -257,7 +270,23 @@ def bridge_zip_bytes():
         archive.write(source,"LuqBotStudioBridge.plugin.lua")
     return output.getvalue()
 
+def _bootstrap_environment_connections():
+    configured = (
+        ("github-mcp", "LUQMIND_GITHUB_MCP_URL", "LUQMIND_GITHUB_MCP_TOKEN"),
+        ("blender-mcp", "LUQMIND_BLENDER_MCP_URL", "LUQMIND_BLENDER_MCP_TOKEN"),
+        ("custom-mcp", "LUQMIND_CUSTOM_MCP_URL", "LUQMIND_CUSTOM_MCP_TOKEN")
+    )
+    registry = _load()
+    for plugin_id, url_name, token_name in configured:
+        endpoint = os.getenv(url_name, "").strip()
+        if endpoint and plugin_id not in registry["connections"]:
+            try:
+                connect(plugin_id, endpoint, os.getenv(token_name, ""))
+            except Exception:
+                continue
+
 def status():
+    _bootstrap_environment_connections()
     registry = _load()
     values = []
     for item in catalog():
@@ -270,6 +299,7 @@ def status():
     return {"plugins":values}
 
 def remote_tools():
+    _bootstrap_environment_connections()
     registry = _load()
     result = []
     for plugin_id, connection in registry["connections"].items():
@@ -290,5 +320,10 @@ def call_remote_tool(tool_name, arguments):
         prefix = "remote_"+plugin_id.replace("-","_")+"__"
         if tool_name.startswith(prefix):
             remote_name = tool_name[len(prefix):]
-            return _remote_call(connection, "tools/call", {"name":remote_name,"arguments":arguments})
+            result = _remote_call(connection, "tools/call", {"name":remote_name,"arguments":arguments})
+            if isinstance(result, dict) and result.get("isError"):
+                details = result.get("content", [])
+                message = " ".join(str(item.get("text", "")) for item in details if isinstance(item, dict))
+                raise RuntimeError(message or "Remote MCP tool reported an error.")
+            return result
     raise ValueError("Remote MCP tool is no longer connected.")
