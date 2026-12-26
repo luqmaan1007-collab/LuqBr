@@ -36,6 +36,7 @@ TOOLS = [
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
     {"name":"three_d_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates the mesh, and returns direct download files plus a ZIP. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
+    {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 8 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
@@ -215,6 +216,22 @@ def call_tool(name, arguments, identity="mcp-default"):
             raise ValueError("Generated 3D asset package failed file review: " + json.dumps(zip_review["issues"]))
         artifacts.append({"filename": str(arguments.get("name") or "luqbot-model") + ".zip", "name": str(arguments.get("name") or "luqbot-model") + ".zip", "download": "/v1/files/" + package_id, "format": "ZIP", "review": zip_review})
         result = {"provider": generated.get("model") or generated.get("provider") or "configured_3d_provider", "prompt": prompt, "reviewed": True, "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Provider-generated geometry was reviewed before delivery. No procedural substitute was used."}
+    elif name == "artifact_create_binary_file":
+        filename = str(arguments.get("filename", "")).strip()
+        if not filename or Path(filename).name != filename:
+            raise ValueError("Provide a simple binary artifact filename.")
+        extension = Path(filename).suffix.lower()
+        if extension in BLOCKED_OUTPUT_EXTENSIONS:
+            raise ValueError("This binary output type is blocked by LuqBot's safe artifact policy.")
+        raw = base64.b64decode(arguments.get("content_base64", ""), validate=True)
+        if not raw or len(raw) > 8_000_000:
+            raise ValueError("Binary artifact must be between 1 byte and 8 MB.")
+        review = review_file(filename, raw)
+        if not review["passed"]:
+            raise ValueError("Generated binary artifact failed file review: " + json.dumps(review["issues"], ensure_ascii=False))
+        artifact_id = secrets.token_hex(16)
+        (asset_directory() / (artifact_id + extension)).write_bytes(raw)
+        result = {"id": artifact_id, "filename": filename, "name": filename, "bytes": len(raw), "review": review, "download": "/v1/artifacts/" + artifact_id + "/" + filename}
     elif name == "artifact_create_text_file":
         filename = str(arguments.get("filename", "")).strip()
         content = arguments.get("content")
