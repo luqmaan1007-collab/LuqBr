@@ -174,46 +174,75 @@ def _oauth_metadata(endpoint, challenge):
         pass
     return result
 
+def _request_mcp(connection, method, params, request_id=2):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if connection.get("token"):
+        headers["Authorization"] = "Bearer " + connection["token"]
+    if connection.get("session_id"):
+        headers["Mcp-Session-Id"] = connection["session_id"]
+    payload = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+    request = Request(connection["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
+    with urlopen(request, timeout=60) as response:
+        raw = response.read(4_000_000).decode("utf-8")
+        session_id = response.headers.get("Mcp-Session-Id") or connection.get("session_id")
+        content_type = response.headers.get("Content-Type", "")
+    if "text/event-stream" in content_type:
+        messages = []
+        for block in raw.replace("\r\n", "\n").split("\n\n"):
+            data_lines = [line[5:].strip() for line in block.splitlines() if line.startswith("data:")]
+            if data_lines:
+                try:
+                    messages.append(json.loads("\n".join(data_lines)))
+                except json.JSONDecodeError:
+                    continue
+        result = next((item for item in reversed(messages) if isinstance(item, dict) and (item.get("id") == request_id or "error" in item)), None)
+        if result is None:
+            raise ValueError("MCP server sent no JSON-RPC response in its event stream.")
+    else:
+        result = json.loads(raw) if raw.strip() else {}
+    if not isinstance(result, dict):
+        raise ValueError("MCP server returned an invalid JSON-RPC response.")
+    if "error" in result:
+        raise RuntimeError(str(result["error"].get("message", "Remote MCP error")))
+    return result.get("result", {}), session_id
+
 def connect(plugin_id, url, token=""):
     plugin_id = _valid_id(plugin_id)
     registry = _load()
-    if plugin_id not in registry["installed"] and plugin_id not in {"github-mcp","blender-mcp","custom-mcp"}:
+    if plugin_id not in registry["installed"] and plugin_id not in {"github-mcp", "blender-mcp", "custom-mcp"}:
         raise ValueError("Install the plugin manifest before connecting it.")
     endpoint = _validate_url(url)
     if not isinstance(token, str) or len(token) > 4096:
         raise ValueError("MCP bearer token is too long.")
-    request = Request(endpoint, data=json.dumps({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"LuqBot","version":"1.0.0"}}}).encode(), headers={"Content-Type":"application/json","Authorization":"Bearer "+token} if token else {"Content-Type":"application/json"}, method="POST")
-    try:
-        with urlopen(request, timeout=12) as response:
-            result = json.loads(response.read(1_000_000).decode("utf-8"))
-    except HTTPError as exc:
-        if exc.code in {401, 403}:
-            return {"connected":False,"auth_required":True,"http_status":exc.code,"www_authenticate":exc.headers.get("WWW-Authenticate",""),"oauth":_oauth_metadata(endpoint,exc.headers.get("WWW-Authenticate",""))}
-        raise ValueError("MCP initialize failed with HTTP " + str(exc.code)) from exc
-    except Exception as exc:
-        raise ValueError("MCP initialize failed: " + type(exc).__name__ + ": " + str(exc)) from exc
-    if not isinstance(result, dict) or result.get("error"):
-        raise ValueError("MCP endpoint did not return a valid initialize result.")
-    registry["connections"][plugin_id] = {"url":endpoint,"token":token}
+    connection = {"url": endpoint, "token": token}
+    result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
+    if not isinstance(result, dict) or not isinstance(result.get("serverInfo"), dict):
+        raise ValueError("MCP endpoint did not return valid serverInfo during initialize.")
+    connection["session_id"] = session_id
+    registry["connections"][plugin_id] = connection
     _save(registry)
-    return {"connected":True,"plugin_id":plugin_id,"server":result.get("result",{}).get("serverInfo",{}),"url":endpoint}
+    try:
+        _request_mcp(connection, "notifications/initialized", {}, 0)
+    except Exception:
+        pass
+    tools, refreshed_session = _request_mcp(connection, "tools/list", {}, 3)
+    if refreshed_session:
+        connection["session_id"] = refreshed_session
+        registry["connections"][plugin_id] = connection
+        _save(registry)
+    return {"connected": True, "plugin_id": plugin_id, "server": result.get("serverInfo", {}), "url": endpoint, "tools_available": len(tools.get("tools", [])) if isinstance(tools, dict) else 0}
 
 def disconnect(plugin_id):
     registry = _load()
     existed = registry["connections"].pop(_valid_id(plugin_id), None) is not None
     _save(registry)
-    return {"disconnected":existed,"plugin_id":plugin_id}
+    return {"disconnected": existed, "plugin_id": plugin_id}
 
 def _remote_call(connection, method, params):
-    headers = {"Content-Type":"application/json"}
-    if connection.get("token"):
-        headers["Authorization"] = "Bearer " + connection["token"]
-    request = Request(connection["url"], data=json.dumps({"jsonrpc":"2.0","id":2,"method":method,"params":params}).encode(), headers=headers, method="POST")
-    with urlopen(request, timeout=60) as response:
-        result = json.loads(response.read(4_000_000).decode("utf-8"))
-    if "error" in result:
-        raise RuntimeError(str(result["error"].get("message","Remote MCP error")))
-    return result.get("result", {})
+    result, session_id = _request_mcp(connection, method, params, 2)
+    if session_id and session_id != connection.get("session_id"):
+        connection["session_id"] = session_id
+    return result
 
 def bridge_zip_bytes():
     from io import BytesIO
