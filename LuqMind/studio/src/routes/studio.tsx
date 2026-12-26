@@ -4,7 +4,6 @@ import {Button} from "../components/ui/button"
 import {Card,CardContent,CardHeader,CardTitle} from "../components/ui/card"
 import {Textarea} from "../components/ui/textarea"
 
-type ChatEvent={type:string,data:any}
 export function StudioPage(){
  const [gateway,setGateway]=useState("")
  const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
