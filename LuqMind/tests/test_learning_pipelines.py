@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from luqmind.web_knowledge import query_language, search_and_remember
+from luqmind.web_knowledge import enrich_messages, query_language, search_and_remember
 from luqmind.wiki_corpus import build_corpus
 from luqmind.mesh_learning import read_obj_points
 
@@ -12,6 +12,15 @@ class WikipediaKnowledgeTests(unittest.TestCase):
         self.assertEqual(query_language("Hur fungerar grammatik?"), "sv")
         self.assertEqual(query_language("كيف تعمل اللغة؟"), "ar")
         self.assertEqual(query_language("机器学习"), "zh")
+
+    @patch("luqmind.web_knowledge.search_and_remember")
+    def test_live_research_is_attached_near_latest_user_prompt(self, search):
+        search.return_value = [{"title": "Grammar", "url": "https://en.wikipedia.org/wiki/Grammar", "extract": "Grammar studies language structure."}]
+        messages = [{"role": "user", "content": "Explain grammar"}]
+        enriched = enrich_messages(messages)
+        self.assertIn("Explain grammar", enriched[-1]["content"])
+        self.assertIn("Wikipedia evidence", enriched[-1]["content"])
+        self.assertIn("wikipedia.org", enriched[-1]["content"])
 
     @patch("luqmind.web_knowledge._get_json")
     def test_search_uses_matching_wikipedia_domain_and_persists(self, request):
