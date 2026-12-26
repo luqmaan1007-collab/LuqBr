@@ -37,6 +37,15 @@ def query_language(query):
         return "hi"
     if re.search(r"[\u0400-\u04ff]", value):
         return "ru"
+    lowered = value.casefold()
+    if re.search(r"\b(?:hur|fungerar|språk|grammatik|och|inte|det|är)\b", lowered):
+        return "sv"
+    if re.search(r"\b(?:hola|cómo|que|para|con|idioma|gramática)\b", lowered):
+        return "es"
+    if re.search(r"\b(?:bonjour|comment|langue|grammaire|avec|pour)\b", lowered):
+        return "fr"
+    if re.search(r"\b(?:hallo|sprache|grammatik|und|nicht|wie)\b", lowered):
+        return "de"
     return detect_language(value) or "en"
 
 def search_and_remember(query, limit=3, language=None):
