@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree
 
-BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".aab", ".xapk", ".exe", ".dmg", ".app", ".appimage", ".iso", ".ipa", ".msi", ".pkg", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}
+BLOCKED_OUTPUT_EXTENSIONS = {".apk", ".aab", ".xapk", ".exe", ".dmg", ".app", ".appimage", ".iso", ".ipa", ".msi", ".pkg", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx", ".gguf", ".tflite", ".mlmodel", ".pb", ".engine", ".plan", ".model", ".appx", ".msix"}
 BINARY_ONLY_OUTPUT_EXTENSIONS = {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".png", ".jpg", ".jpeg", ".glb", ".obj"}
 
 def _extension(filename):
