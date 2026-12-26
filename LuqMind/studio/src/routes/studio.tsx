@@ -3,7 +3,7 @@ import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRou
 
 
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
-type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[]}
+type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[],question?:boolean}
 type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
 
 const makeId=()=>crypto.randomUUID()
@@ -17,7 +17,7 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
   if(url){
    const name=String(item.filename||item.name||item.path||"Generated file")
    const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
-   found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.html==="string"?item.html:undefined})
+   found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:undefined})
   }
   const html=typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:""
   if(html&&!url)found.push({name:String(item.path||item.filename||"Preview.html"),kind:"html",html})
@@ -160,8 +160,8 @@ export function StudioPage(){
  useEffect(()=>{void discover()},[])
  useEffect(()=>{if(!gateway||!token)return;void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)})},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
- async function send(){
-  const text=prompt.trim()
+ async function send(overrideText?:string){
+  const text=(overrideText??prompt).trim()
   if((!text&&!selectedFiles.length)||busy||!gateway||!token||!authUser)return
   setPrompt("");setBusy(true);setActivity([])
   const filesToUpload=[...selectedFiles];setSelectedFiles([])
@@ -209,6 +209,10 @@ export function StudioPage(){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+piece}:item))
        }
        if(eventName==="agent.stage")setActivity(current=>[...current,data.label||data.stage||"Working"])
+       if(eventName==="agent.question"){
+        setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:String(data.question||"I need one detail before continuing."),question:true}:item))
+        setActivity(current=>[...current,"Waiting for your answer · tap × to skip"])
+       }
        if(eventName==="tool.started")setActivity(current=>[...current,"Started "+data.name])
        if(eventName==="tool.completed"){
         setActivity(current=>[...current,"Completed "+data.name+" · reviewed"])
@@ -283,11 +287,12 @@ export function StudioPage(){
      {messages.slice(messages.length===1?1:1).map(message=><article className={"message "+message.role} key={message.id}>
       <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
       <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>
-       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta"><b>{item.name}</b><span>{item.kind==="html"?"HTML preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button>:null}</div>)}
+       {message.question&&<button className="secondary-button" aria-label="Skip question and continue" title="Skip this question and continue with sensible defaults" onClick={()=>void send("Skip that question. Continue the original request using sensible defaults and your best judgement.")}>× Skip question</button>}
+       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" onClick={()=>void downloadArtifact(item)}><Download size={15}/></button>:null}</div>)}
       </div>
      </article>)}
     </div>
-    {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-3).map((item,index)=><div key={index}>{item}</div>)}</div></div>}
+    {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-8).map((item,index)=><div key={index}>{item}</div>)}</div></div>}
     <div ref={endRef}/>
    </section>
    <footer className="composer-wrap"><div className="composer"><textarea ref={inputRef} value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Message LuqMind…" rows={1}/><div className="composer-tools"><span><label className="attach-button" htmlFor="luqmind-file-input" role="button" tabIndex={0} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();fileInputRef.current?.click()}}}><Paperclip size={15}/> Attach files or images</label><span>Tools are selected automatically</span><input id="luqmind-file-input" ref={fileInputRef} className="file-input-hidden" type="file" multiple accept="image/*,.pdf,.xlsx,.xlsm,.txt,.md,.py,.js,.ts,.tsx,.jsx,.json,.jsonl,.yaml,.yml,.toml,.ini,.lua,.luau,.go,.rs,.swift,.html,.css,.xml,.csv,.log,.eng,.sql,.obj,.glb,.mtl" onChange={event=>{setSelectedFiles(current=>[...current,...Array.from(event.target.files||[])]);event.target.value=""}}/></span><button className="send-button" onClick={()=>void send()} disabled={busy||(!prompt.trim()&&!selectedFiles.length)||!(status==="Ready"||status==="Provider not configured")} aria-label="Send message">{busy?<Square size={15}/>:<ArrowUp size={18}/>}</button></div></div>{selectedFiles.length>0&&<div className="selected-files">{selectedFiles.map((file,index)=><span key={index}>{file.name}<button onClick={()=>setSelectedFiles(current=>current.filter((_,i)=>i!==index))}>×</button></span>)}</div>}<p className="composer-note">LuqMind can make mistakes. Check important information.</p></footer>
