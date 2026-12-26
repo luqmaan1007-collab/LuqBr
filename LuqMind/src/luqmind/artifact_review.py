@@ -96,9 +96,9 @@ def review_file(filename, data):
                     issues.append("corrupt_zip_member:" + bad)
         except zipfile.BadZipFile:
             issues.append("invalid_excel_zip")
-    if ext == ".png" and not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if ext == ".png" and not data.startswith(b"\x89PNG\r\n\x1a\n"):
         issues.append("invalid_png_signature")
-    if ext in {".jpg", ".jpeg"} and not data.startswith(b"\\xff\\xd8\\xff"):
+    if ext in {".jpg", ".jpeg"} and not data.startswith(b"\xff\xd8\xff"):
         issues.append("invalid_jpeg_signature")
     if ext == ".zip":
         try:
@@ -136,7 +136,7 @@ def review_file(filename, data):
                     if chunk_type == 0x4E4F534A:
                         json_chunk_found = True
                         try:
-                            gltf = json.loads(data[offset:offset + chunk_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+                            gltf = json.loads(data[offset:offset + chunk_length].decode("utf-8").rstrip(" \t\r\n\0"))
                             if not isinstance(gltf, dict) or gltf.get("asset", {}).get("version") != "2.0":
                                 issues.append("invalid_glb_json_asset")
                         except Exception:
