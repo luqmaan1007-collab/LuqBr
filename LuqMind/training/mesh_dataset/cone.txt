@@ -1,0 +1,1 @@
+A pointed cone with a circular polygon base and triangular side faces.
