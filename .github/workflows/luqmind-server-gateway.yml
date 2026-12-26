@@ -62,17 +62,19 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[train]"
-          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics --pages-per-topic 3
-          python -m luqmind.train --steps 1500 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 8 --layers 2 --heads 4 --width 128
+          python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 3
+          python -m luqmind.train --steps 6000 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 4 --layers 4 --heads 8 --width 256
 
-      - name: Train geometry encoder when licensed OBJ data is supplied
+      - name: Download license-filtered Objaverse mesh data
         working-directory: LuqMind
         run: |
-          if find data/meshes -type f -iname '*.obj' -print -quit 2>/dev/null | grep -q .; then
-            python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 500
-          else
-            echo "No licensed OBJ dataset found; mesh training is skipped, not replaced with synthetic geometry."
-          fi
+          python -m pip install ".[mesh]"
+          python -m luqmind.mesh_dataset --output-dir data/meshes --limit 24 --candidate-pool 10000
+
+      - name: Train geometry encoder on downloaded meshes
+        working-directory: LuqMind
+        run: |
+          python -m luqmind.mesh_learning --data-dir data/meshes --output-dir artifacts/mesh-model --steps 1000
 
       - name: Upload experimental geometry checkpoint
         if: hashFiles('LuqMind/data/meshes/**/*.obj') != ''
