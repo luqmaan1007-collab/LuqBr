@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "LuqMind Project"}]
-dependencies = ["numpy>=1.26"]
+dependencies = ["numpy>=1.26", "pypdf>=5.0", "openpyxl>=3.1", "reportlab>=4.2"]
 
 [project.optional-dependencies]
 train = ["torch>=2.3"]
