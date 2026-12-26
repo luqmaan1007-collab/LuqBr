@@ -2,7 +2,9 @@ import ast
 import json
 import math
 import re
+import shutil
 import struct
+import subprocess
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -43,6 +45,12 @@ def review_code(filename, content):
             ElementTree.fromstring(text)
         except ElementTree.ParseError as exc:
             issues.append("xml_syntax:" + str(exc))
+    elif ext in {".js", ".mjs", ".cjs"}:
+        node = shutil.which("node")
+        if node:
+            checked = subprocess.run([node, "--check"], input=text, text=True, capture_output=True, timeout=8, check=False)
+            if checked.returncode:
+                issues.append("javascript_syntax:" + (checked.stderr.strip()[:500] or "syntax check failed"))
     if "\ufffd" in text:
         issues.append("replacement_character")
     if "\x00" in text:
@@ -92,6 +100,29 @@ def review_file(filename, data):
             magic, version, declared_length = struct.unpack_from("<4sII", data, 0)
             if magic != b"glTF" or version != 2 or declared_length != len(data):
                 issues.append("invalid_glb_header")
+            else:
+                offset = 12
+                json_chunk_found = False
+                while offset < len(data):
+                    if offset + 8 > len(data):
+                        issues.append("truncated_glb_chunk_header")
+                        break
+                    chunk_length, chunk_type = struct.unpack_from("<II", data, offset)
+                    offset += 8
+                    if chunk_length > len(data) - offset:
+                        issues.append("truncated_glb_chunk")
+                        break
+                    if chunk_type == 0x4E4F534A:
+                        json_chunk_found = True
+                        try:
+                            gltf = json.loads(data[offset:offset + chunk_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+                            if not isinstance(gltf, dict) or gltf.get("asset", {}).get("version") != "2.0":
+                                issues.append("invalid_glb_json_asset")
+                        except Exception:
+                            issues.append("invalid_glb_json_chunk")
+                    offset += chunk_length
+                if not json_chunk_found:
+                    issues.append("missing_glb_json_chunk")
     return {"reviewer": "file", "filename": str(filename), "bytes": len(data), "passed": not issues, "issues": issues, "checks": ["file_signature", "container_integrity", "blocked_output_policy"]}
 
 def review_obj(content):
