@@ -222,8 +222,9 @@ class Handler(BaseHTTPRequestHandler):
         return original, False
 
     def _agent_stream(self, messages, tool_calls=None, max_tokens=None):
-        if not chat_provider_configured():
-            self._json(503, {"error": {"message": "Chat model provider is not configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL.", "type": "provider_unavailable"}})
+        offline_local_ready = os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1" and not isinstance(self.server.model, UnavailableModel)
+        if not chat_provider_configured() and not offline_local_ready:
+            self._json(503, {"error": {"message": "Chat model provider is not configured and no offline local checkpoint is loaded.", "type": "provider_unavailable"}})
             return
         self._headers(200, "text/event-stream; charset=utf-8")
         self.wfile.flush()
@@ -408,6 +409,8 @@ class Handler(BaseHTTPRequestHandler):
         key = self._bearer()
         store = getattr(self.server, "key_store", None)
         auth = getattr(self.server, "auth_store", None)
+        if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
+            return True
         return bool(key and ((store and store.valid(key)) or (auth and auth.valid(key))))
 
     def _admin_authorized(self):
@@ -442,9 +445,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/health":
-            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": chat_provider_configured(), "backend": "hosted_provider" if chat_provider_configured() else "unconfigured"})
+            offline_ready = os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1" and not isinstance(self.server.model, UnavailableModel)
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": chat_provider_configured() or offline_ready, "backend": "offline_local" if offline_ready else "hosted_provider" if chat_provider_configured() else "unconfigured"})
             return
         if path == "/auth/me":
+            if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
+                self._json(200, {"user": {"id": "offline-local", "username": "Local user"}})
+                return
             user = self.server.auth_store.user(self._bearer()) if self.server.auth_store else None
             if not user:
                 self._json(401, {"error": {"message": "Sign in required", "type": "authentication_error"}})
