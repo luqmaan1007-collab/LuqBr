@@ -127,7 +127,7 @@ def review_file(filename, data):
     if ext == ".mtl":
         try:
             material_text = data.decode("utf-8")
-            if "\\ufffd" in material_text or "\\x00" in material_text:
+            if bytes((239, 191, 189)) in data or bytes((0,)) in data:
                 issues.append("invalid_mtl_text")
         except UnicodeDecodeError:
             issues.append("invalid_mtl_encoding")
