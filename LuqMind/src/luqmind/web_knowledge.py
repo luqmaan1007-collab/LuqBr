@@ -6,6 +6,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .response_review import detect_language
+
 USER_AGENT = "LuqMind/1.0 (independent research assistant)"
 SKIP = {"hi", "hello", "hey", "thanks", "thank you", "ok", "okay", "good morning", "good night"}
 
@@ -21,11 +23,30 @@ def _get_json(url):
     with urllib.request.urlopen(request, timeout=8) as response:
         return json.loads(response.read(2_000_000).decode("utf-8"))
 
-def search_and_remember(query, limit=3):
+def query_language(query):
+    value = str(query or "")
+    if re.search(r"[\u0600-\u06ff]", value):
+        return "ar"
+    if re.search(r"[\u4e00-\u9fff]", value):
+        return "zh"
+    if re.search(r"[\u3040-\u30ff]", value):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", value):
+        return "ko"
+    if re.search(r"[\u0900-\u097f]", value):
+        return "hi"
+    if re.search(r"[\u0400-\u04ff]", value):
+        return "ru"
+    return detect_language(value) or "en"
+
+def search_and_remember(query, limit=3, language=None):
     query = re.sub(r"\s+", " ", str(query)).strip()[:300]
     if len(query) < 4 or query.casefold() in SKIP:
         return []
-    endpoint = "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
+    language = language or query_language(query)
+    if not re.fullmatch(r"[a-z]{2,3}", language):
+        language = "en"
+    endpoint = f"https://{language}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
         "action": "query", "list": "search", "srsearch": query, "srlimit": limit,
         "format": "json", "utf8": 1
     })
@@ -33,7 +54,7 @@ def search_and_remember(query, limit=3):
     pages = []
     for item in found[:limit]:
         title = item.get("title", "")
-        page_url = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+        page_url = f"https://{language}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
         extract_url = "https://en.wikipedia.org/w/api.php?" + urllib.parse.urlencode({
             "action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1,
             "redirects": 1, "titles": title, "format": "json"
