@@ -230,14 +230,8 @@ class Handler(BaseHTTPRequestHandler):
         identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
         messages = enrich_messages(messages)
-        draft = "".join(self.server.model.stream(messages, token_limit)).strip()
-        answer = draft or "LuqMind's local model did not generate text for this request. The experimental checkpoint may need more training."
         self._event("run.started", {"run_id": run_id, "status": "running", "mode": "independent-local-model"})
-        self._event("agent.stage", {"stage": "generating", "label": "Generating with LuqMind's own trained model"})
-        self._event("assistant.delta", {"content": answer})
-        self._event("run.completed", {"run_id": run_id, "status": "completed", "backend": "independent-local-model"})
-        return
-        self._event("run.started", {"run_id": run_id, "status": "running", "mode": "model-directed"})
+        self._event("agent.stage", {"stage": "thinking", "label": "Planning the next action"})
         tool_context = []
         available = list_tools().get("tools", [])
         descriptions = [{"name": item["name"], "description": item["description"], "inputSchema": item.get("inputSchema", {})} for item in available]
