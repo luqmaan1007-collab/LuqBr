@@ -140,6 +140,18 @@ class HostedModelMetadata:
         return [{"id": PUBLIC_MODEL, "object": "model", "owned_by": "configured_provider"}]
 
 
+class UnavailableModel:
+    metadata = {
+        "parameter_count": 0,
+        "training_bytes": 0,
+        "training_steps": 0,
+        "training_tokens_processed": 0
+    }
+
+    def stream(self, messages, max_tokens=160):
+        yield "LuqBot chat is unavailable because no inference provider is configured. Set LUQMIND_CHAT_URL, LUQMIND_CHAT_API_KEY and LUQMIND_CHAT_MODEL to enable AI responses."
+
+
 class LuqMindHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -875,6 +887,8 @@ def main():
     model_dir = os.getenv("LUQMIND_MODEL_DIR", "artifacts/luqmind")
     if chat_provider_configured():
         model = HostedModelMetadata()
+    elif os.getenv("LUQMIND_ALLOW_NO_PROVIDER", "0") == "1":
+        model = UnavailableModel()
     else:
         try:
             from .local_model import LocalModel
