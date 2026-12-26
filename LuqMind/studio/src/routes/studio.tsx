@@ -5,6 +5,7 @@ import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRou
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[],question?:boolean}
 type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
+const OFFLINE_MODE=import.meta.env.VITE_LUQMIND_OFFLINE==="1"
 
 const makeId=()=>crypto.randomUUID()
 const initial:Message={id:"welcome",role:"assistant",content:"Hey! I'm LuqMind. What would you like to make or figure out?"}
@@ -30,10 +31,10 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
 }
 
 export function StudioPage(){
- const [gateway,setGateway]=useState("")
- const [token,setToken]=useState(localStorage.getItem("luqmind_token")||"")
- const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(null)
- const [authChecking,setAuthChecking]=useState(()=>Boolean(localStorage.getItem("luqmind_token")))
+ const [gateway,setGateway]=useState(()=>OFFLINE_MODE?"http://127.0.0.1:8787":"")
+ const [token,setToken]=useState(()=>OFFLINE_MODE?"luqmind-offline-local":localStorage.getItem("luqmind_token")||"")
+ const [authUser,setAuthUser]=useState<{id:string,username:string}|null>(()=>OFFLINE_MODE?{id:"offline-local",username:"Local user"}:null)
+ const [authChecking,setAuthChecking]=useState(()=>!OFFLINE_MODE&&Boolean(localStorage.getItem("luqmind_token")) )
  const [authMode,setAuthMode]=useState<"login"|"register">("login")
  const [authUsername,setAuthUsername]=useState("")
  const [authPassword,setAuthPassword]=useState("")
@@ -68,7 +69,7 @@ export function StudioPage(){
  const fileInputRef=useRef<HTMLInputElement>(null)
 
  async function discover(){
-  const candidates=[localStorage.getItem("luqmind_gateway"),window.location.origin,"http://127.0.0.1:8787"].filter(Boolean) as string[]
+  const candidates=(OFFLINE_MODE?["http://127.0.0.1:8787"]: [localStorage.getItem("luqmind_gateway"),window.location.origin,"http://127.0.0.1:8787"]).filter(Boolean) as string[]
   for(const raw of [...new Set(candidates)]){
    const candidate=raw.replace(/\/$/,"")
    try{const response=await fetch(candidate+"/health",{signal:AbortSignal.timeout(2500)});if(response.ok){const health=await response.json();setGateway(candidate);localStorage.setItem("luqmind_gateway",candidate);setStatus(health.chat_ready?"Ready":"Provider not configured");return}}catch{}
@@ -187,7 +188,7 @@ export function StudioPage(){
   try{const response=await fetch(gateway+"/v1/plugins",{headers:{Authorization:"Bearer "+auth}});if(response.ok){const data=await response.json();setPlugins(data.plugins||[])}}catch{}
  }
  useEffect(()=>{void discover()},[])
- useEffect(()=>{if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();if(!active)return;setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{if(!active)return;localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
+ useEffect(()=>{if(OFFLINE_MODE){setAuthUser({id:"offline-local",username:"Local user"});setAuthChecking(false);return}if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(!response.ok)throw Error("Session expired");const data=await response.json();if(!active)return;setAuthUser(data.user);void loadModels(token).catch(()=>{})}).catch(()=>{if(!active)return;localStorage.removeItem("luqmind_token");setToken("");setAuthUser(null)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
  async function send(overrideText?:string){
   const text=(overrideText??prompt).trim()
@@ -303,14 +304,14 @@ export function StudioPage(){
  }
  function newChat(){setMessages([initial]);setActivity([]);setPluginsOpen(false);setMobileMenu(false);inputRef.current?.focus()}
  function openPlugins(){setPluginsOpen(true);if(!gateway){setPluginMessage("Remote plugins need a tool gateway. Local model chat does not.");return}void (async()=>{const auth=token||await ensureSession();await loadPlugins(auth)})()}
- if(authChecking)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>Checking your session</h1><p>Verifying your sign-in before opening the workspace…</p></section></main>;
- if(!token||!authUser)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="Your username" required minLength={3}/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Provider not configured"?"API connected · Chat model provider missing":status==="Connecting"?"Connecting to LuqMind API…":"API offline"}</div>{status!=="Ready"&&<div className="gateway-entry"><label>API URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-api.example"/><button className="secondary-button" onClick={()=>void saveGateway()}>Connect API</button></div>}</section></main>;
+ if(!OFFLINE_MODE&&authChecking)return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>Checking your session</h1><p>Verifying your sign-in before opening the workspace…</p></section></main>;
+ if(!OFFLINE_MODE&&(!token||!authUser))return <main className="auth-screen"><section className="auth-card"><div className="auth-logo"><Sparkles size={22}/></div><div className="eyebrow">LUQMIND ACCOUNT</div><h1>{authMode==="login"?"Welcome back":"Create your account"}</h1><p>Sign in to open your AI workspace.</p><form onSubmit={event=>{event.preventDefault();void authenticate()}}><label>Username</label><input autoComplete="username" value={authUsername} onChange={event=>setAuthUsername(event.target.value)} placeholder="Your username" required minLength={3}/><label>Password</label><input type="password" autoComplete={authMode==="login"?"current-password":"new-password"} value={authPassword} onChange={event=>setAuthPassword(event.target.value)} placeholder="At least 10 characters" required minLength={10}/>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-button auth-submit" disabled={authBusy||status==="Connecting"}>{authBusy?"Please wait…":authMode==="login"?"Sign in":"Create account"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="login"?"register":"login");setAuthError("")}}>{authMode==="login"?"New to LuqMind? Create an account":"Already registered? Sign in"}</button><div className="auth-gateway">{status==="Ready"?"API connected":status==="Provider not configured"?"API connected · Chat model provider missing":status==="Connecting"?"Connecting to LuqMind API…":"API offline"}</div>{status!=="Ready"&&<div className="gateway-entry"><label>API URL</label><input value={gateway} onChange={event=>setGateway(event.target.value)} placeholder="https://your-luqmind-api.example"/><button className="secondary-button" onClick={()=>void saveGateway()}>Connect API</button></div>}</section></main>;
  return <div className="app-shell">
   <aside className={"history-sidebar "+(mobileMenu?"mobile-open":"")}>
    <div className="side-brand"><span className="logo-mark"><Sparkles size={17}/></span><b>LuqMind</b><button className="icon-btn mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
    <button className="new-chat" onClick={newChat}><Plus size={17}/> New chat</button>
    <div className="side-section">WORKSPACE</div>
-   <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button><button className="side-link" onClick={()=>{setAuthError("");setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}}><KeyRound size={16}/> API Manager</button>
+   <button className="side-link" onClick={openPlugins}><Plug size={16}/> Connected plugins</button>{!OFFLINE_MODE&&<button className="side-link" onClick={()=>{setAuthError("");setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}}><KeyRound size={16}/> API Manager</button>}
    <button className="side-link" onClick={()=>{setSettingsOpen(true);void loadLocalModels().catch(error=>setAuthError(String(error)))}}><Settings2 size={16}/> Settings</button>
    <div className="side-spacer"/>
    <div className="side-status"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status==="Ready"?"LuqMind is ready":status}</div>
@@ -318,7 +319,7 @@ export function StudioPage(){
   </aside>
   {mobileMenu&&<button className="mobile-backdrop" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
   <main className="chat-app">
-   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></div></header>
+   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button>{!OFFLINE_MODE&&<><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></>}</div></header>
    <section className="conversation">
     {messages.length===1&&<div className="hero"><div className="hero-mark"><Sparkles size={25}/></div><h1>What can I help you with?</h1><p>{status==="Provider not configured"?"Account and API key services are available, but chat needs an inference provider.":"Ask naturally. I'll choose the tools I need."}</p><div className="suggestions"><button onClick={()=>setPrompt("Build me a responsive website and show me a preview.")}><FileCode2 size={16}/> Build a website</button><button onClick={()=>setPrompt("Create a 3D low-poly character model.")}><Sparkles size={16}/> Create a 3D model</button><button onClick={()=>setPrompt("Help me build a game with sound effects.")}><Activity size={16}/> Make a game</button></div></div>}
     <div className="messages">
