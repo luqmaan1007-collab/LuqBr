@@ -24,6 +24,7 @@ from . import plugin_registry
 from .plugins import plugin_tools
 from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure
+from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
 
 MAX_BODY = 12_000_000
@@ -228,6 +229,7 @@ class Handler(BaseHTTPRequestHandler):
         run_id = str(uuid.uuid4())
         identity = hashlib.sha256(self._bearer().encode()).hexdigest()[:24]
         token_limit = self.server.max_tokens if max_tokens is None else max(1, min(int(max_tokens), 512))
+        messages = enrich_messages(messages)
         draft = "".join(self.server.model.stream(messages, token_limit)).strip()
         answer = draft or "LuqMind's local model did not generate text for this request. The experimental checkpoint may need more training."
         self._event("run.started", {"run_id": run_id, "status": "running", "mode": "independent-local-model"})
