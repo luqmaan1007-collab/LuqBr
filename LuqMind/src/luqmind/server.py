@@ -27,6 +27,49 @@ PUBLIC_MODEL = "luqmind-v1"
 PARAMETER_TARGET = 4_000_000_000_000
 TRAINING_TOKEN_TARGET = 2_000_000_000_000
 
+def _parse_agent_decision(raw):
+    if not isinstance(raw, str):
+        return None
+    candidate = raw.strip().replace("```json", "").replace("```", "").strip()
+    decoder = json.JSONDecoder()
+    for index, character in enumerate(candidate):
+        if character == "{":
+            try:
+                value, _ = decoder.raw_decode(candidate[index:])
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict):
+                return value
+    return None
+
+
+def _fallback_agent_decision(messages, available):
+    if not messages:
+        return None
+    latest = str(messages[-1].get("content", ""))
+    lowered = latest.casefold()
+    names = {item.get("name") for item in available}
+    if any(word in lowered for word in ("sound", "audio", "sound effect", "ljud", "ljudeffekt")) and "sound_effect_generate" in names:
+        return {"tool": "sound_effect_generate", "arguments": {"prompt": latest}, "done": False}
+    if any(word in lowered for word in ("roblox", "luau", "studio bridge")) and "roblox_permission_status" in names:
+        return {"tool": "roblox_permission_status", "arguments": {}, "done": False}
+    if any(word in lowered for word in ("3d model", "3d mesh", "mesh", "obj model")):
+        tool = "learned_mesh_generate" if "learned_mesh_generate" in names else "blender_create_polygon_asset" if "blender_create_polygon_asset" in names else None
+        if tool == "learned_mesh_generate":
+            return {"tool": tool, "arguments": {"prompt": latest}, "done": False}
+        if tool == "blender_create_polygon_asset":
+            return {"tool": tool, "arguments": {"name": "LuqMind-Generated-Mesh", "prompt": latest}, "done": False}
+    if any(word in lowered for word in ("list files", "show files", "what files", "visa filer", "lista filer")) and "project_list_files" in names:
+        return {"tool": "project_list_files", "arguments": {}, "done": False}
+    if any(word in lowered for word in ("validate", "check the project", "check files", "validera")) and "project_validate" in names:
+        return {"tool": "project_validate", "arguments": {}, "done": False}
+    if any(word in lowered for word in ("run tests", "run the tests", "test the project", "kör tester")) and "project_test" in names:
+        return {"tool": "project_test", "arguments": {}, "done": False}
+    if any(word in lowered for word in ("make a zip", "package the project", "create a zip", "packa projektet")) and "project_package_zip" in names:
+        return {"tool": "project_package_zip", "arguments": {"name": "luqmind-project"}, "done": False}
+    return None
+
+
 class KeyStore:
     def __init__(self, path):
         self.path = str(Path(path).expanduser())
@@ -130,22 +173,31 @@ class Handler(BaseHTTPRequestHandler):
         )
         history = [{"role": "system", "content": planner_system}] + messages
         completed = 0
+        planning_resets = 0
+        executed_signatures = set()
         for step in range(12):
             raw = "".join(self.server.model.stream(history, token_limit)).strip()
-            candidate = raw
-            if "```" in candidate:
-                candidate = candidate.replace("```json", "").replace("```", "").strip()
-            left, right = candidate.find("{"), candidate.rfind("}")
-            if left < 0 or right <= left:
-                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model did not return a valid JSON tool decision"})
-                break
-            try:
-                decision = json.loads(candidate[left:right + 1])
-            except json.JSONDecodeError:
-                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model returned invalid JSON"})
-                break
+            decision = _parse_agent_decision(raw)
+            if decision is None:
+                planning_resets += 1
+                self._event("agent.plan_retry", {"step": step + 1, "reset": planning_resets, "reason": "Repairing malformed tool decision"})
+                retry_history = history + [
+                    {"role": "assistant", "content": raw[:2000]},
+                    {"role": "user", "content": "RESET THIS PLANNING STEP. Return exactly one valid JSON object, no prose and no markdown. Use either {\"tool\":\"exact_available_tool_name\",\"arguments\":{},\"done\":false} or {\"done\":true,\"summary\":\"short result\"}. Arguments must be a JSON object. Available tool names: " + json.dumps([item["name"] for item in available])}
+                ]
+                retry_raw = "".join(self.server.model.stream(retry_history, token_limit)).strip()
+                decision = _parse_agent_decision(retry_raw)
+                if decision is None and not tool_context:
+                    decision = _fallback_agent_decision(messages, available)
+                    if decision is not None:
+                        self._event("agent.plan_recovered", {"step": step + 1, "mode": "safe_intent_fallback"})
+                if decision is None:
+                    self._event("agent.plan_recovered", {"step": step + 1, "mode": "normal_chat_fallback"})
+                    history.append({"role": "user", "content": "Stop tool planning and answer the user's request normally in the same language. Do not claim that any tool ran."})
+                    break
             if not isinstance(decision, dict):
-                self._event("agent.plan_failed", {"step": step + 1, "reason": "Decision must be a JSON object"})
+                planning_resets += 1
+                self._event("agent.plan_retry", {"step": step + 1, "reset": planning_resets, "reason": "Decision must be a JSON object"})
                 break
             if decision.get("done") is True:
                 summary = decision.get("summary", "Agent finished.")
@@ -155,9 +207,31 @@ class Handler(BaseHTTPRequestHandler):
                 break
             name = decision.get("tool")
             arguments = decision.get("arguments", {})
-            if not isinstance(name, str) or name not in {item["name"] for item in available} or not isinstance(arguments, dict):
-                self._event("agent.plan_failed", {"step": step + 1, "reason": "Model selected an unknown tool or invalid arguments"})
-                break
+            available_names = {item["name"] for item in available}
+            if not isinstance(name, str) or name not in available_names or not isinstance(arguments, dict):
+                planning_resets += 1
+                self._event("agent.plan_retry", {"step": step + 1, "reset": planning_resets, "reason": "Unknown tool or invalid arguments"})
+                history.append({"role": "user", "content": "Reset the decision. Choose only an exact tool name from Available tools JSON and provide arguments as a JSON object. Otherwise return done=true."})
+                if planning_resets >= 2:
+                    fallback = _fallback_agent_decision(messages, available) if not tool_context else None
+                    if fallback:
+                        decision = fallback
+                        name = decision["tool"]
+                        arguments = decision["arguments"]
+                        self._event("agent.plan_recovered", {"step": step + 1, "mode": "safe_intent_fallback"})
+                    else:
+                        break
+                else:
+                    continue
+            signature = name + ":" + json.dumps(arguments, sort_keys=True, ensure_ascii=False)
+            if signature in executed_signatures:
+                planning_resets += 1
+                history.append({"role": "user", "content": "LOOP RESET: you already executed this exact tool with these arguments. Do not repeat it. Choose the next useful action or return done=true."})
+                self._event("agent.loop_reset", {"step": step + 1, "reset": planning_resets, "tool": name})
+                if planning_resets >= 3:
+                    break
+                continue
+            executed_signatures.add(signature)
             self._event("tool.started", {"name": name, "step": step + 1, "status": "running"})
             try:
                 result = call_tool(name, arguments, identity)
@@ -183,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         for piece in self.server.model.stream(final_messages, token_limit):
             if piece:
                 self._event("assistant.delta", {"content": piece})
-        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context)})
+        self._event("run.completed", {"run_id": run_id, "status": "completed" if completed else "partial", "tool_count": len(tool_context), "planning_resets": planning_resets})
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
 
