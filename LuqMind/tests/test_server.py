@@ -214,5 +214,26 @@ class ServerTests(unittest.TestCase):
         self.assertIn("project_package_zip", stream)
         self.assertIn("run.completed", stream)
 
+    def test_agent_can_pause_for_skippable_clarification(self):
+        class QuestionModel:
+            metadata = FakeModel.metadata
+            calls = 0
+            def stream(self, messages, max_tokens):
+                self.calls += 1
+                yield '{"ask":"Which output format should I use?"}'
+        model = QuestionModel()
+        self.server.model = model
+        self.server.chat_stream = model.stream
+        body = {"messages": [{"role": "user", "content": "Create a document for me."}], "stream": True}
+        self.connection.request("POST", "/v1/agent/runs", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
+        response = self.connection.getresponse()
+        stream = response.read().decode("utf-8")
+        self.assertEqual(response.status, 200)
+        self.assertIn("agent.question", stream)
+        self.assertIn("Which output format should I use?", stream)
+        self.assertIn('"status": "waiting_for_user"', stream)
+        self.assertNotIn("tool.started", stream)
+        self.assertEqual(model.calls, 1)
+
 if __name__ == "__main__":
     unittest.main()
