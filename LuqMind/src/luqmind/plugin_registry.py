@@ -180,6 +180,8 @@ def _request_mcp(connection, method, params, request_id=2):
         headers["Authorization"] = "Bearer " + connection["token"]
     if connection.get("session_id"):
         headers["Mcp-Session-Id"] = connection["session_id"]
+    if connection.get("protocol_version"):
+        headers["MCP-Protocol-Version"] = connection["protocol_version"]
     payload = {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
     request = Request(connection["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
     with urlopen(request, timeout=60) as response:
@@ -212,6 +214,8 @@ def _notify_mcp(connection, method, params):
         headers["Authorization"] = "Bearer " + connection["token"]
     if connection.get("session_id"):
         headers["Mcp-Session-Id"] = connection["session_id"]
+    if connection.get("protocol_version"):
+        headers["MCP-Protocol-Version"] = connection["protocol_version"]
     payload = {"jsonrpc": "2.0", "method": method, "params": params}
     request = Request(connection["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
     with urlopen(request, timeout=20) as response:
@@ -228,9 +232,11 @@ def connect(plugin_id, url, token=""):
     if not isinstance(token, str) or len(token) > 4096:
         raise ValueError("MCP bearer token is too long.")
     connection = {"url": endpoint, "token": token}
+    protocol_version = "2025-03-26"
     try:
         result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
     except Exception as first_error:
+        protocol_version = "2024-11-05"
         try:
             result, session_id = _request_mcp(connection, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "LuqBot", "version": "1.0.0"}}, 1)
         except Exception:
@@ -238,6 +244,7 @@ def connect(plugin_id, url, token=""):
     if not isinstance(result, dict) or not isinstance(result.get("serverInfo"), dict):
         raise ValueError("MCP endpoint did not return valid serverInfo during initialize.")
     connection["session_id"] = session_id
+    connection["protocol_version"] = protocol_version
     registry["connections"][plugin_id] = connection
     _save(registry)
     try:
