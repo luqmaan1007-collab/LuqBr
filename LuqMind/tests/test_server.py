@@ -5,6 +5,7 @@ import threading
 import unittest
 from http.client import HTTPConnection
 from luqmind.server import Handler, KeyStore, LuqMindHTTPServer
+from luqmind.auth import AuthStore
 
 class FakeModel:
     calls = []
@@ -30,6 +31,7 @@ class ServerTests(unittest.TestCase):
         self.server = LuqMindHTTPServer(("127.0.0.1", 0), Handler)
         self.server.admin_key = "b" * 40
         self.server.key_store = KeyStore(self.temp.name + "/keys.sqlite3")
+        self.server.auth_store = AuthStore(self.temp.name + "/accounts.sqlite3")
         self.server.model = FakeModel()
         self.server.chat_stream = self.server.model.stream
         self.server.max_tokens = 20
@@ -96,6 +98,22 @@ class ServerTests(unittest.TestCase):
         status, _ = self.request_json("GET", "/v1/models", key=created["key"])
         self.assertEqual(status, 401)
         self.assertTrue(revoked["revoked"])
+
+    def test_account_api_keys_are_scoped_and_revocable(self):
+        account = self.server.auth_store.register("tester", "a-very-long-password")
+        token = account["token"]
+        status, created = self.request_json("POST", "/v1/account/keys", {"name": "My game", "model": "luqmind-v1"}, token)
+        self.assertEqual(status, 201)
+        self.assertTrue(created["key"].startswith("lm_"))
+        status, listing = self.request_json("GET", "/v1/account/keys", key=token)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(listing["data"]), 1)
+        self.assertEqual(listing["data"][0]["model"], "luqmind-v1")
+        status, revoked = self.request_json("DELETE", "/v1/account/keys/" + created["id"], key=token)
+        self.assertEqual(status, 200)
+        self.assertTrue(revoked["revoked"])
+        status, listing = self.request_json("GET", "/v1/account/keys", key=token)
+        self.assertEqual(listing["data"], [])
 
     def test_chat_completions_uses_local_model(self):
         body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": False}
