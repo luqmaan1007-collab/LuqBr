@@ -3,11 +3,6 @@ name: LuqBot Gateway Only
 on:
   workflow_dispatch:
     inputs:
-      training_run_id:
-        description: Successful training run ID containing luqmind-reference-checkpoint
-        required: true
-        default: "51934871064"
-        type: string
       max_tokens:
         description: Maximum generated tokens per response
         required: true
@@ -51,26 +46,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install .
-          python -m pip install torch
-      - uses: actions/download-artifact@v4
-        with:
-          name: luqmind-reference-checkpoint
-          path: LuqMind/artifacts/luqmind/
-          run-id: ${{ inputs.training_run_id }}
-          github-token: ${{ github.token }}
-      - name: Verify reused checkpoint
-        run: |
-          test -s LuqMind/artifacts/luqmind/model.pt
-          test -s LuqMind/artifacts/luqmind/model.json
       - name: Install temporary HTTPS tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
-      - name: Start LuqBot gateway
+      - name: Start LuqBot hosted inference gateway
         working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
-          LUQMIND_MODEL_DIR: artifacts/luqmind
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
           LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
           LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
