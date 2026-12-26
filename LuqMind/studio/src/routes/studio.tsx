@@ -54,7 +54,7 @@ export function StudioPage(){
  const [modelUploadBusy,setModelUploadBusy]=useState("")
  const [status,setStatus]=useState("Connecting")
  const [messages,setMessages]=useState<Message[]>([initial])
- const [conversationId,setConversationId]=useState(()=>makeId())
+ const [conversationId,setConversationId]=useState<string>(()=>makeId())
  const [chatHistory,setChatHistory]=useState<Conversation[]>([])
  const [historyLoading,setHistoryLoading]=useState(false)
  const [prompt,setPrompt]=useState("")
