@@ -24,7 +24,7 @@ export LUQMIND_PORT="8787"
 luqmind-server
 ```
 
-The API loads LuqMind's own weights. It does not forward prompts to an external AI provider. Conversations use explicit control tokens: `IM_START` begins a message, `IM_SEP` separates the role from its content, `IM_END` closes a non-final message, and `FIM_SUFFIX` marks the end of the assistant turn. Generation stops on the assistant end-of-turn marker or a valid stop token. The optional PyTorch dependency is used for training and inference.
+The API loads LuqMind's own weights when using the local backend. A separately configured chat provider may be used for chat and must be disclosed by the API capabilities response. Conversations use explicit control tokens: `IM_START` begins a message, `IM_SEP` separates the role from its content, `IM_END` closes a non-final message, and `FIM_SUFFIX` marks the end of the assistant turn. Generation stops on the assistant end-of-turn marker or a valid stop token. The optional PyTorch dependency is used for training and inference.
 
 ## Six-hour temporary GitHub Actions gateway
 
@@ -47,13 +47,14 @@ All chat endpoints require a generated LuqMind API key in the bearer authorizati
 - `GET /health`
 - `GET /v1/models`
 - `POST /v1/chat/completions` — supports streaming and per-request `max_tokens` (capped at 512)
-- `POST /v1/uploads` and `GET /v1/uploads/{id}` — image and text/code upload
+- `POST /v1/uploads` and `GET /v1/uploads/{id}` — image, text/code, PDF, Excel XLSX/XLSM, OBJ and GLB upload with file review
 - `POST /v1/files` and `GET /v1/files/{id}` — ZIP packaging and download
+- `GET /v1/artifacts/{id}/{filename}` — reviewed PDF, XLSX, OBJ and GLB artifact downloads
 - `GET /v1/capabilities` — configured model-provider and agent capabilities
 - `POST /v1/vision/analyze` — vision-provider image understanding
 - `POST /v1/media/images`, `/v1/media/video`, `/v1/media/audio` — generation-provider adapters
 - `POST /v1/3d/generate` — learned 3D provider adapter
-- `POST /v1/3d/mesh` — deterministic procedural polygon mesh package
+- `POST /v1/3d/mesh` — disabled; procedural geometry is not offered
 - `POST /v1/roblox/scene` — Roblox scene/importer package
 - `GET /v1/roblox/permissions` and `POST /v1/roblox/execute-luau` — operator-granted permission status and isolated Luau execution
 - `POST /v1/sandbox/exec` — restricted offline workspace
@@ -81,11 +82,11 @@ https://luqmaan1007-collab.github.io/LuqBr/
 
 The Studio reads `gateway.json` from the Pages deployment and automatically fills the temporary gateway URL. Sign in with a username and password (no email verification) or use an API key. The API Manager accepts the admin key for key creation and listing. The chat offers Low, Medium, High and Max response budgets.
 
-The dashboard is static and does not store the admin key or generated app keys in local storage. Do not expose the admin key in app clients, source code, or public logs. A temporary tunnel URL is publicly reachable; API routes are protected by bearer keys.
+The dashboard is static and does not store the admin key or generated app keys in local storage. Live agent activity shows planning stages, code writing, builds, command execution, plugin calls and artifact review without exposing private internal reasoning. Do not expose the admin key in app clients, source code, or public logs. A temporary tunnel URL is publicly reachable; API routes are protected by bearer keys.
 
 ## Model limitations
 
-The current network is a small byte-level causal transformer with a 261-token vocabulary, including explicit conversation control tokens. Training examples are grouped into chat, coding, mathematics, Roblox, 3D polygon modeling, design, animation, typography, sound design and multilingual domains. The model still needs a much larger, carefully licensed and quality-filtered corpus, held-out evaluation sets, instruction tuning, and preference evaluation before it can compete with leading systems. Image uploads are stored and may provide OCR text, but the checkpoint has no vision encoder. Polygon assets are procedural meshes, not learned photorealistic 3D generation. Roblox packages include a Luau Studio importer but do not remotely operate Roblox Studio. Image, video and audio synthesis require separate generation models and are not currently bundled. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
+The current network is a small byte-level causal transformer with a 261-token vocabulary, including explicit conversation control tokens. Training examples are grouped into chat, coding, mathematics, Roblox, 3D polygon modeling, design, animation, typography, sound design and multilingual domains. The model still needs a much larger, carefully licensed and quality-filtered corpus, held-out evaluation sets, instruction tuning, and preference evaluation before it can compete with leading systems. Image uploads are stored and may provide OCR text, but the checkpoint has no vision encoder. PDF and Excel uploads are parsed into bounded text context and checked before use. Source files are reviewed for supported syntax, and OBJ/GLB assets are checked before delivery. PDF and XLSX files can be created through the document generator. Procedural mesh generation is disabled. The learned mesh generator requires a trained checkpoint; the current starter OBJ corpus contains procedural fixtures, so it is not evidence of high-quality real-world 3D understanding. Generated OBJ files are reviewed, and GLB export is available only when Blender is installed. Roblox packages include a Luau Studio importer but do not remotely operate Roblox Studio. Image, video and audio synthesis require separate generation models and are not currently bundled. It can learn patterns in the small included corpus, but it is not comparable to a modern general-purpose assistant. The 4T-parameter configuration is a capacity specification, not an allocated or trained model. A 4T model and 2T-token training run require large-scale distributed compute, memory, storage, energy, data governance, and a substantially larger training system.
 
 The model is trained from scratch. No pretrained third-party AI model is downloaded or used for inference. The temporary HTTPS tunnel is networking infrastructure only, not an AI model. PhotonCore currently includes a NumPy optical-compute simulator and a hardware interface contract; no photonic hardware is connected or fabricated. The simulator is not a CPU/GPU-free production accelerator.
 
