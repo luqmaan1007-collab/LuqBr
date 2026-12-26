@@ -82,15 +82,15 @@ def response_issues(user_text, answer):
         alphanumeric = sum(character.isalnum() for character in visible)
         if printable / len(visible) < 0.98 or alphanumeric / len(visible) < 0.18:
             issues.append("corrupted_text_shape")
+    prose = re.sub(r"(?s)```.*?```|https?://\S+", " ", answer)
+    prose_words = re.findall(r"\b[\w-]+\b", prose.lower())
+    words = prose_words
     if len(words) >= 20:
         counts = {}
         for word in words:
             counts[word] = counts.get(word, 0) + 1
         if max(counts.values(), default=0) >= max(9, int(len(words) * 0.35)):
             issues.append("excessive_repetition")
-    prose = re.sub(r"(?s)```.*?```|https?://\S+", " ", answer)
-    prose_words = re.findall(r"\b[\w-]+\b", prose.lower())
-    words = prose_words
     answer_language = detect_language(prose)
     long_unusual = [word for word in prose_words if len(word) >= 8 and word not in _COMMON_LONG_WORDS]
     if answer_language in {"en", "sv"} and len(prose_words) >= 30 and len(long_unusual) >= 4 and len(long_unusual) / len(prose_words) > 0.12:
