@@ -6,7 +6,7 @@ type ChatMessage={role:"system"|"user"|"assistant",content:string}
 let sessionPromise:Promise<{session:ort.InferenceSession,metadata:ModelMetadata}>|null=null
 
 const START=257,SEP=258,END=259,SUFFIX=260,EOS=256
-const base=import.meta.env.BASE_URL+"models/luqmind-v1/"
+const base="/LuqBr/models/luqmind-v1/"
 
 async function loadModel(){
  if(!sessionPromise){
