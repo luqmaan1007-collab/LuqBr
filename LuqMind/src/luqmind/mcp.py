@@ -62,9 +62,15 @@ def call_tool(name, arguments, identity="mcp-default"):
     if name == "project_write_file":
         filename = str(arguments.get("path", ""))
         content = arguments.get("content")
-        review = review_code(filename, content)
+        extension = Path(filename).suffix.lower()
+        if extension == ".obj":
+            review = review_obj(content if isinstance(content, str) else "")
+        elif extension in BINARY_ONLY_OUTPUT_EXTENSIONS:
+            raise ValueError("Binary file types must use their dedicated reviewed artifact generator.")
+        else:
+            review = review_code(filename, content)
         if not review["passed"]:
-            raise ValueError("Code/file review rejected the write before it reached disk: " + json.dumps(review["issues"], ensure_ascii=False))
+            raise ValueError("Code/file/3D review rejected the write before it reached disk: " + json.dumps(review["issues"], ensure_ascii=False))
         result = write_file(root, filename, content)
         result["review"] = review
         if filename.lower().endswith((".html", ".htm")):
