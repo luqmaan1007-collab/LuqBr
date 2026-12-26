@@ -362,6 +362,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 history.append({"role": "user", "content": "Tool " + name + " failed: " + str(exc) + ". Correct the arguments or choose another safe action."})
                 self._event("tool.failed", {"name": name, "step": step + 1, "status": "failed", "message": str(exc)})
+        if waiting_for_user:
+            self._event("run.completed", {"run_id": run_id, "status": "waiting_for_user", "tool_count": len(tool_context), "planning_resets": planning_resets})
+            self.wfile.write(b"data: [DONE]\\n\\n")
+            self.wfile.flush()
+            return
         final_messages = [{"role": "system", "content": "You are LuqMind. Summarize the real work performed. Reply only in the same language as the latest user message; do not randomly change languages. List files and download links returned by tools. Be explicit about validation and whether tests were actually executed. Never invent results."}] + messages + [{"role": "user", "content": "Agent tool execution log: " + json.dumps(tool_context, ensure_ascii=False) + ". Provide a concise factual report. If no tools ran, explain that the model failed to choose a valid tool; do not pretend a project was built."}]
         self._event("agent.stage", {"stage": "reviewing", "label": "Reviewing final response and generated artifacts"})
         self._event("agent.review_started", {"stage": "final_response"})
