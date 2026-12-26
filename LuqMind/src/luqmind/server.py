@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .assets import asset_directory, create_mesh_asset, create_roblox_scene, package_project
+from .assets import asset_directory, create_roblox_scene, package_project
 from .mcp import call_tool, list_tools
 from .workspace import workspace_root, read_file
 from .auth import AuthStore
@@ -23,6 +23,7 @@ from . import plugin_registry
 from .plugins import plugin_tools
 from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure
+from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
 
 MAX_BODY = 12_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -232,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
         planner_system = (
             "You are LuqMind, a chat-first AI agent. The user gives natural-language instructions in chat; you decide whether and when to use available tools. Do not ask the user to operate tools manually. Always respond in the same language as the latest user message; never switch languages randomly or mix languages unless the user does. "
             "Never invent a tool name or arguments. Return exactly one JSON object and no markdown: "
-            '{"tool":"tool_name","arguments":{},"done":false} to call one tool, or {"done":true,"summary":"..."} when finished. '
+            '{"tool":"tool_name","arguments":{},"done":false} to call one tool, {"ask":"one concise clarification question"} to pause for the user, or {"done":true,"summary":"..."} when finished. Ask only when a missing choice materially changes the result; otherwise use sensible defaults. The user can skip a question and you must then continue with the original request using best judgement. '
             "Work iteratively: inspect workspace, create files, run project_validate, run project_test when tests exist and sandbox is configured, fix reported errors, repeat validation and tests, then package a ZIP. If project_test reports unavailable, do not claim tests passed. For Roblox tasks inspect roblox_permission_status first; only use roblox_execute_luau when execute_luau is granted, and explain that this is isolated Luau CLI execution, not Studio control. "
             "For a new project, create useful complete files, not pseudocode. Keep each file concise. "
             "Only package after validation. If validation says tests were not executed, say so. "
@@ -501,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": {"message": "Artifact not found", "type": "not_found"}})
                 return
             extension = Path(filename).suffix.lower()
-            if extension in {".apk", ".exe", ".dmg", ".appimage", ".iso", ".ipa", ".msi", ".deb", ".rpm", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx"}:
+            if extension in BLOCKED_OUTPUT_EXTENSIONS:
                 self._json(403, {"error": {"message": "This artifact type is blocked.", "type": "blocked_output"}})
                 return
             target = asset_directory() / (parts[0] + extension)
