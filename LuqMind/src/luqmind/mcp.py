@@ -165,6 +165,12 @@ def call_tool(name, arguments, identity="mcp-default"):
         normalized_files = {Path(name).name: raw for name, raw in files.items()}
         available_names = {name.casefold() for name in normalized_files}
         for filename, raw in normalized_files.items():
+            if Path(filename).suffix.lower() == ".mtl":
+                for line in raw.decode("utf-8").splitlines():
+                    parts = line.strip().split()
+                    if len(parts) >= 2 and parts[0] in {"map_Kd", "map_Ks", "map_Ns", "map_d", "map_Bump", "bump", "norm", "disp", "decal"} and Path(parts[-1]).name.casefold() not in available_names:
+                        raise ValueError("MTL references a missing texture file: " + parts[-1])
+        for filename, raw in normalized_files.items():
             extension = Path(filename).suffix.lower()
             if extension == ".obj":
                 try:
@@ -196,12 +202,6 @@ def call_tool(name, arguments, identity="mcp-default"):
             (asset_root / (artifact_id + extension)).write_bytes(raw)
             artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
             package_files[filename] = raw
-        for filename, raw in normalized_files.items():
-            if Path(filename).suffix.lower() == ".mtl":
-                for line in raw.decode("utf-8").splitlines():
-                    parts = line.strip().split()
-                    if len(parts) >= 2 and parts[0] in {"map_Kd", "map_Ks", "map_Ns", "map_d", "map_Bump", "bump", "norm", "disp", "decal"} and Path(parts[-1]).name.casefold() not in available_names:
-                        raise ValueError("MTL references a missing texture file: " + parts[-1])
         if not artifacts:
             raise RuntimeError("The provider output contained no supported OBJ or GLB assets.")
         package_id = secrets.token_hex(16)
