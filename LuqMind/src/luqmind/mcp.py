@@ -141,28 +141,51 @@ def call_tool(name, arguments, identity="mcp-default"):
             glb_encoded = item.get("glb_base64") or item.get("model_base64") or item.get("b64_json")
             if isinstance(glb_encoded, str) and glb_encoded:
                 files[str(item.get("filename") or "model.glb")] = base64.b64decode(glb_encoded, validate=True)
+            mtl_text = item.get("mtl") or item.get("mtl_text")
+            if isinstance(mtl_text, str) and mtl_text.strip():
+                files[str(item.get("mtl_filename") or "model.mtl")] = mtl_text.encode("utf-8")
             nested = item.get("files")
             if isinstance(nested, dict):
                 for filename, value in nested.items():
-                    if isinstance(value, str) and str(filename).lower().endswith(".obj"):
+                    extension = Path(str(filename)).suffix.lower()
+                    if isinstance(value, str) and extension in {".obj", ".mtl"}:
                         files[str(filename)] = value.encode("utf-8")
-                    elif isinstance(value, str) and str(filename).lower().endswith(".glb"):
+                    elif isinstance(value, str) and extension in {".glb", ".png", ".jpg", ".jpeg", ".webp"}:
                         files[str(filename)] = base64.b64decode(value, validate=True)
+            textures = item.get("textures")
+            if isinstance(textures, dict):
+                for filename, value in textures.items():
+                    if isinstance(filename, str) and isinstance(value, str):
+                        files[filename] = base64.b64decode(value, validate=True)
         if not files:
             raise RuntimeError("The 3D provider returned no downloadable OBJ text or GLB base64. Configure a provider that returns data[0].glb_base64 or data[0].obj; URL-only and procedural outputs are not accepted.")
         asset_root = asset_directory()
         artifacts = []
         package_files = {}
-        for supplied_name, raw in files.items():
-            filename = Path(supplied_name).name
+        normalized_files = {Path(name).name: raw for name, raw in files.items()}
+        available_names = {name.casefold() for name in normalized_files}
+        for filename, raw in normalized_files.items():
             extension = Path(filename).suffix.lower()
             if extension == ".obj":
                 try:
-                    review = review_obj(raw.decode("utf-8"))
+                    obj_text = raw.decode("utf-8")
+                    review = review_obj(obj_text)
                 except UnicodeDecodeError:
                     raise ValueError("3D provider returned an OBJ file that is not valid UTF-8.")
+                for line in obj_text.splitlines():
+                    parts = line.strip().split(maxsplit=1)
+                    if len(parts) == 2 and parts[0] == "mtllib" and Path(parts[1]).name.casefold() not in available_names:
+                        raise ValueError("OBJ references a missing material file: " + parts[1])
             elif extension == ".glb":
                 review = review_glb(raw)
+            elif extension == ".mtl":
+                try:
+                    raw.decode("utf-8")
+                    review = {"reviewer": "file", "format": "MTL", "passed": bool(raw), "issues": [] if raw else ["empty_mtl"]}
+                except UnicodeDecodeError:
+                    review = {"reviewer": "file", "format": "MTL", "passed": False, "issues": ["invalid_mtl_encoding"]}
+            elif extension in {".png", ".jpg", ".jpeg", ".webp"}:
+                review = review_file(filename, raw)
             else:
                 continue
             if not review["passed"]:
@@ -173,6 +196,12 @@ def call_tool(name, arguments, identity="mcp-default"):
             (asset_root / (artifact_id + extension)).write_bytes(raw)
             artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
             package_files[filename] = raw
+        for filename, raw in normalized_files.items():
+            if Path(filename).suffix.lower() == ".mtl":
+                for line in raw.decode("utf-8").splitlines():
+                    parts = line.strip().split()
+                    if len(parts) >= 2 and parts[0] in {"map_Kd", "map_Ks", "map_Ns", "map_d", "map_Bump", "bump", "norm", "disp", "decal"} and Path(parts[-1]).name.casefold() not in available_names:
+                        raise ValueError("MTL references a missing texture file: " + parts[-1])
         if not artifacts:
             raise RuntimeError("The provider output contained no supported OBJ or GLB assets.")
         package_id = secrets.token_hex(16)
