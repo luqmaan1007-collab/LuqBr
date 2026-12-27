@@ -29,12 +29,12 @@ jobs:
       - name: Clone Raspberry Pi image builder
         run: |
           git clone --depth 1 --branch ${{ matrix.pi_gen_branch }} https://github.com/RPi-Distro/pi-gen.git pi-gen
-          mkdir -p pi-gen/stage-breezeos/files
-          cp -a breezeos-mobile/config/includes.chroot/. pi-gen/stage-breezeos/files/
-          cp breezeos-raspberry/stage-breezeos/00-packages pi-gen/stage-breezeos/00-packages
-          cp breezeos-raspberry/stage-breezeos/00-run.sh pi-gen/stage-breezeos/00-run.sh
+          mkdir -p pi-gen/stage2/99-breezeos/files
+          cp -a breezeos-mobile/config/includes.chroot/. pi-gen/stage2/99-breezeos/files/
+          cp breezeos-raspberry/stage-breezeos/00-packages pi-gen/stage2/99-breezeos/00-packages
+          cp breezeos-raspberry/stage-breezeos/00-run.sh pi-gen/stage2/99-breezeos/00-run.sh
           cp breezeos-raspberry/config-${{ matrix.arch }} pi-gen/config
-          chmod +x pi-gen/stage-breezeos/00-run.sh
+          chmod +x pi-gen/stage2/99-breezeos/00-run.sh
           FIRST_USER_PASS="$(openssl rand -hex 32)"
           printf '\nFIRST_USER_PASS=%s\nACCEPT_LICENSE=1\n' "'${FIRST_USER_PASS}'" >> pi-gen/config
       - name: Build SD card image
