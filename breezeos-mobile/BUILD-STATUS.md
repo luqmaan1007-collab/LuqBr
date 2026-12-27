@@ -1,0 +1,1 @@
+Build workflow host dependencies were corrected after the first runner exposed an unavailable Ubuntu GRUB package. The next Actions run validates the updated workflow.
