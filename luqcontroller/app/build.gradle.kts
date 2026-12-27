@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.parcelize")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -42,6 +43,8 @@ android {
         }
     }
     sourceSets["main"].java.srcDir("../../third-party/chiaki-ng/android/app/src/main/java")
+    sourceSets["main"].res.srcDir("../../third-party/chiaki-ng/android/app/src/main/res")
+    sourceSets["main"].assets.srcDir("../../third-party/chiaki-ng/android/app/src/main/assets")
     externalNativeBuild {
         cmake {
             path = file("../../third-party/chiaki-ng/CMakeLists.txt")
@@ -63,6 +66,7 @@ android {
     buildFeatures {
         compose = true
         prefab = true
+        viewBinding = true
     }
 }
 dependencies {
@@ -74,5 +78,20 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.oboe:oboe:1.10.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.constraintlayout:constraintlayout:2.2.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("com.squareup.moshi:moshi:1.15.2")
+    ksp("com.squareup.moshi:moshi-kotlin-codegen:1.15.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
