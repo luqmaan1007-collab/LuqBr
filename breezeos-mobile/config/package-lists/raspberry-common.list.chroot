@@ -1,0 +1,7 @@
+raspi-firmware
+firmware-brcm80211
+bluez
+rfkill
+wpasupplicant
+network-manager
+network-manager-gnome
