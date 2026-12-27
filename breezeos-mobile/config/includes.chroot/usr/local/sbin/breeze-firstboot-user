@@ -1,0 +1,27 @@
+#!/bin/bash
+set -e
+MARKER=/var/lib/breezeos/first-user-created
+[ -e "$MARKER" ] && exit 0
+exec </dev/tty1 >/dev/tty1 2>&1
+clear
+echo "Welcome to BreezeOS"
+echo "Create your first account password for user: breeze"
+while true; do
+  read -r -s -p "New password (minimum 8 characters): " password
+  echo
+  read -r -s -p "Confirm password: " confirm
+  echo
+  if [ "${#password}" -lt 8 ]; then
+    echo "Password is too short."
+  elif [ "$password" != "$confirm" ]; then
+    echo "Passwords do not match."
+  else
+    printf 'breeze:%s\n' "$password" | chpasswd
+    passwd -u breeze >/dev/null 2>&1 || true
+    install -d -m 0755 /var/lib/breezeos
+    touch "$MARKER"
+    echo "Account ready. Starting BreezeOS…"
+    sleep 2
+    exit 0
+  fi
+done
