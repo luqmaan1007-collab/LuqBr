@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+import os, sys, subprocess, pathlib, mimetypes
+p = pathlib.Path(sys.argv[1]).expanduser().resolve()
+s = str(p)
+if not p.exists():
+    raise SystemExit(2)
+ext = p.suffix.lower()
+if ext == ".exe":
+    subprocess.Popen(["wine", s])
+elif ext == ".appimage":
+    p.chmod(p.stat().st_mode | 0o111)
+    subprocess.Popen([s], cwd=str(p.parent))
+elif ext == ".apk":
+    subprocess.Popen(["sh", "-lc", "waydroid app install " + subprocess.list2cmdline([s])])
+elif ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"):
+    subprocess.Popen(["ristretto", s])
+elif ext in (".deb",):
+    subprocess.Popen(["pkexec", "gdebi-gtk", s])
+else:
+    subprocess.Popen(["xdg-open", s])
