@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
@@ -126,7 +131,22 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var nextId by remember { mutableIntStateOf(1) }
 
     Column(
-        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp)
+            .onPreviewKeyEvent { event ->
+                val down = event.type == KeyEventType.KeyDown
+                when (event.key) {
+                    Key.J -> gamepad.setButton(0, down)
+                    Key.K -> gamepad.setButton(1, down)
+                    Key.U -> gamepad.setButton(2, down)
+                    Key.I -> gamepad.setButton(3, down)
+                    Key.Q -> gamepad.setButton(4, down)
+                    Key.E -> gamepad.setButton(5, down)
+                    Key.LeftShift -> gamepad.setSprint(down)
+                    Key.Enter -> gamepad.setButton(8, down)
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            },
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -173,7 +193,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     }
                     Spacer(Modifier.height(7.dp))
                     HoldButton("SHOOT", "○", Color(0xFF9B3F42), Modifier.fillMaxWidth(.82f).height(48.dp), { gamepad.setButton(1, true) }, { gamepad.setButton(1, false) })
-                    Text("Hold PASS / SHOOT to charge", color = Color(0xFF9EADBF), fontSize = 8.sp)
+                    Text("Hold PASS / SHOOT to charge · Keyboard: J/K/U/I, Q/E, Shift, Enter", color = Color(0xFF9EADBF), fontSize = 8.sp)
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("SKILLS", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
