@@ -337,7 +337,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = psnOnlineId, onValueChange = { psnOnlineId = it }, label = { Text("PSN Online ID (optional)") }, singleLine = true)
-                    OutlinedTextField(value = psnAccountId, onValueChange = { psnAccountId = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(16) }, label = { Text("PSN Account ID · 16 hex characters") }, singleLine = true)
+                    OutlinedTextField(value = psnAccountId, onValueChange = { psnAccountId = it.take(64) }, label = { Text("PSN Account ID · Base64") }, singleLine = true)
                     OutlinedTextField(value = linkPin, onValueChange = { linkPin = it.filter { ch -> ch.isDigit() }.take(8) }, label = { Text("PS5 Link Device code · 8 digits") }, singleLine = true)
                     Text("On PS5: Settings → System → Remote Play → Link Device. Enter the displayed code here.", color = Color(0xFFB5C9E3), fontSize = 11.sp)
                 }
