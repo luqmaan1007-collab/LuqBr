@@ -38,6 +38,30 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Fix Chiaki Android formatted string resources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          resource = Path('third-party/chiaki-ng/android/app/src/main/res/values/strings.xml')
+          content = resource.read_text()
+          replacements = {
+              'display_host_app_title_id': ('%s', '%1$s', '%2$s'),
+              'alert_message_import': ('%s', '%1$s', '%2$s'),
+              'alert_message_delete_registered_host': ('%s', '%1$s', '%2$s'),
+          }
+          for name, (_, first, second) in replacements.items():
+              pattern = rf'(<string\\s+name="{name}"[^>]*>)(.*?)(</string>)'
+              match = re.search(pattern, content, re.DOTALL)
+              if not match:
+                  raise SystemExit(f'Missing Chiaki string resource: {name}')
+              value = match.group(2)
+              value, count = re.subn(r'%s', lambda _: first if not hasattr(_, 'used') else second, value, count=0)
+              placeholders = iter((first, second))
+              value = re.sub(r'%s', lambda _: next(placeholders), match.group(2))
+              content = content[:match.start(2)] + value + content[match.end(2):]
+          resource.write_text(content)
+          PY
       - name: Remove unused nested Oboe sample wrapper
         run: |
           rm -f third-party/chiaki-ng/android/app/src/main/cpp/oboe/apps/OboeTester/gradle/wrapper/gradle-wrapper.jar
