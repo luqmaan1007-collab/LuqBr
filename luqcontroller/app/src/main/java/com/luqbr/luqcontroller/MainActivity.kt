@@ -144,7 +144,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
 
     Column(
         Modifier.fillMaxSize().background(Color(0xFF080F20)).padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -203,6 +203,8 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     VirtualStick("LEFT STICK", left) {
                         left = it
                         remotePlay.setAxis("LX", it.x)
+                        remotePlay.setAxis("LY", it.y)
+                        gamepad.setAxis("LX", it.x)
                         gamepad.setAxis("LY", it.y)
                     }
                 }
@@ -214,15 +216,15 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.weight(1f).height(36.dp),
-                            { gamepad.setButton(0, true) }, { gamepad.setButton(0, false) })
+                            { remotePlay.setButton(0, true); gamepad.setButton(0, true) }, { remotePlay.setButton(0, false); gamepad.setButton(0, false) })
                         HoldButton("LOB / CROSS", "□", Color(0xFF62508E), Modifier.weight(1f).height(36.dp),
-                            { gamepad.setButton(2, true) }, { gamepad.setButton(2, false) })
+                            { remotePlay.setButton(2, true); gamepad.setButton(2, true) }, { remotePlay.setButton(2, false); gamepad.setButton(2, false) })
                     }
                     Spacer(Modifier.height(5.dp))
                     ShotGestureButton(
                         modifier = Modifier.fillMaxWidth(.94f).height(48.dp),
-                        onShootDown = { gamepad.setButton(1, true) },
-                        onShootUp = { gamepad.setButton(1, false) },
+                        onShootDown = { remotePlay.setButton(1, true); gamepad.setButton(1, true) },
+                        onShootUp = { remotePlay.setButton(1, false); gamepad.setButton(1, false) },
                         onChip = {
                             gamepad.setButton(4, true)
                             gamepad.setButton(1, true)
@@ -241,11 +243,11 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(36.dp),
-                            { remotePlay.setSprint(true) }, { gamepad.setSprint(false) })
+                            { remotePlay.setSprint(true); gamepad.setSprint(true) }, { remotePlay.setSprint(false); gamepad.setSprint(false) })
                         HoldButton("SKILL MOD", "L1", Color(0xFF62508E), Modifier.weight(1f).height(36.dp),
-                            { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
+                            { remotePlay.setButton(4, true); gamepad.setButton(4, true) }, { remotePlay.setButton(4, false); gamepad.setButton(4, false) })
                         HoldButton("FINESSE", "R1", Color(0xFF8A6236), Modifier.weight(1f).height(36.dp),
-                            { gamepad.setButton(5, true) }, { gamepad.setButton(5, false) })
+                            { remotePlay.setButton(5, true); gamepad.setButton(5, true) }, { remotePlay.setButton(5, false); gamepad.setButton(5, false) })
                     }
                     Text("Hold SHOOT to charge · Swipe ↑ for CHIP · Swipe ↔ for POWER SHOT · Hold △ for GK rush",
                         color = Color(0xFF9EADBF), fontSize = 8.sp)
@@ -254,6 +256,8 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Text("SKILL MOVES", color = Color(0xFF8CBFFF), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     VirtualStick("RIGHT STICK", right) {
                         right = it
+                        remotePlay.setAxis("RX", it.x)
+                        remotePlay.setAxis("RY", it.y)
                         gamepad.setAxis("RX", it.x)
                         gamepad.setAxis("RY", it.y)
                     }
