@@ -8,7 +8,10 @@ firmware-misc-nonfree
 xserver-xorg
 xserver-xorg-video-all
 xserver-xorg-input-libinput
-lightdm
+sddm
+qml-module-qtquick2
+qml-module-qtquick-controls2
+qml-module-qtgraphicaleffects
 xfce4-session
 xfce4-panel
 xfce4-settings
@@ -63,3 +66,4 @@ gdebi
 xdg-utils
 desktop-file-utils
 shared-mime-info
+python3-pam
