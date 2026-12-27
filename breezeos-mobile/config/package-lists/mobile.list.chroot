@@ -25,7 +25,7 @@ pipewire
 wireplumber
 pavucontrol
 polkitd
-policykit-1-gnome
+polkit-gnome
 sudo
 dbus-x11
 python3
@@ -42,7 +42,6 @@ plymouth-themes
 firefox-esr
 flatpak
 wine
-wine64
 winetricks
 file-roller
 gvfs
@@ -59,3 +58,8 @@ modemmanager
 network-manager
 nm-connection-editor
 guvcview
+waydroid
+gdebi
+xdg-utils
+desktop-file-utils
+shared-mime-info
