@@ -64,7 +64,7 @@ class ChiakiRemotePlay(
             onStatus("Registering this phone with ${host.hostName ?: "PS5"}…")
             registration = Regist(
                 RegistInfo(
-                    target = if (host.isPS5) Target.PS5_1 else Target.PS4_10,
+                    target = if (host.isPS5) com.metallic.chiaki.lib.Target.PS5_1 else com.metallic.chiaki.lib.Target.PS4_10,
                     host = address,
                     broadcast = false,
                     psnOnlineId = psnOnlineId.ifBlank { null },
