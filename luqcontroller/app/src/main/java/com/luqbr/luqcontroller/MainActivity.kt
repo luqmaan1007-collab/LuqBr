@@ -288,7 +288,7 @@ private fun CustomButtonControl(
     ) {
         Text(button.label, color = White, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 2)
         if (editing) {
-            Text("×", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 4.dp))
+            Box(Modifier.align(Alignment.TopEnd).size(22.dp).pointerInput(button.id) { detectTapGestures { onDelete() } }, contentAlignment = Alignment.Center) { Text("×", color = Color.White, fontSize = 14.sp) }
         }
     }
 }
