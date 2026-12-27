@@ -43,7 +43,7 @@ jobs:
         working-directory: breezeos-mobile
         run: |
           mkdir -p config/archives
-          printf '%s\\n' 'deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware' | sudo tee config/archives/breezeos-security.list.chroot config/archives/breezeos-security.list.binary >/dev/null
+          printf '%s\n' 'deb http://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware' | sudo tee config/archives/breezeos-security.list.chroot config/archives/breezeos-security.list.binary >/dev/null
       - name: Make hooks executable
         run: chmod +x breezeos-mobile/config/hooks/normal/*.hook.chroot
       - name: Build ISO
