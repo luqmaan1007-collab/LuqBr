@@ -34,7 +34,42 @@ status = Gtk.Box(spacing=10)
 clock = Gtk.Label()
 clock.set_markup("<span foreground='white' weight='bold'>BreezeOS</span>")
 status.pack_start(clock, False, False, 4)
-status.pack_end(Gtk.Label(label="●  Wi-Fi     ◉  Bluetooth     ▰  Battery"), False, False, 4)
+power_status = Gtk.Label(label="Battery status unavailable")
+power_status.set_xalign(1)
+status.pack_end(power_status, False, False, 4)
+
+def update_power_status():
+    import glob
+    label = "Battery unavailable"
+    for supply in glob.glob("/sys/class/power_supply/*"):
+        try:
+            with open(supply + "/type") as stream:
+                supply_type = stream.read().strip()
+            if supply_type != "Battery":
+                continue
+            with open(supply + "/status") as stream:
+                state = stream.read().strip()
+            capacity_path = supply + "/capacity"
+            capacity = ""
+            if os.path.exists(capacity_path):
+                with open(capacity_path) as stream:
+                    capacity = " " + stream.read().strip() + "%"
+            if state == "Charging":
+                label = "⚡ Charging" + capacity
+            elif state == "Full":
+                label = "🔋 Full"
+            elif state == "Discharging":
+                label = "🔋" + capacity
+            else:
+                label = "🔋 " + state + capacity
+            break
+        except (OSError, IOError):
+            continue
+    power_status.set_text(label)
+    return True
+
+update_power_status()
+GLib.timeout_add_seconds(15, update_power_status)
 root.pack_start(status, False, False, 0)
 hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
 hero.get_style_context().add_class("header")
@@ -74,7 +109,7 @@ for i,(symbol,name,cmd) in enumerate(apps):
     grid.attach(button,i%4,i//4,1,1)
 root.pack_start(grid,True,True,0)
 dock=Gtk.Box(spacing=8); dock.get_style_context().add_class("dock")
-for name,cmd in [("Home",["thunar"]),("Browser",["firefox-esr"]),("Settings",["xfce4-settings-manager"]),("Power",["xfce4-session-logout"]) ]:
+for name,cmd in [("Home",["thunar"]),("Browser",["firefox-esr"]),("Settings",["/usr/bin/python3","/usr/share/breezeos/settings.py"]),("Power",["xfce4-session-logout"]) ]:
     b=Gtk.Button(label=name); b.get_style_context().add_class("tile"); b.connect("clicked",lambda btn,c=cmd: run(c)); dock.pack_start(b,True,True,0)
 root.pack_end(dock,False,False,0)
 win.show_all()
