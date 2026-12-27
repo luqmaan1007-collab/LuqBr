@@ -1,0 +1,9 @@
+[Default Applications]
+image/png=ristretto.desktop
+image/jpeg=ristretto.desktop
+image/webp=ristretto.desktop
+image/gif=ristretto.desktop
+image/bmp=ristretto.desktop
+application/x-ms-dos-executable=breeze-open.desktop
+application/vnd.appimage=breeze-open.desktop
+application/vnd.android.package-archive=breeze-open.desktop
