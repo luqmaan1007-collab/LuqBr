@@ -35,7 +35,8 @@ jobs:
           cp breezeos-raspberry/stage-breezeos/00-run.sh pi-gen/stage-breezeos/00-run.sh
           cp breezeos-raspberry/config-${{ matrix.arch }} pi-gen/config
           chmod +x pi-gen/stage-breezeos/00-run.sh
-          printf '\nACCEPT_LICENSE=1\n' >> pi-gen/config
+          FIRST_USER_PASS="$(openssl passwd -6 "$(openssl rand -hex 32)")"
+          printf '\nFIRST_USER_PASS=%s\nACCEPT_LICENSE=1\n' "'${FIRST_USER_PASS}'" >> pi-gen/config
       - name: Build SD card image
         working-directory: pi-gen
         run: sudo ./build-docker.sh
