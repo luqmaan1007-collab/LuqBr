@@ -49,8 +49,8 @@ class BluetoothGamepad(
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
             registered = isRegistered
             onStatus(if (isRegistered) {
-                if (pluggedDevice != null) "HID gamepad registered · console connected"
-                else "Gamepad ready · make phone discoverable on Bluetooth"
+                if (pluggedDevice != null) "Bluetooth HID host connected"
+                else "HID gamepad registered · open PS5 Settings → Accessories → Bluetooth Accessories to pair"
             } else {
                 "Bluetooth gamepad registration stopped"
             })
@@ -59,9 +59,9 @@ class BluetoothGamepad(
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
             when (state) {
-                BluetoothProfile.STATE_CONNECTED -> onStatus("Connected to PlayStation host · gamepad ready")
+                BluetoothProfile.STATE_CONNECTED -> onStatus("Bluetooth host connected · test the sticks and buttons")
                 BluetoothProfile.STATE_CONNECTING -> onStatus("Connecting to PlayStation…")
-                BluetoothProfile.STATE_DISCONNECTED -> onStatus("Disconnected · make phone discoverable and pair again")
+                BluetoothProfile.STATE_DISCONNECTED -> onStatus("Host disconnected · keep LuqController open and pair again from the PS5 Bluetooth Accessories screen")
                 BluetoothProfile.STATE_DISCONNECTING -> onStatus("Disconnecting…")
             }
             if (state == BluetoothProfile.STATE_CONNECTED) sendReport()
@@ -116,7 +116,7 @@ class BluetoothGamepad(
         }
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "LuqController",
-            "LuqController wireless gamepad",
+            "Wireless gamepad controller",
             "LuqBr",
             BluetoothHidDevice.SUBCLASS2_GAMEPAD,
             descriptor
