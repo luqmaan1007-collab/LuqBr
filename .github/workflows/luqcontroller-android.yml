@@ -7,6 +7,8 @@ on:
       - feat/luqcontroller-mobile-gamepad
     paths:
       - "luqcontroller/**"
+      - "third-party/chiaki-ng"
+      - ".gitmodules"
       - ".github/workflows/luqcontroller-android.yml"
 
 permissions:
@@ -15,15 +17,21 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android native build tools
+        run: sdkmanager "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
