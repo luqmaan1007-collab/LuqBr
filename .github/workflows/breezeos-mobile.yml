@@ -1,0 +1,56 @@
+name: Build BreezeOS Mobile
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "breezeos-mobile/**"
+      - ".github/workflows/breezeos-mobile.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: breezeos-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install live-build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools grub-pc-bin grub-efi-arm64-bin qemu-user-static binfmt-support
+      - name: Configure ARM64 live image
+        working-directory: breezeos-mobile
+        run: |
+          sudo lb config \
+            --mode debian \
+            --distribution trixie \
+            --architectures arm64 \
+            --binary-images iso \
+            --archive-areas "main contrib non-free non-free-firmware" \
+            --debian-installer false \
+            --bootappend-live "boot=live components quiet splash"
+      - name: Build ISO
+        working-directory: breezeos-mobile
+        run: sudo lb build
+      - name: Prepare artifact
+        if: always()
+        run: |
+          mkdir -p dist
+          if [ -f breezeos-mobile/live-image-arm64.hybrid.iso ]; then
+            cp breezeos-mobile/live-image-arm64.hybrid.iso dist/BreezeOS-Mobile-arm64.iso
+          fi
+          ls -lah dist
+      - name: Upload ISO
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BreezeOS-Mobile-ARM64-ISO
+          path: dist/BreezeOS-Mobile-arm64.iso
+          if-no-files-found: error
