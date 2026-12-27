@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     private var connectionStatus by mutableStateOf("Bluetooth gamepad not started")
 
     private val discoverableLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        connectionStatus = if (it.resultCode == RESULT_OK) "Phone is discoverable · select LuqController on your PlayStation" else "Discoverability was not enabled · try again"
+        connectionStatus = "Bluetooth HID is running. On PS5 open Settings → Accessories → Bluetooth Accessories and try pairing LuqController. Keep this app open."
     }
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -126,37 +126,48 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var nextId by remember { mutableIntStateOf(1) }
 
     Column(
-        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080F20)).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("LUQCONTROLLER", color = White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                Text("WIRELESS BLUETOOTH GAMEPAD", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("LUQCONTROLLER", color = White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                Text("PLAYSTATION-STYLE REMOTE DECK", color = Color(0xFF83B9FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
             }
             TextButton(onClick = { editing = !editing }) {
-                Text(if (editing) "DONE" else "EDIT LAYOUT", color = Blue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                Text(if (editing) "SAVE LAYOUT" else "CUSTOMIZE", color = Color(0xFF9CCBFF), fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
-            Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("CONNECT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2678E8)), shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
+                Text("PAIR PS5", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(status, color = Color(0xFFB8C6D8), fontSize = 10.sp, modifier = Modifier.weight(1f), maxLines = 2)
-            if (editing) {
-                OutlinedButton(onClick = { newLabel = ""; selectedMapping = "CROSS"; showAddDialog = true }) {
-                    Text("+ ADD BUTTON", fontSize = 9.sp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF14243B)),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).background(if (status.contains("Connected", true)) Color(0xFF4BE0A1) else Color(0xFF4C9BFF), RoundedCornerShape(50)))
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (status.contains("Connected", true)) "CONSOLE LINK ACTIVE" else "BLUETOOTH LINK", color = White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text(status, color = Color(0xFFB5C9E3), fontSize = 9.sp, maxLines = 2)
+                }
+                if (editing) {
+                    OutlinedButton(onClick = { newLabel = ""; selectedMapping = "CROSS"; showAddDialog = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text("+ BUTTON", fontSize = 9.sp)
+                    }
                 }
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().background(Color(0xFF0D192D), RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("MOVE", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("MOVEMENT", color = Color(0xFF8CBFFF), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     VirtualStick("LEFT STICK", left) {
                         left = it
                         gamepad.setAxis("LX", it.x)
@@ -208,7 +219,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                         color = Color(0xFF9EADBF), fontSize = 8.sp)
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("SKILLS", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("SKILL MOVES", color = Color(0xFF8CBFFF), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     VirtualStick("RIGHT STICK", right) {
                         right = it
                         gamepad.setAxis("RX", it.x)
