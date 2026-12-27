@@ -1,13 +1,9 @@
 name: LuqBot Gateway Only
 
 on:
-  workflow_run:
-    workflows:
-      - "LuqMind Server Gateway"
+  release:
     types:
-      - completed
-    branches:
-      - feat/luqmind-v1-runtime
+      - published
   workflow_dispatch:
     inputs:
       max_tokens:
