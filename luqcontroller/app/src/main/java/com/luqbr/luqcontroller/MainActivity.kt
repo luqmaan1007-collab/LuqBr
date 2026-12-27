@@ -26,11 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
@@ -131,22 +126,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var nextId by remember { mutableIntStateOf(1) }
 
     Column(
-        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp)
-            .onPreviewKeyEvent { event ->
-                val down = event.type == KeyEventType.KeyDown
-                when (event.key) {
-                    Key.J -> gamepad.setButton(0, down)
-                    Key.K -> gamepad.setButton(1, down)
-                    Key.U -> gamepad.setButton(2, down)
-                    Key.I -> gamepad.setButton(3, down)
-                    Key.Q -> gamepad.setButton(4, down)
-                    Key.E -> gamepad.setButton(5, down)
-                    Key.LeftShift -> gamepad.setSprint(down)
-                    Key.Enter -> gamepad.setButton(8, down)
-                    else -> return@onPreviewKeyEvent false
-                }
-                true
-            },
+        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -184,16 +164,48 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     }
                 }
                 Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.fillMaxWidth(.82f).height(48.dp), { gamepad.setButton(0, true) }, { gamepad.setButton(0, false) })
-                    Spacer(Modifier.height(7.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(46.dp), { gamepad.setSprint(true) }, { gamepad.setSprint(false) })
-                        Spacer(Modifier.width(7.dp))
-                        HoldButton("SKILLS", "L1", Color(0xFF62508E), Modifier.weight(1f).height(46.dp), { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
+                        HoldButton("THROUGH / GK RUSH", "△", Color(0xFF287A62), Modifier.fillMaxWidth(.92f).height(43.dp),
+                            { gamepad.setButton(3, true) }, { gamepad.setButton(3, false) })
                     }
-                    Spacer(Modifier.height(7.dp))
-                    HoldButton("SHOOT", "○", Color(0xFF9B3F42), Modifier.fillMaxWidth(.82f).height(48.dp), { gamepad.setButton(1, true) }, { gamepad.setButton(1, false) })
-                    Text("Hold PASS / SHOOT to charge · Keyboard: J/K/U/I, Q/E, Shift, Enter", color = Color(0xFF9EADBF), fontSize = 8.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.weight(1f).height(43.dp),
+                            { gamepad.setButton(0, true) }, { gamepad.setButton(0, false) })
+                        HoldButton("LOB / CROSS", "□", Color(0xFF62508E), Modifier.weight(1f).height(43.dp),
+                            { gamepad.setButton(2, true) }, { gamepad.setButton(2, false) })
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    ShotGestureButton(
+                        modifier = Modifier.fillMaxWidth(.94f).height(58.dp),
+                        onShootDown = { gamepad.setButton(1, true) },
+                        onShootUp = { gamepad.setButton(1, false) },
+                        onChip = {
+                            gamepad.setButton(4, true)
+                            gamepad.setButton(1, true)
+                            gamepad.setButton(1, false)
+                            gamepad.setButton(4, false)
+                        },
+                        onPowerShot = {
+                            gamepad.setButton(4, true)
+                            gamepad.setButton(5, true)
+                            gamepad.setButton(1, true)
+                            gamepad.setButton(1, false)
+                            gamepad.setButton(5, false)
+                            gamepad.setButton(4, false)
+                        }
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(43.dp),
+                            { gamepad.setSprint(true) }, { gamepad.setSprint(false) })
+                        HoldButton("SKILL MOD", "L1", Color(0xFF62508E), Modifier.weight(1f).height(43.dp),
+                            { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
+                        HoldButton("FINESSE", "R1", Color(0xFF8A6236), Modifier.weight(1f).height(43.dp),
+                            { gamepad.setButton(5, true) }, { gamepad.setButton(5, false) })
+                    }
+                    Text("Hold SHOOT to charge · Swipe ↑ for CHIP · Swipe ↔ for POWER SHOT · Hold △ for GK rush",
+                        color = Color(0xFF9EADBF), fontSize = 8.sp)
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("SKILLS", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -264,6 +276,51 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("CANCEL") } }
         )
+    }
+}
+
+@Composable
+private fun ShotGestureButton(
+    modifier: Modifier,
+    onShootDown: () -> Unit,
+    onShootUp: () -> Unit,
+    onChip: () -> Unit,
+    onPowerShot: () -> Unit
+) {
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier
+            .background(Color(0xFF9B3F42), RoundedCornerShape(14.dp))
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { dragX = 0f; dragY = 0f },
+                    onDrag = { change, amount ->
+                        dragX += amount.x
+                        dragY += amount.y
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        if (dragY < -28f && kotlin.math.abs(dragY) > kotlin.math.abs(dragX)) onChip()
+                        else if (kotlin.math.abs(dragX) > 28f) onPowerShot()
+                    }
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    onShootDown()
+                    try { awaitRelease() } finally { onShootUp() }
+                })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("○", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("SHOOT", color = White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            }
+            Text("HOLD = POWER UP  ·  ↑ CHIP  ·  ↔ POWER SHOT", color = White, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
