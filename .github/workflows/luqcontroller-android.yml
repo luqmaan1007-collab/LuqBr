@@ -45,20 +45,16 @@ jobs:
           import re
           resource = Path('third-party/chiaki-ng/android/app/src/main/res/values/strings.xml')
           content = resource.read_text()
-          replacements = {
-              'display_host_app_title_id': ('%s', '%1$s', '%2$s'),
-              'alert_message_import': ('%s', '%1$s', '%2$s'),
-              'alert_message_delete_registered_host': ('%s', '%1$s', '%2$s'),
-          }
-          for name, (_, first, second) in replacements.items():
-              pattern = rf'(<string\\s+name="{name}"[^>]*>)(.*?)(</string>)'
+          names = ('display_host_app_title_id', 'alert_message_import', 'alert_message_delete_registered_host')
+          for name in names:
+              pattern = rf'(<string\s+name="{name}"[^>]*>)(.*?)(</string>)'
               match = re.search(pattern, content, re.DOTALL)
               if not match:
                   raise SystemExit(f'Missing Chiaki string resource: {name}')
-              value = match.group(2)
-              value, count = re.subn(r'%s', lambda _: first if not hasattr(_, 'used') else second, value, count=0)
-              placeholders = iter((first, second))
-              value = re.sub(r'%s', lambda _: next(placeholders), match.group(2))
+              placeholders = iter(('%1$s', '%2$s'))
+              value, count = re.subn(r'%s', lambda _: next(placeholders), match.group(2))
+              if count != 2:
+                  raise SystemExit(f'Expected two substitutions in {name}, found {count}')
               content = content[:match.start(2)] + value + content[match.end(2):]
           resource.write_text(content)
           PY
