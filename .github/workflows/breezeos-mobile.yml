@@ -21,16 +21,25 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y live-build debootstrap xorriso squashfs-tools qemu-user-static binfmt-support
-      - name: Register ARM64 emulation\n        run: |\n          sudo update-binfmts --enable qemu-aarch64 || true\n          test -x /usr/bin/qemu-aarch64-static\n      - name: Configure ARM64 live image
+      - name: Register ARM64 emulation
+        run: |
+          sudo update-binfmts --enable qemu-aarch64 || true
+          test -x /usr/bin/qemu-aarch64-static
+      - name: Configure ARM64 live image
         working-directory: breezeos-mobile
         run: |
           sudo lb config \
             --mode debian \
             --distribution trixie \
-            --architectures arm64 \\\n            --bootstrap-qemu-arch arm64 \\\n            --bootstrap-qemu-static /usr/bin/qemu-aarch64-static \\\n            --binary-images iso \
+            --architectures arm64 \
+            --bootstrap-qemu-arch arm64 \
+            --bootstrap-qemu-static /usr/bin/qemu-aarch64-static \
+            --binary-images iso \
             --archive-areas "main contrib non-free non-free-firmware" \
             --debian-installer false \
             --bootappend-live "boot=live components quiet splash"
+      - name: Make hooks executable
+        run: chmod +x breezeos-mobile/config/hooks/normal/*.hook.chroot
       - name: Build ISO
         working-directory: breezeos-mobile
         run: sudo lb build
