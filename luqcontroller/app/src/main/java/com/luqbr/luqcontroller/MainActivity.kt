@@ -1,8 +1,16 @@
 package com.luqbr.luqcontroller
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -19,57 +27,119 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 private val Night = Color(0xFF101722)
 private val Blue = Color(0xFF4C9BFF)
 private val White = Color(0xFFF4F7FB)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var gamepad: BluetoothGamepad
+    private var connectionStatus by mutableStateOf("Bluetooth gamepad not started")
+
+    private val discoverableLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        connectionStatus = if (it.resultCode == RESULT_OK) "Phone is discoverable · select LuqController on your PlayStation" else "Discoverability was not enabled · try again"
+    }
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) startBluetoothGamepad()
+        else connectionStatus = "Bluetooth permissions are required to use controller mode"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.decorView.systemUiVisibility = 4 or 1024 or 4096 or 512
-        setContent { MaterialTheme(colorScheme = darkColorScheme()) { ControllerScreen() } }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        gamepad = BluetoothGamepad(this) { connectionStatus = it }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                ControllerScreen(connectionStatus, ::requestBluetoothAccess, gamepad)
+            }
+        }
+    }
+
+    private fun requestBluetoothAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val needed = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+                .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+            if (needed.isNotEmpty()) {
+                permissionLauncher.launch(needed.toTypedArray())
+                return
+            }
+        }
+        startBluetoothGamepad()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startBluetoothGamepad() {
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        if (adapter == null) {
+            connectionStatus = "This phone does not support Bluetooth"
+            return
+        }
+        if (!adapter.isEnabled) {
+            connectionStatus = "Turn on Bluetooth in Android settings, then tap Connect again"
+            startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            return
+        }
+        gamepad.start()
+        val discoverable = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+            putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
+        }
+        discoverableLauncher.launch(discoverable)
+    }
+
+    override fun onDestroy() {
+        if (::gamepad.isInitialized) gamepad.close()
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun ControllerScreen() {
-    var status by remember { mutableStateOf("Layout ready · Remote Play bridge not connected") }
+private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: BluetoothGamepad) {
     var left by remember { mutableStateOf(Offset.Zero) }
     var right by remember { mutableStateOf(Offset.Zero) }
-    var skillsMode by remember { mutableStateOf(false) }
-    val sink = remember { ControllerInputRouter { event -> status = "Input: $event · bridge not connected" } }
-    Column(Modifier.fillMaxSize().background(Night).padding(horizontal = 18.dp, vertical = 10.dp)) {
+    Column(
+        Modifier.fillMaxSize().background(Night).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("LUQCONTROLLER", color = White, fontSize = 19.sp, fontWeight = FontWeight.Black)
-                Text("FOOTBALL EDITION  ·  FC 25 / FIFA 22", color = Blue, fontSize = 10.sp)
+                Text("WIRELESS BLUETOOTH GAMEPAD", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
-            Text("PS5 / PS4", color = White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Text("CONNECT", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(status, color = Color(0xFF9EADBF), fontSize = 10.sp, maxLines = 1)
-        Spacer(Modifier.height(8.dp))
+        Text(status, color = Color(0xFFB8C6D8), fontSize = 10.sp, maxLines = 2)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                Text("MOVE", color = Color.LightGray, fontSize = 10.sp)
-                VirtualStick("LEFT STICK", left, { left = it; sink.axis("LEFT_X", it.x); sink.axis("LEFT_Y", it.y) })
-            }
-            Column(Modifier.weight(1.25f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.fillMaxWidth(.78f).height(54.dp), { sink.button("CROSS", true) }, { sink.button("CROSS", false) })
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(48.dp), { sink.button("R2", true) }, { sink.button("R2", false) })
-                    Spacer(Modifier.width(8.dp))
-                    HoldButton("SKILLS", "L1", Color(0xFF62508E), Modifier.weight(1f).height(48.dp), { skillsMode = true; sink.button("L1", true) }, { skillsMode = false; sink.button("L1", false) })
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("MOVE", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                VirtualStick("LEFT STICK", left) {
+                    left = it
+                    gamepad.setAxis("LX", it.x)
+                    gamepad.setAxis("LY", it.y)
                 }
-                Spacer(Modifier.height(8.dp))
-                HoldButton("SHOOT", "○", Color(0xFF9B3F42), Modifier.fillMaxWidth(.78f).height(54.dp), { sink.button("CIRCLE", true) }, { sink.button("CIRCLE", false) })
-                Text(if (skillsMode) "SKILL MODIFIER HELD · use right stick" else "Hold PASS / SHOOT to charge", color = Color(0xFF9EADBF), fontSize = 9.sp)
             }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text("SKILLS / AIM", color = Color.LightGray, fontSize = 10.sp)
-                VirtualStick("RIGHT STICK", right, { right = it; sink.axis("RIGHT_X", it.x); sink.axis("RIGHT_Y", it.y) })
+            Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.fillMaxWidth(.82f).height(48.dp), { gamepad.setButton(0, true) }, { gamepad.setButton(0, false) })
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(46.dp), { gamepad.setSprint(true) }, { gamepad.setSprint(false) })
+                    Spacer(Modifier.width(7.dp))
+                    HoldButton("SKILLS", "L1", Color(0xFF62508E), Modifier.weight(1f).height(46.dp), { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
+                }
+                Spacer(Modifier.height(7.dp))
+                HoldButton("SHOOT", "○", Color(0xFF9B3F42), Modifier.fillMaxWidth(.82f).height(48.dp), { gamepad.setButton(1, true) }, { gamepad.setButton(1, false) })
+                Text("Hold PASS / SHOOT to charge · use right stick for skills", color = Color(0xFF9EADBF), fontSize = 8.sp)
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("SKILLS", color = Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                VirtualStick("RIGHT STICK", right) {
+                    right = it
+                    gamepad.setAxis("RX", it.x)
+                    gamepad.setAxis("RY", it.y)
+                }
             }
         }
     }
@@ -78,14 +148,17 @@ private fun ControllerScreen() {
 @Composable
 private fun VirtualStick(label: String, value: Offset, onMove: (Offset) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.size(142.dp).pointerInput(Unit) {
-            detectDragGestures(onDragEnd = { onMove(Offset.Zero) }, onDragCancel = { onMove(Offset.Zero) }) { change, _ ->
-                val centerPoint = Offset(size.width / 2f, size.height / 2f)
+        Canvas(Modifier.size(136.dp).pointerInput(Unit) {
+            fun update(position: Offset) {
+                val c = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * .34f
-                val p = change.position - centerPoint
-                val length = p.getDistance()
+                val delta = position - c
+                val length = delta.getDistance()
                 val scale = if (length > radius) radius / length else 1f
-                onMove(Offset((p.x * scale / radius).coerceIn(-1f, 1f), (p.y * scale / radius).coerceIn(-1f, 1f)))
+                onMove(Offset((delta.x * scale / radius).coerceIn(-1f, 1f), (delta.y * scale / radius).coerceIn(-1f, 1f)))
+            }
+            detectDragGestures(onDragStart = ::update, onDragEnd = { onMove(Offset.Zero) }, onDragCancel = { onMove(Offset.Zero) }) { change, _ ->
+                update(change.position)
                 change.consume()
             }
         }) {
@@ -107,14 +180,9 @@ private fun HoldButton(title: String, glyph: String, color: Color, modifier: Mod
             try { awaitRelease() } finally { onUp() }
         })
     }, contentAlignment = Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(glyph, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(title, color = White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(glyph, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = White, fontSize = 11.sp, fontWeight = FontWeight.Black)
         }
     }
-}
-
-private class ControllerInputRouter(private val emit: (String) -> Unit) {
-    fun button(name: String, down: Boolean) = emit("$name " + if (down) "DOWN" else "UP")
-    fun axis(name: String, value: Float) = emit(name + "=" + "%.2f".format(value))
 }
