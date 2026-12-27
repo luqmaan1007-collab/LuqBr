@@ -15,6 +15,7 @@ class ChiakiRemotePlay(
     private var discovery: DiscoveryService? = null
     private var registration: Regist? = null
     private var session: Session? = null
+    private var surface: Surface? = null
     private var controller = ControllerState()
 
     @Synchronized
@@ -120,6 +121,7 @@ class ChiakiRemotePlay(
             )
             val info = ConnectInfo(ps5, host, registKey, rpKey, profile)
             val created = Session(info, null, false)
+            surface?.let { created.setSurface(it) }
             created.eventCallback = { event ->
                 when (event) {
                     ConnectedEvent -> onStatus("PS5 Remote Play connected")
@@ -147,6 +149,7 @@ class ChiakiRemotePlay(
 
     @Synchronized
     fun attachSurface(surface: Surface?) {
+        this.surface = surface
         session?.setSurface(surface)
     }
 
