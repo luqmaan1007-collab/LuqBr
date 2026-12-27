@@ -12,6 +12,14 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application android:allowBackup="false" android:label="LuqController" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider android:authorities="com.metallic.chiaki.fileprovider" android:name="androidx.core.content.FileProvider" android:grantUriPermissions="true" android:exported="false">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths" />
+        </provider>
+        <activity android:name="com.metallic.chiaki.stream.StreamActivity" android:theme="@style/StreamTheme" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
+        <activity android:name="com.metallic.chiaki.settings.SettingsActivity" />
+        <activity android:name="com.metallic.chiaki.regist.RegistActivity" android:theme="@style/MageTheme" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.metallic.chiaki.regist.RegistExecuteActivity" android:theme="@style/MageTheme" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
+        <activity android:name="com.metallic.chiaki.manualconsole.EditManualConsoleActivity" android:theme="@style/MageTheme" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />
         <activity android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
