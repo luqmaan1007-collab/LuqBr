@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BreezeOS
+Description=BreezeOS Mobile boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/breezeos
+ScriptFile=/usr/share/plymouth/themes/breezeos/breezeos.script
