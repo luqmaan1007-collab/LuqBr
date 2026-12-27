@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Software Updates
+Comment=Check and install BreezeOS updates
+Exec=/usr/bin/python3 /usr/share/breezeos/software-updates.py
+Icon=system-software-update
+Categories=Settings;System;
+Terminal=false
