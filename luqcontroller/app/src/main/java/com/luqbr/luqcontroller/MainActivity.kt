@@ -143,7 +143,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var nextId by remember { mutableIntStateOf(1) }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF080F20)).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().background(Color(0xFF080F20)).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -180,21 +180,6 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 }
             }
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF182235)),
-            shape = RoundedCornerShape(14.dp)
-        ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("USB-C", color = Color(0xFF8CBFFF), fontSize = 11.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("WIRED CONTROLLER MODE", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text("Not available on standard Android. Requires root and kernel USB HID gadget support; a cable alone cannot enable it.", color = Color(0xFFB5C9E3), fontSize = 8.sp, maxLines = 2)
-                }
-                Text("UNAVAILABLE", color = Color(0xFFFFC56D), fontSize = 8.sp, fontWeight = FontWeight.Black)
-            }
-        }
         AndroidView(
             factory = { context ->
                 SurfaceView(context).apply {
@@ -205,11 +190,11 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     })
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(104.dp)
+            modifier = Modifier.fillMaxWidth().height(64.dp)
         )
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(236.dp)) {
             Row(
-                Modifier.fillMaxSize().background(Color(0xFF0D192D), RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+                Modifier.fillMaxSize().background(Color(0xFF0D192D), RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -223,19 +208,19 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 }
                 Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        HoldButton("THROUGH / GK RUSH", "△", Color(0xFF287A62), Modifier.fillMaxWidth(.92f).height(43.dp),
+                        HoldButton("THROUGH / GK RUSH", "△", Color(0xFF287A62), Modifier.fillMaxWidth(.92f).height(36.dp),
                             { remotePlay.setButton(3, true) }, { gamepad.setButton(3, false) })
                     }
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.weight(1f).height(43.dp),
+                        HoldButton("PASS", "✕", Color(0xFF246A9D), Modifier.weight(1f).height(36.dp),
                             { gamepad.setButton(0, true) }, { gamepad.setButton(0, false) })
-                        HoldButton("LOB / CROSS", "□", Color(0xFF62508E), Modifier.weight(1f).height(43.dp),
+                        HoldButton("LOB / CROSS", "□", Color(0xFF62508E), Modifier.weight(1f).height(36.dp),
                             { gamepad.setButton(2, true) }, { gamepad.setButton(2, false) })
                     }
                     Spacer(Modifier.height(5.dp))
                     ShotGestureButton(
-                        modifier = Modifier.fillMaxWidth(.94f).height(58.dp),
+                        modifier = Modifier.fillMaxWidth(.94f).height(48.dp),
                         onShootDown = { gamepad.setButton(1, true) },
                         onShootUp = { gamepad.setButton(1, false) },
                         onChip = {
@@ -255,11 +240,11 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     )
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(43.dp),
+                        HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(36.dp),
                             { remotePlay.setSprint(true) }, { gamepad.setSprint(false) })
-                        HoldButton("SKILL MOD", "L1", Color(0xFF62508E), Modifier.weight(1f).height(43.dp),
+                        HoldButton("SKILL MOD", "L1", Color(0xFF62508E), Modifier.weight(1f).height(36.dp),
                             { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
-                        HoldButton("FINESSE", "R1", Color(0xFF8A6236), Modifier.weight(1f).height(43.dp),
+                        HoldButton("FINESSE", "R1", Color(0xFF8A6236), Modifier.weight(1f).height(36.dp),
                             { gamepad.setButton(5, true) }, { gamepad.setButton(5, false) })
                     }
                     Text("Hold SHOOT to charge · Swipe ↑ for CHIP · Swipe ↔ for POWER SHOT · Hold △ for GK rush",
@@ -502,7 +487,7 @@ private fun CustomButtonControl(
 @Composable
 private fun VirtualStick(label: String, value: Offset, onMove: (Offset) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.size(136.dp).pointerInput(Unit) {
+        Canvas(Modifier.size(160.dp).pointerInput(Unit) {
             fun update(position: Offset) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 val radius = minOf(size.width, size.height) * .34f
