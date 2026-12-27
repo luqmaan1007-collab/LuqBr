@@ -9,7 +9,8 @@ import java.net.InetSocketAddress
 class ChiakiRemotePlay(
     context: Context,
     private val onStatus: (String) -> Unit,
-    private val onHosts: (List<DiscoveryHost>) -> Unit
+    private val onHosts: (List<DiscoveryHost>) -> Unit,
+    private val onLoginPinRequest: (Boolean) -> Unit
 ) {
     private val preferences = context.getSharedPreferences("chiaki_remote_play", Context.MODE_PRIVATE)
     private var discovery: DiscoveryService? = null
@@ -126,7 +127,7 @@ class ChiakiRemotePlay(
             created.eventCallback = { event ->
                 when (event) {
                     ConnectedEvent -> onStatus("PS5 Remote Play connected")
-                    is LoginPinRequestEvent -> onStatus(if (event.pinIncorrect) "PS5 requested a new login PIN; enter it in the app" else "PS5 login PIN required")
+                    is LoginPinRequestEvent -> { onStatus(if (event.pinIncorrect) "PS5 rejected the previous login PIN" else "PS5 login PIN required"); onLoginPinRequest(event.pinIncorrect) }
                     is QuitEvent -> onStatus("Remote Play ended: ${event.reasonString ?: event.reason}")
                     is RumbleEvent -> Unit
                 }
