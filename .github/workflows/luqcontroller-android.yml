@@ -11,6 +11,10 @@ on:
       - ".gitmodules"
       - ".github/workflows/luqcontroller-android.yml"
 
+concurrency:
+  group: luqcontroller-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
