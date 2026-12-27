@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         gamepad = BluetoothGamepad(this) { connectionStatus = it }
-        remotePlay = ChiakiRemotePlay(this, { connectionStatus = it }, { discoveredConsoles = it })
+        remotePlay = ChiakiRemotePlay(this, { message -> runOnUiThread { connectionStatus = message } }, { hosts -> runOnUiThread { discoveredConsoles = hosts } })
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 ControllerScreen(connectionStatus, { remotePlay.startDiscovery() }, gamepad, remotePlay, discoveredConsoles)
@@ -327,7 +327,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 }
             },
             confirmButton = { TextButton(onClick = { showConsolePicker = false }) { Text("CLOSE") } },
-            dismissButton = { TextButton(onClick = { remotePlay.startDiscovery() }) { Text("SEARCH AGAIN") } }
+            dismissButton = { TextButton(onClick = { remotePlay.stopDiscovery(); remotePlay.startDiscovery() }) { Text("SEARCH AGAIN") } }
         )
     }
     selectedHost?.let { host ->
@@ -342,7 +342,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Text("On PS5: Settings → System → Remote Play → Link Device. Enter the displayed code here.", color = Color(0xFFB5C9E3), fontSize = 11.sp)
                 }
             },
-            confirmButton = { TextButton(onClick = { remotePlay.register(host, psnOnlineId, psnAccountId, linkPin); selectedHost = null }) { Text("REGISTER & CONNECT") } },
+            confirmButton = { TextButton(onClick = { remotePlay.stopDiscovery(); remotePlay.register(host, psnOnlineId, psnAccountId, linkPin); selectedHost = null }) { Text("REGISTER & CONNECT") } },
             dismissButton = { TextButton(onClick = { selectedHost = null }) { Text("CANCEL") } }
         )
     }
