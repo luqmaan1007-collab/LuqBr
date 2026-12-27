@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
+import com.metallic.chiaki.lib.DiscoveryHost
 
 private val Night = Color(0xFF101722)
 private val Blue = Color(0xFF4C9BFF)
@@ -55,7 +59,9 @@ private val buttonMappings = listOf(
 
 class MainActivity : ComponentActivity() {
     private lateinit var gamepad: BluetoothGamepad
-    private var connectionStatus by mutableStateOf("Bluetooth gamepad not started")
+    private lateinit var remotePlay: ChiakiRemotePlay
+    private var discoveredConsoles by mutableStateOf<List<DiscoveryHost>>(emptyList())
+    private var connectionStatus by mutableStateOf("Remote Play is ready · search for your PS5")
 
     private val discoverableLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         connectionStatus = "Bluetooth HID is running. On PS5 open Settings → Accessories → Bluetooth Accessories and try pairing LuqController. Keep this app open."
@@ -70,9 +76,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         gamepad = BluetoothGamepad(this) { connectionStatus = it }
+        remotePlay = ChiakiRemotePlay(this, { connectionStatus = it }, { discoveredConsoles = it })
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                ControllerScreen(connectionStatus, ::requestBluetoothAccess, gamepad)
+                ControllerScreen(connectionStatus, { remotePlay.startDiscovery() }, gamepad, remotePlay, discoveredConsoles)
             }
         }
     }
@@ -110,17 +117,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (::gamepad.isInitialized) gamepad.close()
+        if (::remotePlay.isInitialized) remotePlay.close()
         super.onDestroy()
     }
 }
 
 @Composable
-private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: BluetoothGamepad) {
+private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: BluetoothGamepad, remotePlay: ChiakiRemotePlay, discoveredHosts: List<DiscoveryHost>) {
     var left by remember { mutableStateOf(Offset.Zero) }
     var right by remember { mutableStateOf(Offset.Zero) }
     var editing by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showPs5Guide by remember { mutableStateOf(false) }
+    var showConsolePicker by remember { mutableStateOf(false) }
+    var selectedHost by remember { mutableStateOf<DiscoveryHost?>(null) }
+    var psnOnlineId by remember { mutableStateOf("") }
+    var psnAccountId by remember { mutableStateOf("") }
+    var linkPin by remember { mutableStateOf("") }
     var newLabel by remember { mutableStateOf("") }
     var selectedMapping by remember { mutableStateOf("CROSS") }
     val customButtons = remember { mutableStateListOf<CustomPadButton>() }
@@ -141,8 +154,8 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
             TextButton(onClick = { editing = !editing }) {
                 Text(if (editing) "SAVE LAYOUT" else "CUSTOMIZE", color = Color(0xFF9CCBFF), fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
-            Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2678E8)), shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
-                Text("PAIR PS5", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
+            Button(onClick = { showConsolePicker = true; onStart() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2678E8)), shape = RoundedCornerShape(18.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
+                Text("CONNECT PS5", color = Color.White, fontWeight = FontWeight.Black, fontSize = 11.sp)
             }
         }
         Card(
@@ -154,7 +167,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 Box(Modifier.size(9.dp).background(if (status.contains("Connected", true)) Color(0xFF4BE0A1) else Color(0xFF4C9BFF), RoundedCornerShape(50)))
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (status.contains("Connected", true)) "CONSOLE LINK ACTIVE" else "BLUETOOTH LINK", color = White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text(if (status.contains("connected", true)) "CONSOLE LINK ACTIVE" else "REMOTE PLAY", color = White, fontSize = 10.sp, fontWeight = FontWeight.Black)
                     Text(status, color = Color(0xFFB5C9E3), fontSize = 9.sp, maxLines = 2)
                 }
                 if (editing) {
@@ -179,6 +192,18 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 Text("UNAVAILABLE", color = Color(0xFFFFC56D), fontSize = 8.sp, fontWeight = FontWeight.Black)
             }
         }
+        AndroidView(
+            factory = { context ->
+                SurfaceView(context).apply {
+                    holder.addCallback(object : SurfaceHolder.Callback {
+                        override fun surfaceCreated(holder: SurfaceHolder) { remotePlay.attachSurface(holder.surface) }
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { remotePlay.attachSurface(holder.surface) }
+                        override fun surfaceDestroyed(holder: SurfaceHolder) { remotePlay.attachSurface(null) }
+                    })
+                }
+            },
+            modifier = Modifier.fillMaxWidth().height(104.dp)
+        )
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxSize().background(Color(0xFF0D192D), RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
@@ -189,14 +214,14 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Text("MOVEMENT", color = Color(0xFF8CBFFF), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                     VirtualStick("LEFT STICK", left) {
                         left = it
-                        gamepad.setAxis("LX", it.x)
+                        remotePlay.setAxis("LX", it.x)
                         gamepad.setAxis("LY", it.y)
                     }
                 }
                 Column(Modifier.weight(1.35f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         HoldButton("THROUGH / GK RUSH", "△", Color(0xFF287A62), Modifier.fillMaxWidth(.92f).height(43.dp),
-                            { gamepad.setButton(3, true) }, { gamepad.setButton(3, false) })
+                            { remotePlay.setButton(3, true) }, { gamepad.setButton(3, false) })
                     }
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -228,7 +253,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                     Spacer(Modifier.height(5.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         HoldButton("SPRINT", "R2", Color(0xFF28664D), Modifier.weight(1f).height(43.dp),
-                            { gamepad.setSprint(true) }, { gamepad.setSprint(false) })
+                            { remotePlay.setSprint(true) }, { gamepad.setSprint(false) })
                         HoldButton("SKILL MOD", "L1", Color(0xFF62508E), Modifier.weight(1f).height(43.dp),
                             { gamepad.setButton(4, true) }, { gamepad.setButton(4, false) })
                         HoldButton("FINESSE", "R1", Color(0xFF8A6236), Modifier.weight(1f).height(43.dp),
@@ -286,6 +311,41 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
         )
     }
 
+    if (showConsolePicker) {
+        AlertDialog(
+            onDismissRequest = { showConsolePicker = false },
+            title = { Text("Find your PlayStation") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (discoveredHosts.isEmpty()) "Searching your Wi-Fi network. Make sure the PS5 and phone are on the same network and Remote Play is enabled." else "Select the PS5 you want to register:")
+                    discoveredHosts.forEach { host ->
+                        OutlinedButton(onClick = { selectedHost = host; showConsolePicker = false; linkPin = ""; psnAccountId = "" }, modifier = Modifier.fillMaxWidth()) {
+                            Text("${host.hostName ?: "PlayStation"} · ${host.hostAddr ?: "unknown address"} · ${if (host.isPS5) "PS5" else "PS4"}")
+                        }
+                    }
+                    TextButton(onClick = { remotePlay.reconnectSaved(); showConsolePicker = false }) { Text("Reconnect registered PS5") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showConsolePicker = false }) { Text("CLOSE") } },
+            dismissButton = { TextButton(onClick = { remotePlay.startDiscovery() }) { Text("SEARCH AGAIN") } }
+        )
+    }
+    selectedHost?.let { host ->
+        AlertDialog(
+            onDismissRequest = { selectedHost = null },
+            title = { Text("Register ${host.hostName ?: "PS5"}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = psnOnlineId, onValueChange = { psnOnlineId = it }, label = { Text("PSN Online ID (optional)") }, singleLine = true)
+                    OutlinedTextField(value = psnAccountId, onValueChange = { psnAccountId = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(16) }, label = { Text("PSN Account ID · 16 hex characters") }, singleLine = true)
+                    OutlinedTextField(value = linkPin, onValueChange = { linkPin = it.filter { ch -> ch.isDigit() }.take(8) }, label = { Text("PS5 Link Device code · 8 digits") }, singleLine = true)
+                    Text("On PS5: Settings → System → Remote Play → Link Device. Enter the displayed code here.", color = Color(0xFFB5C9E3), fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { remotePlay.register(host, psnOnlineId, psnAccountId, linkPin); selectedHost = null }) { Text("REGISTER & CONNECT") } },
+            dismissButton = { TextButton(onClick = { selectedHost = null }) { Text("CANCEL") } }
+        )
+    }
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
