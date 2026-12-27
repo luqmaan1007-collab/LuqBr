@@ -7,7 +7,7 @@ import com.metallic.chiaki.lib.Event
 import com.metallic.chiaki.lib.Session
 
 class RemotePlaySession(
-    connectInfo: ConnectInfo,
+    private val connectInfo: ConnectInfo,
     private val onEvent: (Event) -> Unit
 ) {
     private var session: Session? = null
