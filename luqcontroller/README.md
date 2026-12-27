@@ -1,22 +1,37 @@
 # LuqController
 
-Android landscape virtual football controller prototype for PS4/PS5 Remote Play sessions, designed around EA SPORTS FC 25 and FIFA 22.
+LuqController is an Android landscape touchscreen gamepad prototype that advertises a standard Bluetooth HID gamepad using Android's public `BluetoothHidDevice` API.
 
-## Controls
+## Football controls
+
 - Left virtual stick: left analog movement
 - Right virtual stick: right analog / skill direction
-- PASS: Cross
-- SHOOT: Circle
-- SPRINT: R2 (hold)
-- SKILLS: L1 modifier (hold) while using the right stick
-- PASS and SHOOT send press and release events so a future transport can preserve hold duration.
+- PASS: gamepad button 1 (Cross-style position)
+- SHOOT: gamepad button 2 (Circle-style position)
+- SPRINT: gamepad button 8 plus right trigger axis, held while pressed
+- SKILLS: gamepad button 5 (L1-style position), held while pressed
+- PASS, SHOOT, SPRINT and SKILLS send press/release reports. Joystick axes are sent as normalized HID axes.
 
-## Connection status
-This branch currently builds the touchscreen controller UI and normalized input router. It does **not** yet connect to a PlayStation or inject controller events into a Remote Play session. Android apps cannot make arbitrary touchscreen events appear to a PS5 as a DualSense controller by themselves. A real PS4/PS5 Remote Play transport and its supported virtual-gamepad input path must be integrated and tested before FC 25 or FIFA 22 can be controlled. The app deliberately reports this limitation rather than claiming a working console connection.
+## Connect to a console
 
-The intended transport boundary is `ControllerInputRouter`; replace its event callback with an adapter to a compatible Remote Play implementation. Button down/up events must remain paired, and analog axes must be normalized from -1.0 to 1.0.
+1. Enable Bluetooth on the Android phone.
+2. Open LuqController and tap **CONNECT**.
+3. Allow the requested Bluetooth permissions and make the phone discoverable.
+4. On the console, open Bluetooth accessories and look for **LuqController**.
+5. Attempt to pair and test in a controller-compatible menu or game.
+
+The app advertises a **standard Bluetooth HID gamepad**, not a genuine Sony DualSense. The PS5/PS4 may reject generic Bluetooth HID devices or require licensed controller authentication. Console pairing and FC 25 / FIFA 22 gameplay must be tested on real hardware; this repository cannot claim compatibility until that test succeeds.
+
+## Important limitations
+
+- This is not a Remote Play streaming client. The game is displayed on the television connected to the console.
+- It does not impersonate Sony's proprietary DualSense identity, security, adaptive triggers, haptics, touchpad, microphone or firmware.
+- Bluetooth HID support depends on the Android phone's Bluetooth stack and firmware. Some manufacturers restrict HID Device mode.
+- Android can automatically unregister the HID app when it leaves the foreground. Keep LuqController open while using the controller.
+- The console may not accept an unlicensed generic Bluetooth gamepad. If it does not appear or pairing is rejected, that is a console compatibility limitation, not something the app can bypass with ordinary Android APIs.
 
 ## Build
+
 Open `luqcontroller` in Android Studio or run:
 
 ```bash
@@ -24,3 +39,7 @@ gradle :app:assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+## License
+
+The LuqController application code in this directory is provided under the MIT License. Android, Kotlin and AndroidX remain subject to their respective licenses.
