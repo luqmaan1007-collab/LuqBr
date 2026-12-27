@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Open with BreezeOS
+Exec=/usr/local/bin/breeze-open %f
+Terminal=false
+Type=Application
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-executable;application/vnd.appimage;application/vnd.android.package-archive;image/png;image/jpeg;image/webp;image/gif;image/bmp;
