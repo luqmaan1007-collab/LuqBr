@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Breeze Store
-Comment=Discover and install Linux applications
-Exec=sh -lc 'flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo; firefox-esr https://flathub.org/apps'
+Comment=Install applications from Flathub
+Exec=/usr/bin/python3 /usr/share/breezeos/store.py
 Icon=system-software-install
 Terminal=false
 Type=Application
