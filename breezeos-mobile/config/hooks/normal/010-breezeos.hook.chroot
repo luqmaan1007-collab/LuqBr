@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
-chmod 0755 /usr/local/bin/breeze-shell /usr/local/bin/breeze-open
+chmod 0755 /usr/local/bin/breeze-shell /usr/local/bin/breeze-open /usr/local/sbin/breeze-useradd
+systemctl enable sddm
+systemctl disable lightdm 2>/dev/null || true
 update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
