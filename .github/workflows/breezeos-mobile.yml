@@ -35,6 +35,9 @@ jobs:
             --bootstrap-qemu-arch arm64 \
             --bootstrap-qemu-static /usr/bin/qemu-aarch64-static \
             --binary-images iso \
+            --mirror-bootstrap-security http://security.debian.org/debian-security \
+            --mirror-chroot-security http://security.debian.org/debian-security \
+            --mirror-binary-security http://security.debian.org/debian-security \
             --archive-areas "main contrib non-free non-free-firmware" \
             --debian-installer false \
             --bootappend-live "boot=live components quiet splash"
