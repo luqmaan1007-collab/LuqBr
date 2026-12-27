@@ -1,13 +1,15 @@
 name: LuqBot Gateway Only
 
 on:
+  workflow_run:
+    workflows:
+      - "LuqMind Server Gateway"
+    types:
+      - completed
+    branches:
+      - feat/luqmind-v1-runtime
   workflow_dispatch:
     inputs:
-      training_run_id:
-        description: Successful training run ID containing luqmind-reference-checkpoint
-        required: true
-        default: "51934871064"
-        type: string
       max_tokens:
         description: Maximum generated tokens per response
         required: true
@@ -31,6 +33,7 @@ concurrency:
 
 jobs:
   serve-gateway:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -38,75 +41,144 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Validate gateway secret
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build LuqBot Studio
+        working-directory: LuqMind/studio
+        run: |
+          npm install
+          npm run build
+          mkdir -p dist/legacy
+          cp ../site/index.html dist/legacy/index.html
+      - name: Validate gateway and model provider secrets
         env:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
         run: |
           if [ "${#LUQMIND_ADMIN_KEY}" -lt 32 ]; then
             echo "LUQMIND_ADMIN_KEY is missing or shorter than 32 characters." >&2
             exit 1
+          fi
+          if [ -z "$LUQMIND_CHAT_URL" ] || [ -z "$LUQMIND_CHAT_API_KEY" ] || [ -z "$LUQMIND_CHAT_MODEL" ]; then
+            echo "Inference provider secrets are not configured. The gateway will still start for account registration and API key management; chat stays disabled until a provider is configured."
           fi
       - name: Install inference runtime
         working-directory: LuqMind
         run: |
           python -m pip install --upgrade pip
           python -m pip install .
-          python -m pip install torch
-      - uses: actions/download-artifact@v4
-        with:
-          name: luqmind-reference-checkpoint
-          path: LuqMind/artifacts/luqmind/
-          run-id: ${{ inputs.training_run_id }}
-          github-token: ${{ github.token }}
-      - name: Verify reused checkpoint
+      - name: Restore newest independently trained LuqMind checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: LuqMind
         run: |
-          test -s LuqMind/artifacts/luqmind/model.pt
-          test -s LuqMind/artifacts/luqmind/model.json
+          mkdir -p artifacts/luqmind
+          gh release download luqmind-model-latest --repo "$GITHUB_REPOSITORY" --pattern "model.pt" --pattern "model.json" --pattern "sources.json" --dir artifacts/luqmind
+          test -s artifacts/luqmind/model.pt
+          test -s artifacts/luqmind/model.json
+          echo "Loaded the latest saved LuqMind checkpoint; training is skipped."
       - name: Install temporary HTTPS tunnel
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
-      - name: Start LuqBot gateway
+      - name: Start LuqBot hosted inference gateway
         working-directory: LuqMind
         env:
           LUQMIND_BACKEND: local
-          LUQMIND_MODEL_DIR: artifacts/luqmind
+          LUQMIND_ALLOW_NO_PROVIDER: "0"
+          LUQMIND_WEB_SEARCH: "1"
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
+          LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
+          LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
+          LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
+          LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
+          LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
-          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens }}
+          LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
           LUQMIND_CORS_ORIGIN: "*"
           LUQMIND_ENABLE_LOCAL_PLUGINS: "1"
           LUQMIND_PLUGIN_DIR: plugins
         run: |
-          nohup python -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          nohup python -u -m luqmind.server > /tmp/luqmind-gateway.log 2>&1 &
+          SERVER_PID=$!
+          READY=0
           for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then
+            if curl --silent --show-error --fail http://127.0.0.1:8787/health >/tmp/luqmind-health.json 2>/dev/null; then
+              READY=1
               break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "LuqMind server exited during startup (PID $SERVER_PID)." >&2
+              cat /tmp/luqmind-gateway.log >&2 || true
+              exit 1
             fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:8787/health
+          if [ "$READY" -ne 1 ]; then
+            echo "LuqMind server did not become healthy within 120 seconds." >&2
+            cat /tmp/luqmind-gateway.log >&2 || true
+            exit 1
+          fi
+          cat /tmp/luqmind-health.json
       - name: Publish temporary HTTPS gateway
+        id: publish_gateway
         run: |
-          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          nohup /tmp/cloudflared tunnel --no-autoupdate --loglevel info --url http://127.0.0.1:8787 > /tmp/luqmind-tunnel.log 2>&1 &
+          TUNNEL_PID=$!
           GATEWAY_URL=""
-          for attempt in $(seq 1 90); do
-            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
+          for attempt in $(seq 1 120); do
+            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
             if [ -n "$GATEWAY_URL" ]; then
-              echo "## LuqBot temporary gateway" >> "$GITHUB_STEP_SUMMARY"
-              echo "$GATEWAY_URL" >> "$GITHUB_STEP_SUMMARY"
-              echo "This gateway is temporary and ends with this Actions job." >> "$GITHUB_STEP_SUMMARY"
-              printf '{"url":"%s","expires_with_actions_job":true}\n' "$GATEWAY_URL" > LuqMind/site/gateway.json
+              echo "url=$GATEWAY_URL" >> "$GITHUB_OUTPUT"
+              echo "PUBLIC_LUQMIND_API_URL=$GATEWAY_URL"
+              echo "PUBLIC_LUQMIND_HEALTH_URL=$GATEWAY_URL/health"
+              echo "::notice title=LuqBot public API URL::$GATEWAY_URL"
+              {
+                echo "## LuqBot temporary gateway"
+                echo
+                echo "**API URL:** [$GATEWAY_URL]($GATEWAY_URL)"
+                echo
+                echo "**Health check:** [$GATEWAY_URL/health]($GATEWAY_URL/health)"
+                echo
+                echo "Checkpoint: restored from the latest saved release. No training was run."
+                echo
+                echo "This temporary endpoint stops when this Actions job ends."
+              } | tee -a "$GITHUB_STEP_SUMMARY"
+              printf '{"url":"%s","expires_with_actions_job":true}\\n' "$GATEWAY_URL" > LuqMind/site/gateway.json
+              printf '{"url":"%s","expires_with_actions_job":true}\\n' "$GATEWAY_URL" > LuqMind/studio/dist/gateway.json
+              printf '{"url":"%s","expires_with_actions_job":true}\\n' "$GATEWAY_URL" > LuqMind/studio/dist/legacy/gateway.json
+              printf '%s\\n' "$GATEWAY_URL" > LuqMind/studio/dist/gateway-url.txt
               break
+            fi
+            if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+              echo "Cloudflare tunnel exited before publishing a URL." >&2
+              cat /tmp/luqmind-tunnel.log >&2 || true
+              exit 1
             fi
             sleep 2
           done
-          test -n "$GATEWAY_URL"
+          if [ -z "$GATEWAY_URL" ]; then
+            echo "Cloudflare tunnel did not publish an HTTPS URL within 240 seconds." >&2
+            cat /tmp/luqmind-tunnel.log >&2 || true
+            exit 1
+          fi
+      - name: Save gateway URL as a visible workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: luqbot-public-gateway-url
+          path: |
+            LuqMind/studio/dist/gateway.json
+            LuqMind/studio/dist/gateway-url.txt
+          retention-days: 7
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: LuqMind/site
+          path: LuqMind/studio/dist
       - name: Publish app and gateway configuration
         uses: actions/deploy-pages@v4
       - name: Keep gateway available
