@@ -23,7 +23,7 @@ on:
           - "512"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: luqmind-server-gateway
@@ -166,6 +166,25 @@ jobs:
           python -m pip install ".[train]"
           python -m luqmind.wiki_corpus --output-dir data/wikipedia --languages en,sv,es,fr,de,pt,it,nl,ar,zh --topics grammar,syntax,language,linguistics,morphology,phonology,semantics,writing_system --pages-per-topic 5
           python -m luqmind.train --steps 6000 --data-dir data --output-dir artifacts/luqmind --block-size 512 --batch-size 4 --layers 4 --heads 8 --width 256
+
+      - name: Save newest trained LuqMind checkpoint permanently
+        if: steps.train.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: luqmind-model-latest
+          name: LuqMind latest trained model
+          body: |
+            Latest independently trained LuqMind checkpoint.
+            Training corpus is retrieved from the public Wikimedia API in 10 languages.
+            See model.json and sources.json for architecture, training metadata, source URLs and attribution.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            LuqMind/artifacts/luqmind/model.pt
+            LuqMind/artifacts/luqmind/model.json
+            LuqMind/data/wikipedia/sources.json
 
       - name: Switch API from bootstrap to trained local model
         if: steps.train.outcome == 'success'
