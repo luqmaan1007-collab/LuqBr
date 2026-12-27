@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Users & Accounts
+Comment=Create a local BreezeOS user account
+Exec=/usr/bin/python3 /usr/share/breezeos/users.py
+Icon=system-users
+Terminal=false
+Type=Application
+Categories=Settings;System;
