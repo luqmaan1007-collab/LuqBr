@@ -20,7 +20,7 @@ jobs:
       - name: Install live-build
         run: |
           sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools grub-pc-bin grub-efi-arm64-bin qemu-user-static binfmt-support
+          sudo apt-get install -y live-build debootstrap xorriso squashfs-tools qemu-user-static binfmt-support
       - name: Configure ARM64 live image
         working-directory: breezeos-mobile
         run: |
