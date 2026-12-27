@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,7 +111,8 @@ private fun VirtualStick(label: String, value: Offset, onValue: (Offset) -> Unit
         detectDragGestures(onDragEnd = { onValue(Offset.Zero) }, onDragCancel = { onValue(Offset.Zero) }) { change, drag ->
             change.consume()
             val radius = min(size.width, size.height) * 0.34f
-            val next = value + drag
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val next = change.position - center
             val length = sqrt(next.x * next.x + next.y * next.y)
             val factor = if (length > radius) radius / length else 1f
             onValue(Offset(next.x * factor, next.y * factor))
@@ -139,16 +141,11 @@ private fun HoldButton(title: String, glyph: String, tint: Color, pressed: Boole
                 .background(if (pressed) tint else tint.copy(alpha = .20f), RoundedCornerShape(if (wide) 14.dp else 22.dp))
                 .border(1.dp, tint, RoundedCornerShape(if (wide) 14.dp else 22.dp))
                 .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val down = event.changes.any { it.pressed }
-                            if (down != pressed) {
-                                onPressed(down)
-                                if (down) android.os.Vibrator::class.java
-                            }
-                        }
-                    }
+                    detectTapGestures(onPress = {
+                        onPressed(true)
+                        tryAwaitRelease()
+                        onPressed(false)
+                    })
                 },
             contentAlignment = Alignment.Center
         ) {
