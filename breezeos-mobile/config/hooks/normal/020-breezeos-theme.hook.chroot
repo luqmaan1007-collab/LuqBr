@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+chmod 0755 /usr/local/bin/breeze-open /usr/local/bin/breeze-shell
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+  plymouth-set-default-theme breezeos
+  update-initramfs -u
+fi
+update-mime-database /usr/share/mime
+update-desktop-database /usr/share/applications
