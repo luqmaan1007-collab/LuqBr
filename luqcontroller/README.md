@@ -39,7 +39,3 @@ gradle :app:assembleDebug
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`
-
-## License
-
-The LuqController application code in this directory is provided under the MIT License. Android, Kotlin and AndroidX remain subject to their respective licenses.
