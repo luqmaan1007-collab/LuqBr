@@ -299,7 +299,7 @@ private fun VirtualStick(label: String, value: Offset, onMove: (Offset) -> Unit)
         Canvas(Modifier.size(136.dp).pointerInput(Unit) {
             fun update(position: Offset) {
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.minDimension * .34f
+                val radius = minOf(size.width, size.height) * .34f
                 val delta = position - c
                 val length = delta.getDistance()
                 val scale = if (length > radius) radius / length else 1f
@@ -310,7 +310,7 @@ private fun VirtualStick(label: String, value: Offset, onMove: (Offset) -> Unit)
                 change.consume()
             }
         }) {
-            val r = size.minDimension * .43f
+            val r = minOf(size.width, size.height) * .43f
             drawCircle(Color(0xFF34465B), r)
             drawCircle(Color(0xFF60758D), r, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
             drawCircle(Color(0xFF182433), r * .52f)
