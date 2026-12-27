@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+chmod 0755 /usr/local/bin/breeze-shell /usr/local/bin/breeze-open
+update-mime-database /usr/share/mime
+update-desktop-database /usr/share/applications
