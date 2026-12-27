@@ -160,6 +160,21 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 }
             }
         }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF182235)),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("USB-C", color = Color(0xFF8CBFFF), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("WIRED CONTROLLER MODE", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("Not available on standard Android. Requires root and kernel USB HID gadget support; a cable alone cannot enable it.", color = Color(0xFFB5C9E3), fontSize = 8.sp, maxLines = 2)
+                }
+                Text("UNAVAILABLE", color = Color(0xFFFFC56D), fontSize = 8.sp, fontWeight = FontWeight.Black)
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxSize().background(Color(0xFF0D192D), RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
