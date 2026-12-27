@@ -1,0 +1,22 @@
+#!/usr/bin/python3
+import sys, re, subprocess
+
+def fail(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(1)
+
+if len(sys.argv) != 2:
+    fail("Usage: breeze-useradd USERNAME")
+username = sys.argv[1]
+if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", username):
+    fail("Username must be 1-32 lowercase letters, digits, _ or - and start with a letter or underscore.")
+if subprocess.run(["id", username], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+    fail("That username already exists.")
+password = sys.stdin.readline().rstrip("\n")
+if len(password) < 8 or len(password) > 256 or "\n" in password or ":" in password:
+    fail("Password must be 8-256 characters and cannot contain a colon.")
+subprocess.run(["useradd", "--create-home", "--shell", "/bin/bash", "--groups", "audio,video,plugdev,netdev", username], check=True)
+result = subprocess.run(["chpasswd"], input=f"{username}:{password}\n", text=True)
+if result.returncode:
+    subprocess.run(["userdel", "--remove", username], check=False)
+    fail("Could not set password; account creation rolled back.")
