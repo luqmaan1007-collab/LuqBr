@@ -43,10 +43,11 @@ class ChiakiRemotePlay(
             return
         }
         val accountId = try {
-            require(psnAccountIdHex.length == 16 && psnAccountIdHex.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' })
-            ByteArray(8) { index -> psnAccountIdHex.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
+            val decoded = Base64.decode(psnAccountIdHex.trim(), Base64.DEFAULT)
+            require(decoded.size == RegistInfo.ACCOUNT_ID_SIZE)
+            decoded
         } catch (_: Exception) {
-            onStatus("PSN Account ID must be exactly 16 hexadecimal characters (8 bytes)")
+            onStatus("PSN Account ID must be the Base64 value that decodes to exactly 8 bytes")
             return
         }
         val pinValue = pin.toIntOrNull()
@@ -62,7 +63,7 @@ class ChiakiRemotePlay(
             onStatus("Registering this phone with ${host.hostName ?: "PS5"}…")
             registration = Regist(
                 RegistInfo(
-                    target = if (host.isPS5) Target.PS5_UNKNOWN else Target.PS4_10,
+                    target = if (host.isPS5) Target.PS5_1 else Target.PS4_10,
                     host = address,
                     broadcast = false,
                     psnOnlineId = psnOnlineId.ifBlank { null },
