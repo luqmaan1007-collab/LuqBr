@@ -54,6 +54,7 @@ apps = [
 ("▧","Photos",["ristretto"]),
 ("◉","Camera",["guvcview"]),
 ("⚙","Settings",["xfce4-settings-manager"]),
+("♙","Users & Accounts",["/usr/bin/python3","/usr/share/breezeos/users.py"]),
 ("⌁","Internet",["nm-connection-editor"]),
 ("ᛒ","Bluetooth",["blueman-manager"]),
 ("▤","Terminal",["xfce4-terminal"]),
