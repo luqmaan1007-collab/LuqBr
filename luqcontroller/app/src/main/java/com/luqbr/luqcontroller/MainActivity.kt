@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var remotePlay: ChiakiRemotePlay
     private var discoveredConsoles by mutableStateOf<List<DiscoveryHost>>(emptyList())
     private var connectionStatus by mutableStateOf("Remote Play is ready · search for your PS5")
+    private var showSessionPinDialog by mutableStateOf(false)
+    private var sessionPinIncorrect by mutableStateOf(false)
 
     private val discoverableLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         connectionStatus = "Bluetooth HID is running. On PS5 open Settings → Accessories → Bluetooth Accessories and try pairing LuqController. Keep this app open."
@@ -76,10 +78,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         gamepad = BluetoothGamepad(this) { connectionStatus = it }
-        remotePlay = ChiakiRemotePlay(this, { message -> runOnUiThread { connectionStatus = message } }, { hosts -> runOnUiThread { discoveredConsoles = hosts } })
+        remotePlay = ChiakiRemotePlay(this, { message -> runOnUiThread { connectionStatus = message } }, { hosts -> runOnUiThread { discoveredConsoles = hosts } }, { incorrect -> runOnUiThread { sessionPinIncorrect = incorrect; showSessionPinDialog = true } })
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                ControllerScreen(connectionStatus, { remotePlay.startDiscovery() }, gamepad, remotePlay, discoveredConsoles)
+                ControllerScreen(connectionStatus, { remotePlay.startDiscovery() }, gamepad, remotePlay, discoveredConsoles, showSessionPinDialog, sessionPinIncorrect, { pin -> remotePlay.submitLoginPin(pin); showSessionPinDialog = false }, { showSessionPinDialog = false })
             }
         }
     }
@@ -123,7 +125,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: BluetoothGamepad, remotePlay: ChiakiRemotePlay, discoveredHosts: List<DiscoveryHost>) {
+private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: BluetoothGamepad, remotePlay: ChiakiRemotePlay, discoveredHosts: List<DiscoveryHost>, showSessionPinDialog: Boolean, sessionPinIncorrect: Boolean, onSubmitSessionPin: (String) -> Unit, onDismissSessionPin: () -> Unit) {
     var left by remember { mutableStateOf(Offset.Zero) }
     var right by remember { mutableStateOf(Offset.Zero) }
     var editing by remember { mutableStateOf(false) }
@@ -134,6 +136,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var psnOnlineId by remember { mutableStateOf("") }
     var psnAccountId by remember { mutableStateOf("") }
     var linkPin by remember { mutableStateOf("") }
+    var sessionPin by remember { mutableStateOf("") }
     var newLabel by remember { mutableStateOf("") }
     var selectedMapping by remember { mutableStateOf("CROSS") }
     val customButtons = remember { mutableStateListOf<CustomPadButton>() }
@@ -289,6 +292,20 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
         }
     }
 
+    if (showSessionPinDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissSessionPin,
+            title = { Text("PlayStation login PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (sessionPinIncorrect) "The previous PIN was rejected. Enter the current PIN again." else "Your PS5 requested a login PIN.")
+                    OutlinedTextField(value = sessionPin, onValueChange = { sessionPin = it.filter { ch -> ch.isDigit() }.take(8) }, label = { Text("PIN") }, singleLine = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = { onSubmitSessionPin(sessionPin); sessionPin = "" }) { Text("SUBMIT") } },
+            dismissButton = { TextButton(onClick = onDismissSessionPin) { Text("CANCEL") } }
+        )
+    }
     if (showPs5Guide) {
         AlertDialog(
             onDismissRequest = { showPs5Guide = false },
