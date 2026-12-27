@@ -49,7 +49,7 @@ root.pack_start(hero, False, False, 0)
 grid = Gtk.Grid(column_spacing=12, row_spacing=12)
 apps = [
 ("🌐","Browser",["firefox-esr"]),
-("▦","Breeze Store",["xdg-open","https://flathub.org/apps"]),
+("▦","Breeze Store",["/usr/bin/python3","/usr/share/breezeos/store.py"]),
 ("▣","Files",["thunar"]),
 ("▧","Photos",["ristretto"]),
 ("◉","Camera",["guvcview"]),
