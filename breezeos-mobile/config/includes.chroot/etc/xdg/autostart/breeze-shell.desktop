@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=BreezeOS Mobile Shell
+Exec=/usr/local/bin/breeze-shell
+X-GNOME-Autostart-enabled=true
+NoDisplay=false
