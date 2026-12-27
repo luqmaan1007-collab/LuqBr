@@ -120,6 +120,7 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
     var right by remember { mutableStateOf(Offset.Zero) }
     var editing by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showPs5Guide by remember { mutableStateOf(false) }
     var newLabel by remember { mutableStateOf("") }
     var selectedMapping by remember { mutableStateOf("CROSS") }
     val customButtons = remember { mutableStateListOf<CustomPadButton>() }
@@ -133,6 +134,9 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
             Column(Modifier.weight(1f)) {
                 Text("LUQCONTROLLER", color = White, fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
                 Text("PLAYSTATION-STYLE REMOTE DECK", color = Color(0xFF83B9FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            }
+            TextButton(onClick = { showPs5Guide = true }) {
+                Text("PS5 GUIDE", color = Color(0xFF9CCBFF), fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
             TextButton(onClick = { editing = !editing }) {
                 Text(if (editing) "SAVE LAYOUT" else "CUSTOMIZE", color = Color(0xFF9CCBFF), fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -258,6 +262,28 @@ private fun ControllerScreen(status: String, onStart: () -> Unit, gamepad: Bluet
                 )
             }
         }
+    }
+
+    if (showPs5Guide) {
+        AlertDialog(
+            onDismissRequest = { showPs5Guide = false },
+            title = { Text("Connect LuqController to PS5") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. On PS5, open Settings → System → Remote Play and enable Enable Remote Play.")
+                    Text("2. For wake-from-rest support, open Settings → System → Power Saving → Features Available in Rest Mode. Enable Stay Connected to the Internet and Enable Turning on PS5 from Network.")
+                    Text("3. Connect your Galaxy A16 and PS5 to the same home network. Ethernet for PS5 and Wi-Fi for the phone is recommended.")
+                    Text("4. For manual Remote Play registration, on PS5 open Settings → System → Remote Play → Link Device and keep the displayed one-time code ready.")
+                    Text("5. In a Remote Play client, select Add/Register Console, choose PS5, enter your PSN account ID and the one-time code, then save the registered console.")
+                    Text("6. Select the registered PS5 and start the stream. Keep the console on or in Rest Mode.")
+                    Divider()
+                    Text("IMPORTANT: LuqController's in-app discovery, registration and streaming screens are not finished in this build. The steps above prepare your PS5, but this app cannot connect to it yet. The Bluetooth gamepad mode is separate and PS5 may reject generic Bluetooth controllers.", color = Color(0xFFFFC56D), fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPs5Guide = false }) { Text("GOT IT") }
+            }
+        )
     }
 
     if (showAddDialog) {
