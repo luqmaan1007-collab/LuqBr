@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=BreezeOS
+Description=BreezeOS Liquid Glass login
+Author=BreezeOS
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/luqmaan1007-collab/LuqBr
+Screenshot=
+MainScript=Main.qml
+ConfigFile=theme.conf
