@@ -40,11 +40,11 @@ jobs:
       - name: Build simulator app
         working-directory: DojoMaster
         run: |
-          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' DOJOMASTER_API_URL="$DOJOMASTER_API_URL" CODE_SIGNING_ALLOWED=NO build
       - name: Build unsigned device app
         working-directory: DojoMaster
         run: |
-          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build DOJOMASTER_API_URL="$DOJOMASTER_API_URL" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
       - name: Package unsigned IPA
         if: ${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
         working-directory: DojoMaster
@@ -97,7 +97,7 @@ jobs:
         if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         working-directory: DojoMaster
         run: |
-          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DojoMaster.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$IOS_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" archive
+          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DojoMaster.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$IOS_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" DOJOMASTER_API_URL="$DOJOMASTER_API_URL" archive
       - name: Export signed IPA
         if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         working-directory: DojoMaster
