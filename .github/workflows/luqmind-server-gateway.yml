@@ -247,6 +247,8 @@ jobs:
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
           LUQMIND_QWEN_MODEL: qwen2.5vl:3b
+          LUQMIND_QWEN_REVIEW_TIMEOUT: "6"
+          LUQMIND_MODEL_LIBRARY: ~/.luqmind/models
           LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
@@ -260,9 +262,6 @@ jobs:
           LUQMIND_AUDIO_URL: ${{ secrets.LUQMIND_AUDIO_URL }}
           LUQMIND_AUDIO_API_KEY: ${{ secrets.LUQMIND_AUDIO_API_KEY }}
           LUQMIND_AUDIO_MODEL: ${{ secrets.LUQMIND_AUDIO_MODEL }}
-          LUQMIND_THREE_D_URL: ${{ secrets.LUQMIND_THREE_D_URL }}
-          LUQMIND_THREE_D_API_KEY: ${{ secrets.LUQMIND_THREE_D_API_KEY }}
-          LUQMIND_THREE_D_MODEL: ${{ secrets.LUQMIND_THREE_D_MODEL }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
           LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
