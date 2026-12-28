@@ -14,6 +14,8 @@ import { z } from "zod";
 for (const key of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"]) if (!process.env[key]) throw new Error("Missing environment variable: "+key);
 if (process.env.JWT_ACCESS_SECRET.length<32 || process.env.JWT_REFRESH_SECRET.length<32) throw new Error("JWT secrets must be at least 32 characters.");
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="false"?false:{rejectUnauthorized:true}});
+const realtimeClients=new Map();
+function broadcastMatch(matchId,payload,players){for(const id of players){for(const socket of realtimeClients.get(id)||[]){if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"match.updated",matchId,...payload}));}}}
 const app=express(); app.use(helmet()); app.use(cors({origin:(process.env.CORS_ORIGIN||"").split(",").filter(Boolean)})); app.use(express.json({limit:"32kb"}));
 const credentials=z.object({email:z.string().email().max(254),password:z.string().min(8).max(128)});
 const digest=s=>crypto.createHash("sha256").update(s).digest("hex");
@@ -108,8 +110,27 @@ app.post("/chess/matches/:id/move",auth,async(req,res,next)=>{const client=await
   await client.query("UPDATE chess_ratings SET rating=$1,games=games+1,wins=wins+$2,losses=losses+$3,draws=draws+$4,updated_at=now() WHERE user_id=$5",[nextB,result==="black"?1:0,result==="white"?1:0,result==="draw"?1:0,blackId]);
  }
  await client.query("COMMIT");
+ broadcastMatch(id,{fen:game.fen(),moves,result,check:game.isCheck(),checkmate:game.isCheckmate()},[match.white_id,match.black_id]);
  res.json({matchId:id,fen:game.fen(),moves,result,check:game.isCheck(),checkmate:game.isCheckmate()});
 }catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 
 app.use((e,_q,r,_n)=>{console.error(e);if(e instanceof z.ZodError)return r.status(400).json({error:"Invalid request",details:e.issues});r.status(500).json({error:"Internal server error"});});
-app.listen(Number(process.env.PORT||8788),()=>console.log("DojoMaster API ready"));
+const httpServer=createServer(app);
+const sockets=new WebSocketServer({noServer:true});
+httpServer.on("upgrade",(request,socket,head)=>{
+ try{
+  const url=new URL(request.url,"http://localhost");
+  if(url.pathname!=="/realtime"){socket.destroy();return;}
+  const token=url.searchParams.get("token")||"";
+  const claims=jwt.verify(token,process.env.JWT_ACCESS_SECRET,{issuer:"dojomaster",audience:"dojomaster-api"});
+  sockets.handleUpgrade(request,socket,head,ws=>{
+   const userId=claims.sub;
+   if(!realtimeClients.has(userId))realtimeClients.set(userId,new Set());
+   realtimeClients.get(userId).add(ws);
+   ws.send(JSON.stringify({type:"connected"}));
+   ws.on("close",()=>{const set=realtimeClients.get(userId);if(set){set.delete(ws);if(!set.size)realtimeClients.delete(userId);}});
+   ws.on("message",raw=>{try{const data=JSON.parse(raw.toString());if(data.type==="ping")ws.send(JSON.stringify({type:"pong"}));}catch{}});
+  });
+ }catch{socket.write("HTTP/1.1 401 Unauthorized\\r\\n\\r\\n");socket.destroy();}
+});
+httpServer.listen(Number(process.env.PORT||8788),()=>console.log("DojoMaster API and chess realtime server ready"));
