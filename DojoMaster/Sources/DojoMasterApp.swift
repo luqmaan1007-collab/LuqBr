@@ -442,19 +442,25 @@ struct AuthenticationSheet: View {
                 result = try await Auth.auth().signIn(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
             }
             let displayName = result.user.displayName ?? name
-            if let base = DojoAPI.base,
-               let legacyURL = URL(string: "/auth/" + (registering ? "register" : "login"), relativeTo: base) {
-                var legacyRequest = URLRequest(url: legacyURL)
-                legacyRequest.httpMethod = "POST"
-                legacyRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                legacyRequest.httpBody = try? JSONSerialization.data(withJSONObject: ["email":email,"password":password,"name":displayName])
-                if let (legacyData, legacyResponse) = try? await URLSession.shared.data(for: legacyRequest),
-                   let http = legacyResponse as? HTTPURLResponse,
-                   (200..<300).contains(http.statusCode),
-                   let payload = try? JSONSerialization.jsonObject(with: legacyData) as? [String:Any],
-                   let access = payload["accessToken"] as? String,
-                   let refresh = payload["refreshToken"] as? String {
-                    Keychain.store(accessToken: access, refreshToken: refresh)
+            var legacySessionReady = false
+            if let base = DojoAPI.base {
+                let actions = registering ? ["register"] : ["login", "register"]
+                for action in actions {
+                    guard let legacyURL = URL(string: "/auth/" + action, relativeTo: base) else { continue }
+                    var legacyRequest = URLRequest(url: legacyURL)
+                    legacyRequest.httpMethod = "POST"
+                    legacyRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    legacyRequest.httpBody = try? JSONSerialization.data(withJSONObject: ["email":email,"password":password,"name":displayName])
+                    if let (legacyData, legacyResponse) = try? await URLSession.shared.data(for: legacyRequest),
+                       let http = legacyResponse as? HTTPURLResponse,
+                       (200..<300).contains(http.statusCode),
+                       let payload = try? JSONSerialization.jsonObject(with: legacyData) as? [String:Any],
+                       let access = payload["accessToken"] as? String,
+                       let refresh = payload["refreshToken"] as? String {
+                        Keychain.store(accessToken: access, refreshToken: refresh)
+                        legacySessionReady = true
+                        break
+                    }
                 }
             }
             try? await Firestore.firestore().collection("users").document(result.user.uid).setData([
@@ -464,7 +470,7 @@ struct AuthenticationSheet: View {
             ],merge:true)
             await MainActor.run {
                 store.setAccount(name:displayName,email:result.user.email ?? email)
-                store.accountStatus="Firebase account"
+                store.accountStatus=legacySessionReady ? "Firebase account · online chess ready" : "Firebase account · online chess not connected"
                 dismiss()
             }
         } catch {
