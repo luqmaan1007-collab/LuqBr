@@ -73,6 +73,24 @@ enum Curriculum {
         UserDefaults.standard.set(true,forKey:"dojo.authOnboardingComplete")
         Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
     }
+    func scheduleStreakReminder() {
+        UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound,.badge]) { granted,_ in
+            guard granted else { return }
+            let center=UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers:["learny.streak.reminder"])
+            var components=Calendar.current.dateComponents([.year,.month,.day],from:Date())
+            components.hour=21;components.minute=0
+            var target=Calendar.current.date(from:components) ?? Date().addingTimeInterval(3600)
+            if target <= Date() { target=Calendar.current.date(byAdding:.day,value:1,to:target) ?? target.addingTimeInterval(86400) }
+            let content=UNMutableNotificationContent()
+            content.title="3 hours left to protect your streak"
+            content.body="Complete a Learny lesson before midnight to keep your streak alive."
+            content.sound = .default
+            let parts=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute],from:target)
+            let trigger=UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
+            center.add(UNNotificationRequest(identifier:"learny.streak.reminder",content:content,trigger:trigger))
+        }
+    }
     func loseEnergy() {
         guard energy > 0 else { return }
         energy -= 1
@@ -122,6 +140,7 @@ enum Curriculum {
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
+        scheduleStreakReminder()
         if let user = Auth.auth().currentUser {
             let payload:[String:Any] = ["lessonId":id,"completedAt":FieldValue.serverTimestamp()]
             Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
@@ -175,6 +194,7 @@ struct AcademyTabs: View {
             }
         }
         .onAppear {
+            store.scheduleStreakReminder()
             if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
                 store.hasCompletedOnboarding=false
                 UserDefaults.standard.set(false,forKey:"dojo.onboardingComplete")
