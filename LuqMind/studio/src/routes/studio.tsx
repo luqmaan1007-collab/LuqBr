@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react"
-import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRound,LogOut,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square, X} from "lucide-react"
+import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRound,LogOut,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square,Volume2,VolumeX, X} from "lucide-react"
 
 
 type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
@@ -63,6 +63,8 @@ export function StudioPage(){
  const [prompt,setPrompt]=useState("")
  const [busy,setBusy]=useState(false)
  const [activity,setActivity]=useState<string[]>([])
+ const [voiceEnabled,setVoiceEnabled]=useState(false)
+ const [voiceNotice,setVoiceNotice]=useState("")
  const [plugins,setPlugins]=useState<Plugin[]>([])
  const [pluginId,setPluginId]=useState("roblox-studio-bridge")
  const [pluginUrl,setPluginUrl]=useState("")
@@ -235,6 +237,23 @@ export function StudioPage(){
  }
  useEffect(()=>{if(OFFLINE_MODE){setAuthUser({id:"offline-local",username:"Local user"});setAuthChecking(false);return}if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(response.status===401){localStorage.removeItem("luqmind_token");localStorage.removeItem("luqmind_user");if(active){setToken("");setAuthUser(null)}return}if(!response.ok)throw Error("Gateway temporarily unavailable (HTTP "+response.status+")");const data=await response.json();if(!active)return;localStorage.setItem("luqmind_user",JSON.stringify(data.user));setAuthUser(data.user);void loadModels(token).catch(()=>{});void loadChatHistory(token)}).catch(error=>{if(!active)return;setStatus("Gateway unavailable · retrying");if(!authUser){const cached=storedUser();if(cached)setAuthUser(cached)}console.warn(error)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
+ function speakMessage(value:string){
+  const text=value.trim()
+  if(!text)return
+  if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window)){setVoiceNotice("Speech is not supported by this browser.");return}
+  window.speechSynthesis.cancel()
+  const utterance=new SpeechSynthesisUtterance(text.slice(0,12000))
+  utterance.rate=1
+  utterance.pitch=1
+  const language=/[åäö]/i.test(text)?"sv-SE":"en-US"
+  const voices=window.speechSynthesis.getVoices()
+  utterance.lang=language
+  utterance.voice=voices.find(voice=>voice.lang.toLowerCase().startsWith(language.slice(0,2).toLowerCase()))||null
+  utterance.onerror=()=>setVoiceNotice("Could not play speech. Check your browser's voice settings.")
+  utterance.onend=()=>setVoiceNotice("")
+  window.speechSynthesis.speak(utterance)
+  setVoiceNotice("Speaking")
+ }
  async function send(overrideText?:string){
   const text=(overrideText??prompt).trim()
   if((!text&&!selectedFiles.length)||busy||!gateway||!token||!authUser)return
@@ -293,41 +312,29 @@ export function StudioPage(){
         assistantText+=piece
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+piece}:item))
        }
-       if(eventName==="agent.stage")setActivity(current=>[...current,data.label||data.stage||"Working"])
+       if(eventName==="agent.stage"&&data.stage==="responding")setActivity(["Writing your answer…"])
        if(eventName==="agent.question"){
         assistantText=String(data.question||"I need one detail before continuing.")
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText,question:true}:item))
         setActivity(current=>[...current,"Waiting for your answer · tap × to skip"])
        }
-       if(eventName==="tool.started"){
-        const action=data.action||{}
-        const preview=action.command?" · "+action.command:""
-        setActivity(current=>[...current,"▶ "+(action.label||"Started "+data.name)+preview])
-       }
+       if(eventName==="tool.started")setActivity(current=>[...current,"Using a tool…"])
        if(eventName==="tool.completed"){
         const toolResult=data.result||{}
-        const reviewStatus=toolResult.review?.passed===true?" · artifact review passed":Array.isArray(toolResult.review?.issues)?" · artifact review reported issues":""
-        const reviewWarnings=Array.isArray(toolResult.review?.warnings)&&toolResult.review.warnings.length?" · review warning: "+toolResult.review.warnings.join(", "):""
-        const commandStatus=toolResult.exit_code!==undefined?" · exit code "+toolResult.exit_code:""
-        setActivity(current=>[...current,"Completed "+data.name+reviewStatus+reviewWarnings+commandStatus])
+        setActivity(current=>[...current,toolResult.exit_code!==undefined?(toolResult.exit_code===0?"A tool finished successfully.":"A tool finished with an error."):"Finished a tool step."])
         const artifacts=findArtifacts(data.result||{},gateway)
         if(artifacts.length)setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),...artifacts]}:item))
        }
        if(eventName==="tool.failed")setActivity(current=>[...current,"Could not use "+data.name+": "+(data.message||"tool error")])
-       if(eventName==="agent.plan_failed")setActivity(current=>[...current,"Agent planning issue: "+data.reason])
-       if(eventName==="agent.plan_retry")setActivity(current=>[...current,"Repairing agent plan (reset "+data.reset+")"])
-       if(eventName==="agent.plan_recovered")setActivity(current=>[...current,"Recovered agent planning using "+data.mode])
-       if(eventName==="agent.loop_reset")setActivity(current=>[...current,"Reset repeated tool loop at "+data.tool])
-       if(eventName==="agent.review_started")setActivity(current=>[...current,"LuqBot Review: checking language and response quality"])
-       if(eventName==="agent.review_passed")setActivity(current=>[...current,"LuqBot Review: response passed"])
-       if(eventName==="agent.review_repaired")setActivity(current=>[...current,"LuqBot Review: corrected response before sending"])
+       if(eventName==="agent.plan_failed"||eventName==="agent.plan_retry"||eventName==="agent.plan_recovered"||eventName==="agent.loop_reset"||eventName==="agent.review_started"||eventName==="agent.review_passed"||eventName==="agent.review_repaired"){}
       }catch{}
      }
     }
    }
    if(!assistantText)assistantText="I couldn't produce a response. The current model may not have followed the agent instruction format."
    setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:assistantText}:item))
-   try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{setActivity(current=>[...current,"Chat response created, but saving chat history failed."])}
+   if(voiceEnabled)speakMessage(assistantText)
+   try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{setActivity(current=>[...current,"Reply created, but chat history could not be saved."])}
   }catch(error){assistantText=error instanceof Error?error.message:String(error);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
   finally{setBusy(false);inputRef.current?.focus()}
  }
@@ -379,19 +386,19 @@ export function StudioPage(){
   </aside>
   {mobileMenu&&<button className="mobile-backdrop" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
   <main className="chat-app">
-   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button>{!OFFLINE_MODE&&<><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></>}</div></header>
+   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={()=>{setVoiceEnabled(value=>!value);if(voiceEnabled){window.speechSynthesis?.cancel();setVoiceNotice("")}}} title={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"} aria-label={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"}>{voiceEnabled?<Volume2 size={17}/>:<VolumeX size={17}/>}</button><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button>{!OFFLINE_MODE&&<><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></>}</div></header>
    <section className="conversation">
     {messages.length===1&&<div className="hero"><div className="hero-mark"><Sparkles size={25}/></div><h1>What can I help you with?</h1><p>{status==="Local model unavailable"?"Chat runs on LuqMind's own trained model. No external AI provider is used.":"Ask naturally. I'll choose the tools I need."}</p><div className="suggestions"><button onClick={()=>setPrompt("Build me a responsive website and show me a preview.")}><FileCode2 size={16}/> Build a website</button><button onClick={()=>setPrompt("Create a 3D low-poly character model.")}><Sparkles size={16}/> Create a 3D model</button><button onClick={()=>setPrompt("Help me build a game with sound effects.")}><Activity size={16}/> Make a game</button></div></div>}
     <div className="messages">
      {messages.slice(messages.length===1?1:1).map(message=><article className={"message "+message.role} key={message.id}>
       <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
-      <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>
+      <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>{message.role==="assistant"&&message.content&&<button className="secondary-button" style={{marginTop:8}} onClick={()=>speakMessage(message.content)}><Volume2 size={14}/> Speak</button>}
        {message.question&&<button className="secondary-button" aria-label="Skip question and continue" title="Skip this question and continue with sensible defaults" onClick={()=>void send("Skip that question. Continue the original request using sensible defaults and your best judgement.")} disabled={busy}>× Skip question</button>}
        {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" style={{background:"none",border:0,padding:0,color:"inherit",font:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" title="Download file" onClick={()=>void downloadArtifact(item,true)}><Download size={15}/></button>:null}</div>)}
       </div>
      </article>)}
     </div>
-    {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-8).map((item,index)=><div key={index}>{item}</div>)}</div></div>}
+    {activity.length>0&&<div className="activity-feed"><Activity size={14}/><div>{activity.slice(-3).map((item,index)=><div key={index}>{item}</div>)}</div></div>}{voiceNotice&&<div className="activity-feed"><Volume2 size={14}/><div>{voiceNotice}</div></div>}
     <div ref={endRef}/>
    </section>
    <footer className="composer-wrap"><div className="composer"><textarea ref={inputRef} value={prompt} onChange={event=>setPrompt(event.target.value)} onKeyDown={event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();void send()}}} placeholder="Message LuqMind…" rows={1}/><div className="composer-tools"><span><label className="attach-button" htmlFor="luqmind-file-input" role="button" tabIndex={0} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();fileInputRef.current?.click()}}}><Paperclip size={15}/> Attach files or images</label><span>Tools are selected automatically</span><input id="luqmind-file-input" ref={fileInputRef} className="file-input-hidden" type="file" multiple accept="image/*,.pdf,.xlsx,.xlsm,.docx,.pptx,.txt,.md,.py,.js,.ts,.tsx,.jsx,.json,.jsonl,.yaml,.yml,.toml,.ini,.lua,.luau,.go,.rs,.swift,.html,.css,.xml,.csv,.log,.eng,.sql,.obj,.glb,.mtl" onChange={event=>{setSelectedFiles(current=>[...current,...Array.from(event.target.files||[])]);event.target.value=""}}/></span><button className="send-button" onClick={()=>void send()} disabled={busy||(!prompt.trim()&&!selectedFiles.length)||!gateway||!token||!authUser} aria-label="Send message">{busy?<Square size={15}/>:<ArrowUp size={18}/>}</button></div></div>{selectedFiles.length>0&&<div className="selected-files">{selectedFiles.map((file,index)=><span key={index}>{file.name}<button onClick={()=>setSelectedFiles(current=>current.filter((_,i)=>i!==index))}>×</button></span>)}</div>}<p className="composer-note">{status==="Local model unavailable"?"API URL connected successfully. The AI model checkpoint is not loaded yet, so chat will start after model training finishes and the gateway restarts.":status==="Gateway offline"?"The API gateway is offline. Add its public HTTPS URL in Settings and tap Connect & check.":"LuqMind can make mistakes. Check important information."}</p></footer>
