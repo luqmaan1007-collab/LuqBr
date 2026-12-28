@@ -28,8 +28,10 @@ jobs:
           test -s DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Validate curriculum counts
         run: python3 DojoMaster/scripts/validate_curriculum.py
-      - name: Validate backend syntax
-        run: node --check DojoMaster/backend/src/server.js
+      - name: Install and validate backend dependencies
+        run: |
+          npm install --prefix DojoMaster/backend
+          node --check DojoMaster/backend/src/server.js
       - name: Select Xcode
         run: xcodebuild -version && xcode-select -p
       - name: Install XcodeGen
