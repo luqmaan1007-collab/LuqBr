@@ -15,6 +15,8 @@ from .plugins import plugin_tools, run_plugin
 from .plugin_registry import remote_tools, call_remote_tool, status as plugin_status
 from .roblox_permissions import permission_status, execute_luau
 from .test_runner import run_project_tests
+from .browser_testing import run_browser_test
+from .three_d_review import review_3d_with_qwen
 from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
 from .providers import generate_3d
@@ -25,6 +27,7 @@ TOOLS = [
     {"name":"project_list_files","description":"List all files currently in the project workspace.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_validate","description":"Statically validate Python syntax and discover test files. Does not execute project code or tests.","inputSchema":{"type":"object","properties":{}}},
     {"name":"project_test","description":"Execute discovered Python unittest tests inside a network-disabled Docker sandbox. Reports unavailable rather than running code on the host if the sandbox is not configured.","inputSchema":{"type":"object","properties":{}}},
+    {"name":"project_browser_test","description":"Open a generated HTML page or game in isolated Chromium inside Docker, report browser errors and HTTP status, and capture a downloadable screenshot of the tested result.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}}}},
     {"name":"artifact_review","description":"Review code, text files, OBJ meshes or GLB models for corruption, invalid syntax, malformed geometry and blocked output types. Provide UTF-8 content for text artifacts.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename"]}},
     {"name":"code_review","description":"Dedicated code reviewer. Checks supported source formats for corruption and Python/JSON/XML syntax errors before delivery.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"file_review","description":"Dedicated file reviewer. Checks binary signatures, PDF/Excel/ZIP integrity and blocked artifact extensions. Supply base64 file bytes.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
@@ -268,7 +271,7 @@ def call_tool(name, arguments, identity="mcp-default"):
         if not isinstance(command, str) or not command.strip() or len(command) > 4000:
             raise ValueError("Docker command must contain 1 to 4000 characters.")
         image = os.getenv("LUQMIND_DOCKER_IMAGE", "python:3.12-alpine")
-        docker_command = ["docker", "run", "--rm", "--network", "none", "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-v", str(root) + ":/workspace:rw", "-w", "/workspace", image, "sh", "-lc", command]
+        docker_command = ["docker", "run", "--rm", "--network", "none", "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()) + ":" + str(os.getgid()), "-v", str(root) + ":/workspace:rw", "-w", "/workspace", image, "sh", "-lc", command]
         try:
             run = subprocess.run(docker_command, capture_output=True, text=True, timeout=120, check=False)
         except FileNotFoundError:
