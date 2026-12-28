@@ -1,8 +1,15 @@
+import base64
 import json
 import math
+import os
 import re
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
 
-from .qwen_partner import qwen_chat
+from .assets import asset_directory
+from .qwen_partner import qwen_chat, qwen_vision
 
 
 def _obj_summary(content):
@@ -34,38 +41,103 @@ def _obj_summary(content):
     return {"format": "OBJ", "vertices": len(vertices), "faces": faces, "bounds_xyz": bounds, "objects": objects[:30], "materials": materials[:30]}
 
 
+def _render_preview(filename, model_bytes):
+    docker = shutil.which("docker")
+    if not docker:
+        raise RuntimeError("Docker is unavailable for isolated 3D rendering.")
+    image = os.getenv("LUQMIND_BLENDER_SANDBOX_IMAGE", "blender:4.3.2").strip()
+    with tempfile.TemporaryDirectory(prefix="luqmind-3d-review-") as temp:
+        root = Path(temp)
+        model = root / Path(filename).name
+        output = root / "preview.png"
+        script = root / "render.py"
+        model.write_bytes(model_bytes)
+        script.write_text(
+            "import bpy, math, sys\n"
+            "from mathutils import Vector\n"
+            "args=sys.argv[sys.argv.index('--')+1:]\n"
+            "source= args[0]; target=args[1]\n"
+            "bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)\n"
+            "if source.lower().endswith('.glb'): bpy.ops.import_scene.gltf(filepath=source)\n"
+            "else:\n"
+            " try: bpy.ops.wm.obj_import(filepath=source)\n"
+            " except Exception: bpy.ops.import_scene.obj(filepath=source)\n"
+            "meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']\n"
+            "if not meshes: raise RuntimeError('No mesh geometry found')\n"
+            "points=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]\n"
+            "minimum=Vector((min(p.x for p in points),min(p.y for p in points),min(p.z for p in points)))\n"
+            "maximum=Vector((max(p.x for p in points),max(p.y for p in points),max(p.z for p in points)))\n"
+            "center=(minimum+maximum)/2; extent=max(maximum.x-minimum.x,maximum.y-minimum.y,maximum.z-minimum.z,0.1)\n"
+            "bpy.ops.object.camera_add(location=center+Vector((extent*2.8,-extent*3.4,extent*2.5)))\n"
+            "camera=bpy.context.object; camera.rotation_euler=(center-camera.location).to_track_quat('-Z','Y').to_euler(); camera.data.lens=50; bpy.context.scene.camera=camera\n"
+            "bpy.ops.object.light_add(type='AREA',location=center+Vector((extent*1.5,-extent*2,extent*3)))\n"
+            "light=bpy.context.object; light.data.energy=1800; light.data.shape='DISK'; light.data.size=extent*2\n"
+            "scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'; scene.render.resolution_x=1024; scene.render.resolution_y=768; scene.render.resolution_percentage=100\n"
+            "scene.world.color=(0.12,0.12,0.12); scene.render.image_settings.file_format='PNG'; scene.render.filepath=target\n"
+            "bpy.ops.render.render(write_still=True)\n",
+            encoding="utf-8"
+        )
+        command = [
+            docker, "run", "--rm", "--network", "none", "--memory", "2g", "--cpus", "2",
+            "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=256m",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "-v", str(root) + ":/io:rw", image, "blender", "--background", "--python", "/io/render.py", "--", "/io/" + model.name, "/io/preview.png"
+        ]
+        run = subprocess.run(command, capture_output=True, text=True, timeout=180, check=False)
+        if run.returncode != 0 or not output.is_file() or output.stat().st_size > 8_000_000:
+            raise RuntimeError("Isolated Blender preview failed: " + run.stderr[-2000:])
+        return output.read_bytes()
+
+
+def _parse_review(raw):
+    match = re.search(r"\{.*\}", raw, re.DOTALL)
+    if not match:
+        raise ValueError("Qwen returned a non-JSON model review.")
+    result = json.loads(match.group(0))
+    score = result.get("match_score")
+    if isinstance(score, bool) or not isinstance(score, int):
+        raise ValueError("Qwen review did not include a numeric match score.")
+    if not isinstance(result.get("passed"), bool):
+        raise ValueError("Qwen review did not include a pass/fail decision.")
+    return {
+        "passed": result["passed"],
+        "match_score": max(0, min(100, score)),
+        "matches": result.get("matches", [])[:12] if isinstance(result.get("matches"), list) else [],
+        "missing": result.get("missing", [])[:12] if isinstance(result.get("missing"), list) else [],
+        "quality_issues": result.get("quality_issues", [])[:12] if isinstance(result.get("quality_issues"), list) else [],
+        "summary": str(result.get("summary", ""))[:2000]
+    }
+
+
 def review_3d_with_qwen(prompt, filename, obj_text=None, glb_bytes=None):
     if obj_text is not None:
         summary = _obj_summary(obj_text)
+        model_bytes = obj_text.encode("utf-8")
     elif glb_bytes is not None:
         summary = {"format": "GLB", "bytes": len(glb_bytes), "header": glb_bytes[:4].decode("ascii", "replace"), "version": int.from_bytes(glb_bytes[4:8], "little") if len(glb_bytes) >= 8 else None}
+        model_bytes = glb_bytes
     else:
         raise ValueError("A model payload is required for Qwen review.")
-    messages = [
-        {"role": "system", "content": "You are LuqMind's private 3D quality reviewer. Review the model against the user's exact description. You do not speak to the user. Return only JSON with keys: passed (boolean), match_score (integer 0-100), matches (array of concise strings), missing (array of concise strings), quality_issues (array of concise strings), summary (string). Be conservative. Do not claim to see visual details that are absent from the supplied model metadata. If metadata is insufficient to confirm the requested shape or visual appearance, set passed false and explain that visual inspection is still required. A structurally valid but semantically mismatched model must fail."},
-        {"role": "user", "content": "Original user description:\n" + str(prompt)[:6000] + "\n\nGenerated file: " + str(filename) + "\nModel facts:\n" + json.dumps(summary, ensure_ascii=False)[:12000] + "\n\nAssess whether this model can be verified as matching the description. Return only the requested JSON."}
-    ]
-    raw = qwen_chat(messages, max_tokens=500)
-    match = re.search(r"\{.*\}", raw, re.DOTALL)
-    if not match:
-        return {"reviewer": "qwen2.5vl:3b", "status": "inconclusive", "passed": False, "reason": "Qwen returned a non-JSON review.", "raw": raw[:2000], "model_facts": summary}
-    try:
-        review = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return {"reviewer": "qwen2.5vl:3b", "status": "inconclusive", "passed": False, "reason": "Qwen returned malformed review JSON.", "raw": raw[:2000], "model_facts": summary}
-    passed = review.get("passed") is True
-    score = review.get("match_score")
-    if isinstance(score, bool) or not isinstance(score, int):
-        score = 0
-        passed = False
+    preview = _render_preview(filename, model_bytes)
+    visual_prompt = (
+        "You are LuqMind's private 3D quality reviewer. Inspect this rendered 3D model image and compare it with the user's exact description. "
+        "Return only JSON with keys passed (boolean), match_score (integer 0-100), matches (array), missing (array), quality_issues (array), summary (string). "
+        "Fail if a requested major feature is absent, the model is malformed, mostly empty, badly framed, or visibly unlike the description. "
+        "Do not assume unseen features. User description: " + str(prompt)[:6000] +
+        "\nModel file: " + str(filename) + "\nGeometry metadata: " + json.dumps(summary, ensure_ascii=False)[:8000]
+    )
+    vision = qwen_vision(base64.b64encode(preview).decode("ascii"), "image/png", visual_prompt)
+    review = _parse_review(vision["text"])
+    artifact_id = None
+    if review["passed"]:
+        import secrets
+        artifact_id = secrets.token_hex(16)
+        (asset_directory() / (artifact_id + ".png")).write_bytes(preview)
     return {
-        "reviewer": "qwen2.5vl:3b",
-        "status": "passed" if passed else "failed",
-        "passed": passed,
-        "match_score": max(0, min(100, score)),
-        "matches": review.get("matches", [])[:12] if isinstance(review.get("matches"), list) else [],
-        "missing": review.get("missing", [])[:12] if isinstance(review.get("missing"), list) else [],
-        "quality_issues": review.get("quality_issues", [])[:12] if isinstance(review.get("quality_issues"), list) else [],
-        "summary": str(review.get("summary", ""))[:2000],
+        "reviewer": vision.get("model", "qwen2.5vl:3b"),
+        "status": "passed" if review["passed"] else "failed",
+        **review,
+        "visual_inspection": True,
+        "preview": {"filename": "3d-model-review.png", "download": "/v1/artifacts/" + artifact_id + "/3d-model-review.png"} if artifact_id else None,
         "model_facts": summary
     }
