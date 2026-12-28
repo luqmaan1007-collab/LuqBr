@@ -1,4 +1,5 @@
 import base64
+import zipfile
 import hashlib
 import mimetypes
 import secrets
@@ -52,6 +53,43 @@ def _extract_excel(data):
     workbook.close()
     return "\n".join(output)[:50000]
 
+
+def _inspect_zip(data):
+    files = []
+    extracted = []
+    total_uncompressed = 0
+    with zipfile.ZipFile(BytesIO(data)) as archive:
+        members = archive.infolist()
+        if len(members) > 200:
+            raise ValueError("ZIP uploads are limited to 200 entries.")
+        for member in members:
+            name = member.filename.replace("\\", "/")
+            parts = Path(name).parts
+            if name.startswith("/") or any(part in {"", ".", ".."} for part in parts):
+                raise ValueError("ZIP contains an unsafe path.")
+            if member.is_dir():
+                continue
+            mode = (member.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise ValueError("ZIP symbolic links are not accepted.")
+            total_uncompressed += member.file_size
+            if total_uncompressed > 40_000_000:
+                raise ValueError("ZIP expands beyond the 40 MB inspection limit.")
+            files.append({"name": name[:240], "bytes": member.file_size})
+            if Path(name).suffix.lower() in TEXT_EXTENSIONS and member.file_size <= 500_000 and len(extracted) < 80:
+                raw = archive.read(member)
+                try:
+                    text = raw.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    continue
+                extracted.append("FILE: " + name + "\n" + text[:12000])
+                if sum(len(item) for item in extracted) >= 50000:
+                    break
+        bad = archive.testzip()
+        if bad:
+            raise ValueError("ZIP contains a corrupt member: " + bad)
+    return {"archive_files": files, "archive_file_count": len(files), "text": "\n\n".join(extracted)[:50000]}
+
 def save_upload(filename, mime_type, encoded, root, identity):
     if not isinstance(filename, str) or not filename.strip() or len(filename) > 180:
         raise ValueError("A valid filename is required")
@@ -68,7 +106,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
     detected = mime_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
     if ext in BLOCKED_OUTPUT_EXTENSIONS:
         raise ValueError("This file type is blocked by LuqBot's safe artifact policy.")
-    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".obj", ".glb", ".mtl"}
+    supported = detected.startswith(("image/", "text/")) or ext in TEXT_EXTENSIONS or ext in {".pdf", ".xlsx", ".xlsm", ".docx", ".pptx", ".obj", ".glb", ".mtl", ".zip"}
     if not supported:
         raise ValueError("Supported uploads are images, text/code, PDF, Excel XLSX/XLSM, Word DOCX and PowerPoint PPTX files.")
     review = review_file(safe_name, data)
@@ -80,7 +118,7 @@ def save_upload(filename, mime_type, encoded, root, identity):
     safe_ext = ext[:12] if ext else ".bin"
     target = folder / (upload_id + safe_ext)
     target.write_bytes(data)
-    kind = "image" if detected.startswith("image/") else "pdf" if ext == ".pdf" else "excel" if ext in {".xlsx", ".xlsm"} else "word" if ext == ".docx" else "presentation" if ext == ".pptx" else "text"
+    kind = "image" if detected.startswith("image/") else "archive" if ext == ".zip" else "pdf" if ext == ".pdf" else "excel" if ext in {".xlsx", ".xlsm"} else "word" if ext == ".docx" else "presentation" if ext == ".pptx" else "text"
     result = {"id": upload_id, "filename": safe_name, "mime_type": detected, "bytes": len(data), "kind": kind, "download": "/v1/uploads/" + upload_id, "review": review}
     if ext in TEXT_EXTENSIONS or detected.startswith("text/") or detected in {"application/json", "application/xml"}:
         try:
@@ -99,6 +137,8 @@ def save_upload(filename, mime_type, encoded, root, identity):
         result["text"] = data.decode("utf-8")[:50000]
     elif ext == ".glb":
         result["text"] = "Binary GLB mesh reviewed. " + str(review["passed"])
+    elif ext == ".zip":
+        result.update(_inspect_zip(data))
     elif detected.startswith("image/"):
         tesseract = shutil.which("tesseract")
         if tesseract:
