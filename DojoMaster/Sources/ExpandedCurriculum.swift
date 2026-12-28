@@ -16,7 +16,7 @@ enum TrainingCurriculum {
    doc.sections.count==500,doc.sections.allSatisfy({$0.lessons.count==5}),doc.lessonCount==2500 else {
     assertionFailure("Curriculum resource missing or invalid"); return []
    }
-   return doc.sections
+   return doc.sections + AdditionalCourses.sections
  }()
  static func sections(for id:String)->[TrainingSection] { sections.filter{$0.courseId==id} }
 }
