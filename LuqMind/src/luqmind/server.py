@@ -28,7 +28,7 @@ from .response_review import code_blocks, detect_language, response_issues, safe
 from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
 
-MAX_BODY = 12_000_000
+MAX_BODY = 16_000_000
 PUBLIC_MODEL = "luqmind-v1"
 PARAMETER_TARGET = 4_000_000_000_000
 TRAINING_TOKEN_TARGET = 2_000_000_000_000
@@ -457,7 +457,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise ValueError("Invalid Content-Length")
         if length <= 0 or length > MAX_BODY:
-            raise OverflowError("Request body must be between 1 byte and 12 MB")
+            raise OverflowError("Request body must be between 1 byte and 16 MB")
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
