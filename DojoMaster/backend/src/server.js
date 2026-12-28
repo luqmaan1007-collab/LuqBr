@@ -183,6 +183,7 @@ app.post("/chess/invitations",auth,async(req,res,next)=>{try{
  if(active.rowCount)return res.status(409).json({error:"An invitation is already pending"});
  const r=await pool.query("INSERT INTO chess_invitations(sender_id,recipient_id) VALUES($1,$2) RETURNING id,status,created_at",[req.user.sub,friendId]);
  await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'chess_invite','Chess invitation','invited you to a chess game',$3)",[friendId,req.user.sub,JSON.stringify({invitationId:r.rows[0].id})]);
+ await sendPush(friendId,"Chess invitation","A friend invited you to a chess game",{kind:"chess_invite",invitationId:r.rows[0].id});
  res.status(201).json(r.rows[0]);
 }catch(e){next(e);}});
 app.post("/chess/invitations/:id/accept",auth,async(req,res,next)=>{const client=await pool.connect();try{
