@@ -120,7 +120,7 @@ struct ExpandedVideoScreen:View {
         VStack(alignment:.leading,spacing:7) {
             Text("TRAIN WITH OPEN MEDIA").font(.caption.bold()).tracking(1.5).foregroundStyle(.red)
             Text("Watch. Learn. Repeat.").font(.largeTitle.bold())
-            Text("Find martial arts demonstrations from Wikimedia Commons. No API key or account required.")
+            Text("Search Commons for relevant, playable open-licensed demonstrations. Results are filtered by topic and licence.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -203,11 +203,11 @@ private struct LicensedVideoCard:View {
                     .buttonStyle(.plain)
             }
             HStack {
-                Link(destination:video.pageURL){Label("Watch on Commons",systemImage:"play.fill").font(.subheadline.bold()).foregroundStyle(.red)}
-                Spacer()
-                if let licenseURL=video.licenseURL {
-                    Link("Licence details",destination:licenseURL).font(.caption).foregroundStyle(.secondary)
+                NavigationLink { CommonsVideoPlayer(video:video) } label: {
+                    Label("Play in app",systemImage:"play.fill").font(.subheadline.bold()).foregroundStyle(.white).padding(.horizontal,13).padding(.vertical,10).background(.red,in:Capsule())
                 }
+                Spacer()
+                Link("Source & licence",destination:video.pageURL).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(14)
@@ -215,4 +215,35 @@ private struct LicensedVideoCard:View {
         .overlay(RoundedRectangle(cornerRadius:17).stroke(.red.opacity(0.12),lineWidth:1))
         .shadow(color:.red.opacity(0.05),radius:10,y:5)
     }
+}
+
+struct CommonsVideoPlayer:View {
+    let video:OpenLicensedVideo
+    var body:some View {
+        ZStack { Backdrop(); VStack(alignment:.leading,spacing:14) {
+            Text(video.title).font(.title2.bold())
+            CommonsIframeView(url:video.videoURL).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
+            Text("Creator: "+video.creator).font(.footnote).foregroundStyle(.secondary)
+            Text("Licence: "+video.licenseName).font(.footnote.bold()).foregroundStyle(.red)
+            Link("Open original Commons file page",destination:video.pageURL).font(.footnote)
+            Spacer()
+        }.padding() }
+        .navigationTitle("Video lesson").navigationBarTitleDisplayMode(.inline)
+    }
+}
+private struct CommonsIframeView:UIViewRepresentable {
+    let url:URL
+    func makeUIView(context:Context)->WKWebView {
+        let config=WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback=true
+        let view=WKWebView(frame:.zero,configuration:config)
+        view.scrollView.isScrollEnabled=false
+        view.isOpaque=false
+        view.backgroundColor = .black
+        let source=url.absoluteString.replacingOccurrences(of:"&",with:"&amp;")
+        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='margin:0;background:#000'><iframe src='"+source+"' width='100%' height='100%' style='border:0' allow='autoplay; fullscreen; picture-in-picture' allowfullscreen></iframe></body></html>"
+        view.loadHTMLString(html,baseURL:nil)
+        return view
+    }
+    func updateUIView(_ uiView:WKWebView,context:Context) {}
 }
