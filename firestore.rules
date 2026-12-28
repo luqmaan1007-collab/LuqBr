@@ -1,7 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function owns(id) { return request.auth != null && request.auth.uid == id; }
+    function signedIn() { return request.auth != null; }
+    function owns(id) { return signedIn() && request.auth.uid == id; }
     match /users/{userId} {
       allow read: if owns(userId);
       allow create: if owns(userId)
@@ -13,8 +14,24 @@ service cloud.firestore {
       allow delete: if false;
       match /{subcollection}/{document=**} { allow read, write: if false; }
     }
+    match /moderationQueue/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['targetType','targetId','targetName','reason','reporterId','status','createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetType in ['profile']
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId.size() > 0
+        && request.resource.data.targetId != request.auth.uid
+        && request.resource.data.targetName is string
+        && request.resource.data.targetName.size() <= 80
+        && request.resource.data.reason in ['profile_report']
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+    match /moderationEvents/{eventId} { allow read, write: if false; }
     match /chessMatches/{matchId} {
-      allow read: if request.auth != null && request.auth.uid in [resource.data.white_id, resource.data.black_id];
+      allow read: if signedIn() && request.auth.uid in [resource.data.white_id, resource.data.black_id];
       allow write: if false;
     }
     match /{document=**} { allow read, write: if false; }
