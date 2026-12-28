@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import UserNotifications
+import UIKit
 
 enum DojoAPI {
     static var base:URL? {
@@ -182,7 +183,8 @@ struct ChessSocialScreen:View {
         if settings.authorizationStatus == .notDetermined {
             let granted=(try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.badge,.sound])) ?? false
             notificationsPermission=granted
-        } else { notificationsPermission=settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional }
+            if granted { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } }
+        } else { notificationsPermission=settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional; if notificationsPermission { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } } }
     }
     private func refreshNotifications() async {
         guard let result:NotificationsResponse=await DojoAPI.request("/notifications") else{return}
