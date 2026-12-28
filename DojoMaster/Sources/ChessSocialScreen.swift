@@ -131,7 +131,7 @@ struct ChessSocialScreen:View {
                 let gap=result.ratingDifference ?? 0
                 let rival=result.opponentRating.map(String.init) ?? "?"
                 activeMatch=match
-                status="Matched! Opponent: \(rival) ELO · rating difference: \(gap). Good luck!"
+                status=store.appLanguage == "sv" ? "Matchad! Motståndare: \(rival) ELO · skillnad: \(gap). Lycka till!" : "Matched! Opponent: \(rival) ELO · rating difference: \(gap). Good luck!"
                 searching=false
                 await loadData()
                 return
@@ -139,7 +139,7 @@ struct ChessSocialScreen:View {
             if let result,result.status=="queued" {
                 let range=result.searchRange ?? 100
                 let waited=result.waitSeconds ?? 0
-                status="Searching globally within ±\(range) ELO · waiting \(waited)s. The range expands gradually to find a fair match."
+                status=store.appLanguage == "sv" ? "Söker globalt inom ±\(range) ELO · väntat \(waited) s. Sökintervallet utökas gradvis för en rättvis match." : "Searching globally within ±\(range) ELO · waiting \(waited)s. The range expands gradually to find a fair match."
             } else {
                 status=localized("Connecting to global matchmaking…","Ansluter till global matchmaking…")
             }
