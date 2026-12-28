@@ -10,7 +10,9 @@ class McpArtifactToolTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.previous = os.environ.get("LUQMIND_PROJECT_DIR")
         self.previous_qwen = os.environ.get("LUQMIND_QWEN_ENABLED")
+        self.previous_assets = os.environ.get("LUQMIND_ASSET_DIR")
         os.environ["LUQMIND_PROJECT_DIR"] = self.temp.name
+        os.environ["LUQMIND_ASSET_DIR"] = str(__import__("pathlib").Path(self.temp.name) / "assets")
         os.environ["LUQMIND_QWEN_ENABLED"] = "0"
 
     def tearDown(self):
@@ -22,6 +24,10 @@ class McpArtifactToolTests(unittest.TestCase):
             os.environ.pop("LUQMIND_QWEN_ENABLED", None)
         else:
             os.environ["LUQMIND_QWEN_ENABLED"] = self.previous_qwen
+        if self.previous_assets is None:
+            os.environ.pop("LUQMIND_ASSET_DIR", None)
+        else:
+            os.environ["LUQMIND_ASSET_DIR"] = self.previous_assets
         self.temp.cleanup()
 
     def test_agent_can_discover_dedicated_reviewers_and_document_creator(self):
@@ -53,6 +59,7 @@ class McpArtifactToolTests(unittest.TestCase):
         content = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
         result = call_tool("project_write_file", {"path": "triangle.obj", "content": content})
         self.assertTrue(result["structuredContent"]["review"]["passed"])
+        self.assertTrue(result["structuredContent"]["download"].endswith("triangle.obj"))
         packaged = call_tool("project_package_zip", {"name": "mesh-project"})
         self.assertGreater(packaged["structuredContent"]["file_count"], 0)
 
