@@ -23,6 +23,8 @@ def _blender_script(scene_script, duration, fps):
         "scene.frame_end=" + str(max(2, round(duration * fps))) + "\n"
         "runpy.run_path('/io/scene.py', run_name='__main__')\n"
         "scene=bpy.context.scene\n"
+        "animated=any(o.animation_data and (o.animation_data.action or len(o.animation_data.nla_tracks)>0) for o in scene.objects)\n"
+        "if not animated: raise RuntimeError('Scene script did not create any keyframed animation')\n"
         "if scene.camera is None:\n"
         " bpy.ops.object.camera_add(location=(7,-9,6))\n"
         " camera=bpy.context.object\n"
