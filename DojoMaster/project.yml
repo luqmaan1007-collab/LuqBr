@@ -27,8 +27,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.learny
         INFOPLIST_KEY_CFBundleDisplayName: Learny
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: Learny uses the microphone for speaking practice.
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Learny uses speech recognition to check language pronunciation.
         INFOPLIST_KEY_DOJOMASTER_API_URL: $(DOJOMASTER_API_URL)
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2"
