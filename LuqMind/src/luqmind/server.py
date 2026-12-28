@@ -236,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
                     return assisted_answer, True
         reviewer_messages = [
             {"role": "system", "content": "You are LuqBot Review, a strict final-output quality reviewer. Review every assistant response before it is sent. Return only the corrected final response, with no review notes. Use the same language as the latest user message. Fix corrupted characters, broken fragments, accidental language switches and obvious contradictions. Preserve the original meaning, facts, filenames, URLs, numbers and tool results. Never invent work or claim tests passed without evidence. Preserve every fenced code block byte-for-byte; do not rewrite code, commands, JSON, paths or API identifiers. If the draft is already correct, return it unchanged."},
-            {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nDetected issues: " + json.dumps(issues)}
+            {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nPrivate Qwen support notes for LuqMind:\n" + partner_notes[:6000] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
             reviewed = "".join(self._generate_text(reviewer_messages, max(64, min(token_limit, 512)))).strip()
