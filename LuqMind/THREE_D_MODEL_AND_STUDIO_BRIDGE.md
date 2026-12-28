@@ -1,39 +1,48 @@
-# LuqMind 3D Model and Roblox Studio Bridge
+# LuqMind 3D, Animation and Roblox Studio
 
-## 3D model controller
+## Local 3D ONNX model
 
-LuqMind exposes a model-controlled 3D generation tool. The language model chooses the prompt, quality options, refinement request, and whether to export the result. The configured 3D provider must be a real pretrained 3D model service that returns a GLB artifact. The adapter does not pretend that procedural meshes are learned generation.
+The 3D generator uses the existing model library and does not require an external 3D generation API.
 
-Configure these backend environment variables:
+Place the intended ONNX model in:
 
-- LUQMIND_THREE_D_URL: provider endpoint accepting JSON with prompt, options, and optional model.
-- LUQMIND_THREE_D_API_KEY: secret key, stored only on the backend.
-- LUQMIND_THREE_D_MODEL: exact pretrained model identifier.
+`~/.luqmind/models/3d/`
 
-The provider response must contain one of:
+The runtime automatically discovers a single model in that folder. If several models are present, name the intended file with `3d` in its filename. A matching JSON sidecar may specify `input_name` and `output_name`.
 
-- glb_base64: base64-encoded GLB bytes.
-- model_base64: base64-encoded GLB bytes.
-- download_url: HTTPS URL to a GLB file.
+The current adapter supports text/string inputs, byte-token inputs, OBJ text outputs, and Nx3 point-cloud outputs. Other model contracts require a model-specific adapter; LuqMind reports an unsupported contract instead of silently switching to an API or a procedural mesh. Install the runtime with:
 
-The model controller validates the file signature, size, and response shape. A provider URL must use HTTPS. The 3D endpoint returns a downloadable GLB and metadata. Provider-specific request formats may need a small adapter.
+`pip install '.[mesh]'`
 
-## Training a local 3D model
+The generated OBJ is structurally validated, rendered in isolated Blender, visually checked by Qwen-VL, and delivered with a ZIP package. A Qwen pass is required before the result is marked approved.
 
-A local training baseline is not yet a photorealistic 3D foundation model. Real photorealistic quality requires licensed 3D assets, texture/material supervision, substantial compute, and validated model weights. LuqMind must not label a procedural mesh or an untrained network as trained photorealistic generation.
+## Animation tool
+
+The `animation_generate` tool creates animation scenes for game and app workflows. LuqMind supplies a Blender Python scene script with keyframes. The script runs in a network-disabled Docker container and produces:
+
+- Animated GLB for compatible game engines and app runtimes.
+- MP4 rendered preview.
+- PNG review frame.
+- Editable BLEND project.
+
+The files are structurally checked and Qwen-VL reviews the representative frame. A single frame does not prove motion continuity; the result states that limitation.
+
+## Artifact review and downloads
+
+Every MCP tool result receives a private Qwen audit of its structured result. Generated images, sampled MP4 frames and WAV spectrograms are also sent to Qwen-VL when the host has FFmpeg available. WAV files receive RIFF/WAVE validation and a spectrogram review; Qwen-VL does not directly listen to audio. Every generated WAV, animation file, model file and package receives an authenticated download URL. Individual artifacts up to 80 MB are supported.
 
 ## Roblox Studio plugin
 
-The prebuilt plugin is at LuqMind/roblox-plugin/LuqMindStudioBridge.lua.
+The prebuilt plugin is at `LuqMind/roblox-plugin/LuqMindStudioBridge.lua`.
 
 1. Start the LuqMind API on the same computer as Roblox Studio.
 2. In Roblox Studio, enable HTTP requests in Game Settings > Security.
 3. Install the Lua file as a local plugin through Studio's Plugin Management.
 4. Open the Plugins tab and click LuqMind Bridge.
-5. Set the API base URL (normally http://127.0.0.1:8000) and paste a LuqMind API key.
+5. Set the API base URL and paste a LuqMind API key.
 6. Connect. LuqMind jobs queued by the API are inserted into Workspace. Use Studio's undo history to revert generated objects.
 
-The plugin only inserts bounded, anchored Part objects and does not execute arbitrary Luau from the model. Studio still requires the user to enable HTTP requests and install/authorize the plugin. A remote LuqMind gateway must be reachable from Studio; a local URL only works when LuqMind runs on the same computer.
+The plugin only inserts bounded, anchored Part objects and does not execute arbitrary Luau from the model. Studio still requires the user to enable HTTP requests and install/authorize the plugin.
 
 ## API bridge
 
