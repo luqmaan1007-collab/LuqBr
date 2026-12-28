@@ -122,3 +122,14 @@ LuqMind's primary model is trained from scratch. The optional Qwen partner is a 
 python -m pip install .
 python -m unittest discover -s tests -v
 ```
+
+
+## Local 3D and animation generation
+
+- Store the existing 3D ONNX model in `~/.luqmind/models/3d/`; the runtime discovers it automatically. If multiple models exist, include `3d` in the intended filename.
+- Install `pip install '.[mesh]'` for ONNX Runtime and point-cloud mesh support. No external 3D generation API is required by the 3D tool.
+- The `animation_generate` tool creates an animated GLB, MP4 preview, PNG review frame and editable BLEND project in isolated Blender Docker.
+- Every MCP tool result receives a private Qwen audit. Qwen-VL additionally reviews images, sampled MP4 frames and WAV spectrograms when FFmpeg is installed. WAV review includes structural checks and spectrogram inspection, not direct audio listening.
+- Generated artifacts use authenticated download URLs; individual artifacts up to 80 MB are supported.
+
+See `THREE_D_MODEL_AND_STUDIO_BRIDGE.md` for the model input/output contract and setup details.
