@@ -62,4 +62,4 @@ jobs:
             echo "::warning::Set FIREBASE_SERVICE_ACCOUNT to enable scheduled moderator bots."
             exit 0
           fi
-          node moderation-bot.mjs
+          if [ -z "$SMTP_CREDENTIALS" ]; then\n            echo "::warning::Set SMTP_CREDENTIALS so the two moderator bots can email the owner."\n            exit 0\n          fi\n          node moderation-bot.mjs
