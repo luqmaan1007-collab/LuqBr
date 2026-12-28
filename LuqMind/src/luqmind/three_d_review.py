@@ -138,6 +138,6 @@ def review_3d_with_qwen(prompt, filename, obj_text=None, glb_bytes=None):
         "status": "passed" if review["passed"] else "failed",
         **review,
         "visual_inspection": True,
-        "preview": {"filename": "3d-model-review.png", "download": "/v1/artifacts/" + artifact_id + "/3d-model-review.png"} if artifact_id else None,
+        "preview": {"filename": "3d-model-review.png", "download": "/v1/artifacts/" + artifact_id + "/3d-model-review.png", "preview_data_url": "data:image/png;base64," + base64.b64encode(preview).decode("ascii")} if artifact_id else None,
         "model_facts": summary
     }
