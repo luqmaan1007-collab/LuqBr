@@ -10,7 +10,11 @@ class LocalModel:
             import torch
             from torch import nn
         except ImportError as exc:
-            raise RuntimeError("Install the LuqMind training extra with: pip install '.[train]'") from exc
+            raise RuntimeError(
+                "PyTorch is required for saved-checkpoint inference. "
+                "Install it with: python -m pip install torch. "
+                f"Original import error: {exc}"
+            ) from exc
         self.torch = torch
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         root = Path(model_dir)
