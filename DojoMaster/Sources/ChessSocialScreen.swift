@@ -6,11 +6,27 @@ private enum DojoAPI {
         guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String else{return nil}
         return URL(string:raw)
     }
+    private struct TokenPair:Decodable { let accessToken:String;let refreshToken:String }
+    private static func refresh() async -> Bool {
+        guard let base,let url=URL(string:"/auth/refresh",relativeTo:base),let refresh=Keychain.read("refresh") else{return false}
+        var req=URLRequest(url:url);req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        req.httpBody=try? JSONSerialization.data(withJSONObject:["refreshToken":refresh])
+        guard let (data,response)=try? await URLSession.shared.data(for:req),let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let pair=try? JSONDecoder().decode(TokenPair.self,from:data) else{return false}
+        Keychain.store(accessToken:pair.accessToken,refreshToken:pair.refreshToken);return true
+    }
     static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil) async -> T? {
-        guard let base,let url=URL(string:path,relativeTo:base),let token=Keychain.read("access") else{return nil}
-        var req=URLRequest(url:url);req.httpMethod=method;req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
-        if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
-        guard let (data,response)=try? await URLSession.shared.data(for:req),let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{return nil}
+        guard let base,let url=URL(string:path,relativeTo:base) else{return nil}
+        func makeRequest(_ token:String)->URLRequest {
+            var req=URLRequest(url:url);req.httpMethod=method;req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+            if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
+            return req
+        }
+        guard let token=Keychain.read("access") else{return nil}
+        var result=try? await URLSession.shared.data(for:makeRequest(token))
+        if let http=result?.1 as? HTTPURLResponse,http.statusCode==401,await refresh(),let newToken=Keychain.read("access") {
+            result=try? await URLSession.shared.data(for:makeRequest(newToken))
+        }
+        guard let (data,response)=result,let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{return nil}
         return try? JSONDecoder().decode(T.self,from:data)
     }
 }
