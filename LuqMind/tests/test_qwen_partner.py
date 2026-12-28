@@ -29,7 +29,7 @@ class QwenPartnerTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/chat")
         payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["model"], "qwen2.5:3b")
+        self.assertEqual(payload["model"], "qwen2.5vl:3b")
         self.assertFalse(payload["stream"])
 
     @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
