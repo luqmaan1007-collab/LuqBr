@@ -71,26 +71,65 @@ struct ExpandedLessonScreen:View {
   }}.navigationBarTitleDisplayMode(.inline)
  }
 }
+
+private struct VideoGroup: Identifiable {
+ let title:String
+ let icon:String
+ let topics:[String]
+ var id:String { title }
+}
+extension AcademyStore {
+ func lessonCount(for courseID:String)->Int {
+  TrainingCurriculum.sections(for:courseID).reduce(0){$0+$1.lessons.count}
+ }
+ func completedLessonCount(for courseID:String)->Int {
+  TrainingCurriculum.sections(for:courseID).reduce(0){n,s in n+s.lessons.filter{completed.contains($0.id)}.count}
+ }
+ func progress(for courseID:String)->Double {
+  let total=lessonCount(for:courseID)
+  return total == 0 ? 0 : Double(completedLessonCount(for:courseID))/Double(total)
+ }
+}
 struct ExpandedVideoScreen:View {
  @EnvironmentObject private var store:AcademyStore
  @Environment(\.openURL) private var openURL
- private let groups:[(String,String,[String])]=[
- ("Kickboxing","figure.kickboxing",["Stance and guard","Footwork and angles","Jab cross combinations","Roundhouse kick","Defensive cover","Pad-work session"]),
- ("Boxing","figure.boxing",["Stance and guard","Jab and cross","Hooks and uppercuts","Slips and rolls","Footwork drills","Beginner bag workout"]),
- ("Brazilian Jiu-Jitsu","figure.grappling",["Positional hierarchy","Guard fundamentals","Safe escapes","Technical stand-up","Tap etiquette and safety","Beginner movement drills"]),
- ("Muay Thai","figure.martial.arts",["Thai stance","Teep fundamentals","Round kick mechanics","Knee technique","Clinch posture","Beginner pad session"]),
- ("Taekwondo","figure.martial.arts",["Ready stance","Front kick","Roundhouse kick","Side kick","Balance drills","Poomsae fundamentals"]),
- ("Karate","figure.martial.arts",["Dojo etiquette","Basic stances","Blocks","Straight punch","Front kick","Kata fundamentals"]),
- ("General fundamentals","figure.mixed.cardio",["Warm-up and mobility","Balance and posture","Distance awareness","Conditioning basics","Partner communication","Recovery routine"])]
- var body:some View{
-  NavigationStack{ZStack{Backdrop();List{
-   Section{Text("Open current YouTube search results for each topic. Video IDs are not fabricated. Check instructor qualifications and practise safely.").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)}
-   ForEach(groups,id:\.0){group in Section{ForEach(group.2,id:\.self){topic in let key=group.0+" · "+topic
-    HStack{Image(systemName:"play.rectangle.fill").foregroundStyle(.orange);Text(topic).font(.subheadline);Spacer()
-     Button{store.favorite(key)}label:{Image(systemName:store.favorites.contains(key) ? "bookmark.fill":"bookmark").foregroundStyle(.orange)}.buttonStyle(.plain)
-     Button{let q=(group.0+" "+topic+" martial arts tutorial").addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://www.youtube.com/results?search_query="+q){openURL(u)}}label:{Image(systemName:"arrow.up.right.square").foregroundStyle(.secondary)}.buttonStyle(.plain)
-    }.listRowBackground(.white.opacity(0.045))
-   }}header:{Label(group.0,systemImage:group.1).foregroundStyle(.orange)}}
-  }.scrollContentBackground(.hidden)}}.navigationTitle("Video training")
+ private let groups:[VideoGroup]=[
+  VideoGroup(title:"Kickboxing",icon:"figure.kickboxing",topics:["Stance and guard","Footwork and angles","Jab cross combinations","Roundhouse kick","Defensive cover","Pad-work session"]),
+  VideoGroup(title:"Boxing",icon:"figure.boxing",topics:["Stance and guard","Jab and cross","Hooks and uppercuts","Slips and rolls","Footwork drills","Beginner bag workout"]),
+  VideoGroup(title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",topics:["Positional hierarchy","Guard fundamentals","Safe escapes","Technical stand-up","Tap etiquette and safety","Beginner movement drills"]),
+  VideoGroup(title:"Muay Thai",icon:"figure.martial.arts",topics:["Thai stance","Teep fundamentals","Round kick mechanics","Knee technique","Clinch posture","Beginner pad session"]),
+  VideoGroup(title:"Taekwondo",icon:"figure.martial.arts",topics:["Ready stance","Front kick","Roundhouse kick","Side kick","Balance drills","Poomsae fundamentals"]),
+  VideoGroup(title:"Karate",icon:"figure.martial.arts",topics:["Dojo etiquette","Basic stances","Blocks","Straight punch","Front kick","Kata fundamentals"]),
+  VideoGroup(title:"General fundamentals",icon:"figure.mixed.cardio",topics:["Warm-up and mobility","Balance and posture","Distance awareness","Conditioning basics","Partner communication","Recovery routine"])
+ ]
+ var body:some View {
+  NavigationStack {
+   ZStack {
+    Backdrop()
+    List {
+     Section { Text("Open current YouTube search results for each topic. Video IDs are not fabricated. Check instructor qualifications and practise safely.")
+       .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
+     ForEach(groups) { group in
+      Section {
+       ForEach(group.topics,id:\.self) { topic in
+        let key=group.title+" · "+topic
+        HStack {
+         Image(systemName:"play.rectangle.fill").foregroundStyle(.orange)
+         Text(topic).font(.subheadline)
+         Spacer()
+         Button { store.favorite(key) } label: {
+          Image(systemName:store.favorites.contains(key) ? "bookmark.fill":"bookmark").foregroundStyle(.orange)
+         }.buttonStyle(.plain)
+         Button {
+          let query=(group.title+" "+topic+" martial arts tutorial").addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""
+          if let url=URL(string:"https://www.youtube.com/results?search_query="+query) { openURL(url) }
+         } label: { Image(systemName:"arrow.up.right.square").foregroundStyle(.secondary) }.buttonStyle(.plain)
+        }.listRowBackground(.white.opacity(0.045))
+       }
+      } header: { Label(group.title,systemImage:group.icon).foregroundStyle(.orange) }
+     }
+    }.scrollContentBackground(.hidden)
+   }
+  }.navigationTitle("Video training")
  }
 }
