@@ -189,24 +189,167 @@ struct LessonScreen: View {
 }
 struct VideoScreen: View {
     @EnvironmentObject var store:AcademyStore
-    private let topics=["Boxing stance and guard","Jab and cross fundamentals","Kickboxing footwork drills","Muay Thai round kick","Taekwondo front kick","Karate basic blocks","Brazilian Jiu-Jitsu positional safety","Beginner mobility warm-up"]
-    var body: some View { NavigationStack { ZStack { Backdrop(); List {
-        Section { Text("These searches open YouTube results instead of fabricated video IDs. Check instructor credentials and safety before practising.").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
-        Section("Technique library") { ForEach(topics,id:\.self) { topic in HStack { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.red); Text(topic); Spacer(); Button { store.favorite(topic) } label:{Image(systemName:store.favorites.contains(topic) ? "bookmark.fill":"bookmark").foregroundStyle(.red)}; Link(destination:URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+(topic.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""))!){Image(systemName:"arrow.up.right.square")} }.listRowBackground(.white.opacity(0.05)) } }
-    }.scrollContentBackground(.hidden) } }.navigationTitle("Video dojo") }
+    private let topics = [
+        "Boxing stance and guard",
+        "Jab and cross fundamentals",
+        "Kickboxing footwork drills",
+        "Muay Thai round kick",
+        "Taekwondo front kick",
+        "Karate basic blocks",
+        "Brazilian Jiu-Jitsu positional safety",
+        "Beginner mobility warm-up"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Open licensed technique videos are available in the Videos tab. Check instructor credentials and safety before practising.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Technique library") {
+                    ForEach(topics, id: \.self) { topic in
+                        VideoTopicRow(topic: topic)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Backdrop())
+            .navigationTitle("Video dojo")
+        }
+    }
 }
+
+private struct VideoTopicRow: View {
+    @EnvironmentObject var store: AcademyStore
+    let topic: String
+
+    private var searchURL: URL? {
+        var components = URLComponents(string: "https://commons.wikimedia.org/w/index.php")
+        components?.queryItems = [
+            URLQueryItem(name: "title", value: "Special:MediaSearch"),
+            URLQueryItem(name: "type", value: "video"),
+            URLQueryItem(name: "search", value: topic)
+        ]
+        return components?.url
+    }
+
+    var body: some View {
+        HStack {
+            Image(systemName: "play.circle.fill")
+                .font(.title2)
+                .foregroundStyle(.red)
+            Text(topic)
+            Spacer()
+            Button {
+                store.favorite(topic)
+            } label: {
+                Image(systemName: store.favorites.contains(topic) ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(.red)
+            }
+            if let searchURL {
+                Link(destination: searchURL) {
+                    Image(systemName: "arrow.up.right.square")
+                }
+            }
+        }
+    }
+}
+
 struct StatsScreen: View {
-    @EnvironmentObject var store:AcademyStore
-    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:16) {
-        Text("Your progress").font(.largeTitle.bold())
-        HStack { stat("XP","\(store.xp)","bolt.fill"); stat("Lessons","\(store.completed.count)","checkmark.seal.fill"); stat("Streak","\(store.streak)","flame.fill") }
-        Text("Course mastery").font(.title2.bold())
-        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(store.completedLessonCount(for:c.id))/\(store.lessonCount(for:c.id))").foregroundStyle(.secondary)}; ProgressView(value:store.progress(for:c.id)).tint(c.tint) }.padding(13).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(Color.red.opacity(0.10),lineWidth:1)) }
-        Text("Achievements").font(.title2.bold())
-        Label("First steps — complete a lesson",systemImage:store.completed.isEmpty ? "lock.fill":"rosette").foregroundStyle(store.completed.isEmpty ? .secondary:.yellow)
-        Label("Century — earn 100 XP",systemImage:store.xp < 100 ? "lock.fill":"rosette").foregroundStyle(store.xp < 100 ? .secondary:.yellow)
-    }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
-    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.red);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14)) }
+    @EnvironmentObject var store: AcademyStore
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Backdrop()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Your progress")
+                            .font(.largeTitle.bold())
+                        HStack(spacing: 10) {
+                            StatsMetricCard(title: "XP", value: "\(store.xp)", icon: "bolt.fill")
+                            StatsMetricCard(title: "Lessons", value: "\(store.completed.count)", icon: "checkmark.seal.fill")
+                            StatsMetricCard(title: "Streak", value: "\(store.streak)", icon: "flame.fill")
+                        }
+                        Text("Course mastery")
+                            .font(.title2.bold())
+                        VStack(spacing: 10) {
+                            ForEach(Curriculum.courses) { course in
+                                CourseMasteryRow(course: course)
+                            }
+                        }
+                        Text("Achievements")
+                            .font(.title2.bold())
+                        AchievementRow(
+                            title: "First steps — complete a lesson",
+                            unlocked: !store.completed.isEmpty
+                        )
+                        AchievementRow(
+                            title: "Century — earn 100 XP",
+                            unlocked: store.xp >= 100
+                        )
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle("Progress")
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+}
+
+private struct StatsMetricCard: View {
+    let title: String
+    let value: String
+    let icon: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: icon).foregroundStyle(.red)
+            Text(value).font(.title2.bold())
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.red.opacity(0.10), lineWidth: 1))
+    }
+}
+
+private struct CourseMasteryRow: View {
+    @EnvironmentObject var store: AcademyStore
+    let course: Course
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(course.title).font(.headline)
+                Spacer()
+                Text("\(store.completedLessonCount(for: course.id))/\(store.lessonCount(for: course.id))")
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: store.progress(for: course.id))
+                .tint(.red)
+        }
+        .padding(13)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.red.opacity(0.10), lineWidth: 1))
+    }
+}
+
+private struct AchievementRow: View {
+    let title: String
+    let unlocked: Bool
+
+    var body: some View {
+        Label(title, systemImage: unlocked ? "rosette" : "lock.fill")
+            .foregroundStyle(unlocked ? Color.yellow : Color.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
 }
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore
