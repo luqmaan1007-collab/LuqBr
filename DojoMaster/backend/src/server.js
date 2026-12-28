@@ -86,7 +86,7 @@ app.post("/chess/queue",auth,async(req,res,next)=>{const client=await pool.conne
  await client.query("SELECT pg_advisory_xact_lock(882711)");
  const me=await client.query("INSERT INTO chess_ratings(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING rating",[req.user.sub]);
  const rating=me.rows[0].rating;
- await client.query("INSERT INTO chess_queue(user_id,rating) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET rating=EXCLUDED.rating,queued_at=now()",[req.user.sub,rating]);
+ await client.query("INSERT INTO chess_queue(user_id,rating) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET rating=EXCLUDED.rating",[req.user.sub,rating]);
  const opponent=await client.query("SELECT q.user_id,q.rating FROM chess_queue q WHERE q.user_id<>$1 AND abs(q.rating-$2)<=GREATEST(100,LEAST(600,100+EXTRACT(EPOCH FROM (now()-q.queued_at))::int*5)) ORDER BY abs(q.rating-$2),q.queued_at FOR UPDATE SKIP LOCKED LIMIT 1",[req.user.sub,rating]);
  if(!opponent.rowCount){await client.query("COMMIT");return res.status(202).json({status:"queued",rating});}
  const other=opponent.rows[0].user_id;
