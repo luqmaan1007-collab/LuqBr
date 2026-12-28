@@ -119,7 +119,7 @@ struct ExpandedVideoScreen:View {
                 }
             }
         }
-        .navigationTitle("Video dojo")
+        .navigationTitle("Learny videos")
         .task { if library.videos.isEmpty { await library.search(topic:"boxing") } }
     }
     
