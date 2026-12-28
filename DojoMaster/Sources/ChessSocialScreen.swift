@@ -171,7 +171,7 @@ struct ChessMatchScreen:View {
                 Button { Task { await tap(square,piece:piece) } } label: {
                     ZStack { Rectangle().fill((r+f).isMultiple(of:2) ? Color(red:0.94,green:0.86,blue:0.75):Color(red:0.55,green:0.35,blue:0.26))
                         if selected==square { Rectangle().stroke(.yellow,lineWidth:4) }
-                        Text(piece).font(.system(size:28)).foregroundStyle(piece.isUppercase ? .white:.black).shadow(color:.black.opacity(0.4),radius:1)
+                        Text(piece).font(.system(size:28)).foregroundStyle(Color.white).shadow(color:.black.opacity(0.4),radius:1)
                     }.frame(maxWidth:.infinity).aspectRatio(1,contentMode:.fit)
                 }.buttonStyle(.plain)
             }}}
