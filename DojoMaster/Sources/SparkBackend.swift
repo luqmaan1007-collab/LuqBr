@@ -132,7 +132,7 @@ enum SparkBackend {
                 batch.setData(["balance": FieldValue.increment(Int64(amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef, merge: true)
                 batch.setData(["senderId": uid, "recipientId": target, "amount": amount, "createdAt": FieldValue.serverTimestamp()], forDocument: transferRef)
                 try await batch.commit()
-                value = ["sent": amount, "senderBalance": senderBalance - amount, "recipientBalance": 0]
+                value = ["sent": amount, "senderBalance": senderBalance - amount]
             case ("POST", "/friends/request"):
                 var targetId = body?["userId"] as? String ?? ""
                 guard !targetId.isEmpty, targetId != uid else { return nil }
