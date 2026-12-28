@@ -119,7 +119,7 @@ struct ExpandedLessonScreen:View {
       Button("Try this question again"){feedback=""}.buttonStyle(.bordered).tint(.red)
     }
     else{Button(questionIndex==16 ? "Finish lesson":"Check answer"){guard !selected.isEmpty else{return};if selected==current.answer{if questionIndex==16{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Lesson complete."}else{selected="";feedback="Correct! Keep going."}}else{store.loseEnergy();selected="";feedback="Not quite. Energy −1. Review the explanation and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)}
-    Button("Skip video and return to lesson"){feedback="Video not watched. You can continue without it; video watching is optional."}.font(.caption).foregroundStyle(.secondary)
+    Text("Video is optional. If you skip it, Learny keeps it marked as not watched.").font(.caption).foregroundStyle(.secondary)
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
   }}.navigationBarTitleDisplayMode(.inline)
