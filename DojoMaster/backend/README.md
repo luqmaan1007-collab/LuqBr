@@ -29,7 +29,7 @@ Add a GitHub Actions repository secret named `DOJOMASTER_API_URL` containing the
 
 ## Multiplayer
 
-- `POST /chess/queue` joins or pairs a player with a similarly rated queued player.
+- `POST /chess/queue` joins or pairs a player with the closest-rated eligible player worldwide. It starts at ±100 ELO and expands by 50 points every 10 seconds, up to ±300. Both players' wait times are considered; no country or region partition is applied. The closest rating difference is selected first, then the longest-waiting candidate. Queue pairing is serialized in PostgreSQL so two requests cannot claim the same opponent.
 - `DELETE /chess/queue` leaves the queue.
 - `GET /chess/matches/:id` retrieves a match for either participant.
 - `POST /chess/matches/:id/move` validates a legal move using chess.js, checks whose turn it is, stores the new FEN and broadcasts a WebSocket update.
