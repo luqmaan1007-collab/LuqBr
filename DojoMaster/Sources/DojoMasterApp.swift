@@ -406,7 +406,7 @@ struct ProfileScreen: View {
         Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.red) }
         Section("Profile avatar") {
             TextField("Avatar image URL",text:$avatarURL).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
-            Button("Save avatar") { Task { struct ProfileSync:Decodable {}; let _:ProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["avatarUrl":avatarURL]) } }.foregroundStyle(.red)
+            Button("Save avatar") { Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["avatarUrl":avatarURL]) } }.foregroundStyle(.red)
             Text("Use a public HTTPS image URL. It appears on your searchable learner profile.").font(.caption).foregroundStyle(.secondary)
         }
         Section("App language") {
@@ -478,6 +478,10 @@ struct AuthenticationSheet: View {
                 "email":result.user.email ?? email,
                 "updatedAt":FieldValue.serverTimestamp()
             ],merge:true)
+            if legacySessionReady {
+                let avatarValue: Any = result.user.photoURL?.absoluteString ?? NSNull() as Any
+                let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["name":displayName,"courseIds":Array(store.selectedCourseIDs),"avatarUrl":avatarValue])
+            }
             await MainActor.run {
                 store.setAccount(name:displayName,email:result.user.email ?? email)
                 store.accountStatus=legacySessionReady ? "Firebase account · online chess ready" : "Firebase account · online chess not connected"
