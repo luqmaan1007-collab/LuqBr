@@ -18,12 +18,13 @@ jobs:
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
       IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      DOJOMASTER_API_URL: ${{ secrets.DOJOMASTER_API_URL }}
     steps:
       - uses: actions/checkout@v4
       - name: Generate app icon PNG
         run: |
           brew install imagemagick
-          magick DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/icon-source.svg -background none -resize 1024x1024 DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          magick DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/icon-source.svg -background none -filter point -resize 1024x1024 DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           test -s DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Validate curriculum counts
         run: python3 DojoMaster/scripts/validate_curriculum.py
@@ -35,7 +36,7 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         working-directory: DojoMaster
-        run: xcodegen generate
+        run: DOJOMASTER_API_URL="$DOJOMASTER_API_URL" xcodegen generate
       - name: Build simulator app
         working-directory: DojoMaster
         run: |
