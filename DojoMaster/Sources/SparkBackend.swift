@@ -71,16 +71,18 @@ enum SparkBackend {
                 var data: [String: Any] = ["email": Auth.auth().currentUser?.email ?? "", "updatedAt": FieldValue.serverTimestamp()]
                 if let ids = body?["courseIds"] as? [String] { data["courseIds"] = ids }
                 if let avatar = body?["avatarUrl"] { data["avatarUrl"] = avatar }
-                let name = Auth.auth().currentUser?.displayName ?? "Learny member"
+                let publicRef = db.collection("publicProfiles").document(uid)
+                let existingPublic = try await publicRef.getDocument()
+                let name = Auth.auth().currentUser?.displayName ?? existingPublic.data()?["displayName"] as? String ?? "Learny member"
                 data["displayName"] = name
                 data["nameLower"] = name.lowercased()
                 try await db.collection("users").document(uid).setData(data, merge: true)
-                try await db.collection("publicProfiles").document(uid).setData([
-                    "displayName": name,
-                    "nameLower": name.lowercased(),
-                    "avatarUrl": body?["avatarUrl"] ?? NSNull(),
-                    "courseIds": body?["courseIds"] ?? []
-                ], merge: true)
+                var publicData: [String: Any] = ["displayName": name, "nameLower": name.lowercased()]
+                if let avatar = body?["avatarUrl"] { publicData["avatarUrl"] = avatar }
+                else if let avatar = existingPublic.data()?["avatarUrl"] { publicData["avatarUrl"] = avatar }
+                if let ids = body?["courseIds"] { publicData["courseIds"] = ids }
+                else { publicData["courseIds"] = existingPublic.data()?["courseIds"] ?? [] }
+                try await publicRef.setData(publicData, merge: true)
                 value = ["id": uid]
             case ("GET", "/friends"):
                 let a = try await db.collection("friendships").whereField("userA", isEqualTo: uid).getDocuments()
@@ -121,22 +123,16 @@ enum SparkBackend {
                 let senderRef = db.collection("wallets").document(uid)
                 let recipientRef = db.collection("wallets").document(target)
                 let sender = try await senderRef.getDocument()
-                let recipient = try await recipientRef.getDocument()
                 let senderBalance = sender.data()?["balance"] as? Int ?? 0
-                let recipientBalance = recipient.data()?["balance"] as? Int ?? 0
                 guard friendship.exists, sender.exists, senderBalance >= amount else { return nil }
                 let transferId = UUID().uuidString
                 let transferRef = db.collection("jewelTransfers").document(transferId)
                 let batch = db.batch()
                 batch.updateData(["balance": FieldValue.increment(Int64(-amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: senderRef)
-                if recipient.exists {
-                    batch.updateData(["balance": FieldValue.increment(Int64(amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef)
-                } else {
-                    batch.setData(["balance": amount, "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef)
-                }
+                batch.setData(["balance": FieldValue.increment(Int64(amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef, merge: true)
                 batch.setData(["senderId": uid, "recipientId": target, "amount": amount, "createdAt": FieldValue.serverTimestamp()], forDocument: transferRef)
                 try await batch.commit()
-                value = ["sent": amount, "senderBalance": senderBalance - amount, "recipientBalance": recipientBalance + amount]
+                value = ["sent": amount, "senderBalance": senderBalance - amount, "recipientBalance": 0]
             case ("POST", "/friends/request"):
                 var targetId = body?["userId"] as? String ?? ""
                 if targetId.isEmpty, let email = body?["email"] as? String {
