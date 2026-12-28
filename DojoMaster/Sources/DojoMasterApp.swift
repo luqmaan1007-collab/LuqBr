@@ -77,6 +77,7 @@ struct AcademyTabs: View {
                     HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
                     LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
                     ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
+                    ChessSocialScreen().tabItem { Label("Chess & Friends",systemImage:"chess.pawn.fill") }
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
                     ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
                 }.tint(.red)
@@ -407,23 +408,39 @@ struct AuthenticationSheet: View {
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
     }.navigationTitle("DojoMaster account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
-        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"API_BASE_URL") as? String, let baseURL=URL(string:rawBase), let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Account service is not connected yet. Guest mode is available while sign-in is being set up.";return }
+        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String, let baseURL=URL(string:rawBase), let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Online accounts are temporarily unavailable. You can continue as a guest.";return }
         do {
             var request=URLRequest(url:url);request.httpMethod="POST";request.setValue("application/json",forHTTPHeaderField:"Content-Type")
             request.httpBody=try JSONSerialization.data(withJSONObject:["email":email,"password":password,"name":name])
             let (data,response)=try await URLSession.shared.data(for:request)
-            guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let result=try JSONSerialization.jsonObject(with:data) as? [String:Any],let token=result["accessToken"] as? String else { message="Authentication failed. Check your credentials and API.";return }
-            Keychain.store(token)
+            guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let result=try JSONSerialization.jsonObject(with:data) as? [String:Any],let token=result["accessToken"] as? String,let refresh=result["refreshToken"] as? String else { message="We couldn't sign you in. Check your email and password.";return }
+            Keychain.store(accessToken:token,refreshToken:refresh)
             await MainActor.run { store.setAccount(name:name,email:email);store.accountStatus="Signed in";dismiss() }
         } catch { message="Network error: \(error.localizedDescription)" }
     }
 }
 enum Keychain {
-    static func store(_ token:String) {
-        let data=Data(token.utf8)
-        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:"access"]
+    private static func save(_ value:String,account:String) {
+        let data=Data(value.utf8)
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account]
         SecItemDelete(query as CFDictionary)
         var item=query;item[kSecValueData as String]=data
         SecItemAdd(item as CFDictionary,nil)
+    }
+    static func store(accessToken:String,refreshToken:String) {
+        save(accessToken,account:"access")
+        save(refreshToken,account:"refresh")
+    }
+    static func read(_ account:String)->String? {
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result:CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary,&result)==errSecSuccess,let data=result as? Data else{return nil}
+        return String(data:data,encoding:.utf8)
+    }
+    static func clear() {
+        for account in ["access","refresh"] {
+            let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account]
+            SecItemDelete(query as CFDictionary)
+        }
     }
 }
