@@ -19,7 +19,8 @@ mesh = ["objaverse>=0.1.7", "trimesh>=4.0"]
 [project.scripts]
 luqmind = "luqmind.terminal:main"
 luqmind-server = "luqmind.server:main"
-luqmind-finetune = "luqmind.finetune:main"\nluqmind-lora = "luqmind.lora_finetune:main"
+luqmind-finetune = "luqmind.finetune:main"
+luqmind-lora = "luqmind.lora_finetune:main"
 luqmind-mesh-train = "luqmind.mesh_learning:main"
 
 [tool.setuptools]
