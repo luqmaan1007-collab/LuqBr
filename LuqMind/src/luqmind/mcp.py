@@ -80,11 +80,16 @@ def call_tool(name, arguments, identity="mcp-default"):
             raise ValueError("Code/file/3D review rejected the write before it reached disk: " + json.dumps(review["issues"], ensure_ascii=False))
         result = write_file(root, filename, content)
         result["review"] = review
+        artifact_id = secrets.token_hex(16)
+        artifact_name = Path(filename).name
+        artifact_extension = Path(artifact_name).suffix.lower() or ".txt"
+        if not Path(artifact_name).suffix:
+            artifact_name += ".txt"
+        artifact_bytes = content.encode("utf-8")
+        (asset_directory() / (artifact_id + artifact_extension)).write_bytes(artifact_bytes)
+        result.update({"filename": artifact_name, "name": artifact_name, "bytes": len(artifact_bytes), "download": "/v1/artifacts/" + artifact_id + "/" + artifact_name})
         if filename.lower().endswith((".html", ".htm")):
-            artifact_id = secrets.token_hex(16)
-            artifact_name = Path(filename).name
-            (asset_directory() / (artifact_id + Path(artifact_name).suffix.lower())).write_text(content, encoding="utf-8")
-            result.update({"filename": artifact_name, "name": artifact_name, "download": "/v1/artifacts/" + artifact_id + "/" + artifact_name, "preview_html": content})
+            result["preview_html"] = content
     elif name == "artifact_review":
         filename = str(arguments.get("filename", ""))
         content = arguments.get("content", "")
