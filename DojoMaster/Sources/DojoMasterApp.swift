@@ -382,6 +382,7 @@ private struct CourseMasteryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
+                StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true)
                 Text(course.title).font(.headline)
                 Spacer()
                 Text("\(store.completedLessonCount(for: course.id))/\(store.lessonCount(for: course.id))")
@@ -428,7 +429,7 @@ struct ProfileScreen: View {
             }
         }
         Section("My courses") {
-            ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in Label(course.title,systemImage:course.icon)}
+            ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in HStack(spacing:10){StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true);Text(course.title).font(.subheadline)}}
             Button("Change my courses"){editingCourses=true}.foregroundStyle(.red)
         }
         Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
