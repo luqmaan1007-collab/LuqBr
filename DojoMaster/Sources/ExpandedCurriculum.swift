@@ -248,9 +248,9 @@ private struct CommonsIframeView:UIViewRepresentable {
         view.scrollView.isScrollEnabled=false
         view.isOpaque=false
         view.backgroundColor = .black
-        let source=url.absoluteString.replacingOccurrences(of:"&",with:"&amp;")
-        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='margin:0;background:#000'><iframe src='"+source+"' width='100%' height='100%' style='border:0' allow='autoplay; fullscreen; picture-in-picture' allowfullscreen></iframe></body></html>"
-        view.loadHTMLString(html,baseURL:nil)
+        let source=url.absoluteString.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"'",with:"%27")
+        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain;background:#000}</style></head><body><video controls playsinline webkit-playsinline preload='metadata' autoplay><source src='"+source+"'></video></body></html>"
+        view.loadHTMLString(html,baseURL:URL(string:"https://commons.wikimedia.org"))
         return view
     }
     func updateUIView(_ uiView:WKWebView,context:Context) {}
