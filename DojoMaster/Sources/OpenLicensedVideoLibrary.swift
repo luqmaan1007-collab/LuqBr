@@ -84,7 +84,7 @@ private struct CommonsMetadataValue:Decodable {
                 let creator=plain(metadata["Artist"]?.value ?? "")
                 return OpenLicensedVideo(id:pageURL.absoluteString,title:page.title.replacingOccurrences(of:"File:",with:""),pageURL:pageURL,licenseName:licenseName.isEmpty ? "Open licence" : licenseName,licenseURL:URL(string:licenseText),creator:creator.isEmpty ? "Creator not listed" : creator)
             }
-            videos=found.sorted{$0.title.localizedCaseInsensitiveCompare($1.title)==.orderedAscending}
+            videos=found.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
             if videos.isEmpty { errorMessage="No videos with a recognised reusable CC BY, CC BY-SA or public-domain licence were found. Try another search." }
         } catch {
             errorMessage="Could not load videos: \(error.localizedDescription)"
