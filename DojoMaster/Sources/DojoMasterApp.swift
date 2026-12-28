@@ -6,6 +6,7 @@ import FirebaseFirestore
 import UserNotifications
 
 private struct LearnyProfileSync: Decodable { let id: String }
+private struct LearnyProfileData: Decodable { let avatar_url: String? }
 
 final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = LearnyNotificationDelegate()
@@ -430,7 +431,7 @@ struct ProfileScreen: View {
         }
         Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
-    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
+    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").task { if let profile:LearnyProfileData = await DojoAPI.request("/profile") { avatarURL = profile.avatar_url ?? "" } }.sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
 }
 struct AuthenticationSheet: View {
     @EnvironmentObject var store:AcademyStore
