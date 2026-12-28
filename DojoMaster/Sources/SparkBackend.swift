@@ -32,7 +32,8 @@ enum SparkBackend {
                 value = ["balance": balance - cost, "purpose": purpose, "cost": cost]
             case ("POST", "/progress/complete"):
                 guard let lessonId = body?["lessonId"] as? String, !lessonId.isEmpty else { return nil }
-                let lessonRef = db.collection("users").document(uid).collection("completedLessons").document(String(lessonId.prefix(160)))
+                let safeLessonId = String(lessonId.prefix(160)).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? UUID().uuidString
+                let lessonRef = db.collection("users").document(uid).collection("completedLessons").document(safeLessonId)
                 let walletRef = db.collection("wallets").document(uid)
                 let old = try await lessonRef.getDocument()
                 if old.exists {
@@ -44,9 +45,9 @@ enum SparkBackend {
                     let wallet = try await walletRef.getDocument()
                     if wallet.exists {
                         let balance = wallet.data()?["balance"] as? Int ?? 0
-                        batch.updateData(["balance": balance + 10, "lastRewardLessonId": String(lessonId.prefix(160)), "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
+                        batch.updateData(["balance": FieldValue.increment(10), "lastRewardLessonId": safeLessonId, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
                     } else {
-                        batch.setData(["balance": 0, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
+                        batch.setData(["balance": 10, "lastRewardLessonId": safeLessonId, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
                     }
                     try await batch.commit()
                     let fresh = try await walletRef.getDocument()
@@ -88,6 +89,45 @@ enum SparkBackend {
                     var result: [[String: Any]] = []; for await item in group { result.append(item) }; return result
                 }
                 value = ["requests": requests]
+            case ("POST", _) where path.hasPrefix("/friends/requests/") && path.hasSuffix("/accept"):
+                let requestId = String(path.dropFirst("/friends/requests/".count).dropLast("/accept".count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                let requestRef = db.collection("friendRequests").document(requestId)
+                let requestSnap = try await requestRef.getDocument()
+                guard requestSnap.exists,
+                      requestSnap.data()?["recipientId"] as? String == uid,
+                      requestSnap.data()?["status"] as? String == "pending",
+                      let sender = requestSnap.data()?["senderId"] as? String else { return nil }
+                let pair = [uid, sender].sorted()
+                let batch = db.batch()
+                batch.updateData(["status": "accepted", "updatedAt": FieldValue.serverTimestamp()], forDocument: requestRef)
+                batch.setData(["userA": pair[0], "userB": pair[1], "createdAt": FieldValue.serverTimestamp()], forDocument: db.collection("friendships").document(pair.joined(separator: "__")))
+                try await batch.commit()
+                value = ["accepted": true]
+            case ("POST", "/wallet/gift"):
+                guard let target = body?["friendId"] as? String,
+                      let amount = body?["amount"] as? Int,
+                      target != uid, amount > 0, amount <= 1000 else { return nil }
+                let pair = [uid, target].sorted()
+                let friendship = try await db.collection("friendships").document(pair.joined(separator: "__")).getDocument()
+                let senderRef = db.collection("wallets").document(uid)
+                let recipientRef = db.collection("wallets").document(target)
+                let sender = try await senderRef.getDocument()
+                let recipient = try await recipientRef.getDocument()
+                let senderBalance = sender.data()?["balance"] as? Int ?? 0
+                let recipientBalance = recipient.data()?["balance"] as? Int ?? 0
+                guard friendship.exists, sender.exists, senderBalance >= amount else { return nil }
+                let transferId = UUID().uuidString
+                let transferRef = db.collection("jewelTransfers").document(transferId)
+                let batch = db.batch()
+                batch.updateData(["balance": FieldValue.increment(Int64(-amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: senderRef)
+                if recipient.exists {
+                    batch.updateData(["balance": FieldValue.increment(Int64(amount)), "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef)
+                } else {
+                    batch.setData(["balance": amount, "lastTransferId": transferId, "updatedAt": FieldValue.serverTimestamp()], forDocument: recipientRef)
+                }
+                batch.setData(["senderId": uid, "recipientId": target, "amount": amount, "createdAt": FieldValue.serverTimestamp()], forDocument: transferRef)
+                try await batch.commit()
+                value = ["sent": amount, "senderBalance": senderBalance - amount, "recipientBalance": recipientBalance + amount]
             case ("POST", "/friends/request"):
                 var targetId = body?["userId"] as? String ?? ""
                 if targetId.isEmpty, let email = body?["email"] as? String {
