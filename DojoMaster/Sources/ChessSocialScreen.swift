@@ -28,7 +28,7 @@ private struct SocialUserData:Decodable,Identifiable {
  let id:String;let name:String;let avatar_url:String?;let course_ids:[String]?
  let followers_count:Int?;let friends_count:Int?;var is_following:Bool?;var is_friend:Bool?;var friend_request_sent:Bool?
 }
-private struct WalletGiftResponse:Decodable { let sent:Int;let senderBalance:Int;let recipientBalance:Int }
+private struct WalletGiftResponse:Decodable { let sent:Int;let senderBalance:Int;let recipientBalance:Int? }
 private struct NotificationsResponse:Decodable { let notifications:[LearnyNotification];let unread_count:Int }
 private struct LearnyNotification:Decodable,Identifiable { let id:String;let kind:String;let title:String;let body:String;let actor_name:String;let actor_avatar:String?;let read_at:String? }
 private struct ChessInvitationsResponse:Decodable { let invitations:[ChessInvitationData] }
