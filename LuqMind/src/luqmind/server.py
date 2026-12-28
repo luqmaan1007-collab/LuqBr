@@ -24,7 +24,7 @@ from .roblox_permissions import permission_status, execute_luau, set_user_permis
 from . import plugin_registry
 from .plugins import plugin_tools
 from .data_analysis import analyze_csv_text
-from .response_review import code_blocks, detect_language, response_issues, safe_failure
+from .response_review import code_blocks, detect_language, response_issues, safe_failure, greeting_response
 from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
 
@@ -203,10 +203,8 @@ class Handler(BaseHTTPRequestHandler):
         user_text = next((str(item.get("content", "")) for item in reversed(messages) if item.get("role") == "user"), "")
         language = detect_language(user_text)
         original = str(draft or "").strip()
-        normalized_prompt = re.sub(r"[.!?,\\s]+", " ", user_text.casefold()).strip()
-        greetings = {"hi", "hello", "hey", "hiya", "howdy", "hej", "hallå", "tjena", "hola", "bonjour", "hallo", "ciao"}
-        if normalized_prompt in greetings:
-            greeting = "Hej! Hur kan jag hjälpa dig?" if language == "sv" else "Hi! How can I help?"
+        greeting = greeting_response(user_text)
+        if greeting:
             return greeting, False
         issues = response_issues(user_text, original)
         if not issues:
