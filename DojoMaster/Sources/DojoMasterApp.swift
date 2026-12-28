@@ -55,7 +55,7 @@ enum Curriculum {
     @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
     @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
     @Published var accountStatus = "Guest mode"
-    @Published var appLanguage = UserDefaults.standard.string(forKey: "learny.appLanguage") ?? (Locale.preferredLanguages.first?.hasPrefix("sv") == true ? "sv" : "en")
+    @Published var appLanguage = UserDefaults.standard.string(forKey: "learny.appLanguage") ?? "sv"
     @Published var selectedCourseIDs = Set(UserDefaults.standard.stringArray(forKey:"dojo.selectedCourses") ?? [])
     @Published var hasCompletedOnboarding = UserDefaults.standard.bool(forKey:"dojo.onboardingComplete")
     @Published var hasEnteredApp = UserDefaults.standard.bool(forKey:"dojo.enteredApp")
@@ -198,7 +198,7 @@ struct AcademyTabs: View {
                     NavigationStack { TechniqueCoachScreen() }.tabItem { Label("Coach",systemImage:"camera.viewfinder") }
                     ChessSocialScreen().tabItem { Label("Chess & Friends",systemImage:"chess.pawn.fill") }
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
-                    ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
+                    ProfileScreen().tabItem { Label("Settings",systemImage:"gearshape.fill") }
                 }.tint(.red)
             }
         }
@@ -519,9 +519,11 @@ struct ProfileScreen: View {
             Text("Use a public HTTPS image URL. It appears on your searchable learner profile.").font(.caption).foregroundStyle(.secondary)
         }
         Section("App language") {
+            Text("Choose the language used by app menus and settings. This does not change your selected courses.")
+                .font(.footnote).foregroundStyle(.secondary)
             Picker("Language",selection:Binding(get:{store.appLanguage},set:{store.setAppLanguage($0)})) {
-                Text("English").tag("en")
                 Text("Svenska").tag("sv")
+                Text("English").tag("en")
             }
         }
         Section("My courses") {
@@ -542,7 +544,7 @@ struct ProfileScreen: View {
             Toggle("Dark mode",isOn:$darkMode)
         }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
-    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").task { if let profile:LearnyProfileData = await DojoAPI.request("/profile") { avatarURL = profile.avatar_url ?? "" } }.sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
+    }.scrollContentBackground(.hidden) } }.navigationTitle("Settings").task { if let profile:LearnyProfileData = await DojoAPI.request("/profile") { avatarURL = profile.avatar_url ?? "" } }.sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
 }
 struct AuthenticationSheet: View {
     @EnvironmentObject var store:AcademyStore
