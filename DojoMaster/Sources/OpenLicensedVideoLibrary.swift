@@ -47,7 +47,7 @@ final class OpenLicensedVideoLibrary: ObservableObject {
     private func broadSearch(for topic: String) -> String {
         let words = topic.split(whereSeparator: \.isWhitespace)
         let meaningful = words.filter { $0.count > 2 }.prefix(3).joined(separator: " ")
-        return meaningful.isEmpty ? "martial arts training video" : meaningful + " video"
+        return meaningful.isEmpty ? "filetype:video martial arts training" : "filetype:video " + meaningful
     }
 
     private func requestVideos(query: String) async throws -> [OpenLicensedVideo] {
@@ -55,7 +55,7 @@ final class OpenLicensedVideoLibrary: ObservableObject {
         components?.queryItems = [
             URLQueryItem(name: "action", value: "query"),
             URLQueryItem(name: "generator", value: "search"),
-            URLQueryItem(name: "gsrsearch", value: query),
+            URLQueryItem(name: "gsrsearch", value: query.hasPrefix("filetype:video") ? query : "filetype:video " + query),
             URLQueryItem(name: "gsrnamespace", value: "6"),
             URLQueryItem(name: "gsrlimit", value: "50"),
             URLQueryItem(name: "prop", value: "imageinfo"),
@@ -68,7 +68,7 @@ final class OpenLicensedVideoLibrary: ObservableObject {
         var request = URLRequest(url: url)
         request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Learny/1.0 (iOS video lesson search)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Learny/1.0 (https://github.com/luqmaan1007-collab/LuqBr; iOS app)", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
@@ -124,12 +124,13 @@ final class OpenLicensedVideoLibrary: ObservableObject {
             let licenseName = metadataValue(metadata, key: "LicenseShortName")
             let licenseText = metadataValue(metadata, key: "LicenseUrl")
             let licenseCombined = (licenseName + " " + licenseText).lowercased()
+            let normalizedLicense = licenseName.lowercased()
             let allowed = licenseCombined.contains("creativecommons.org/licenses/by/") ||
                           licenseCombined.contains("creativecommons.org/licenses/by-sa/") ||
-                          licenseCombined.contains("creativecommons.org/publicdomain/zero/") ||
-                          licenseCombined.contains("creativecommons.org/publicdomain/mark/") ||
-                          licenseCombined.contains("public domain") ||
-                          licenseCombined.contains("cc0")
+                          normalizedLicense.contains("cc by") ||
+                          normalizedLicense.contains("cc0") ||
+                          normalizedLicense.contains("public domain") ||
+                          licenseCombined.contains("creativecommons.org/publicdomain/")
             let prohibited = licenseCombined.contains("by-nc") ||
                              licenseCombined.contains("noncommercial") ||
                              licenseCombined.contains("by-nd") ||
