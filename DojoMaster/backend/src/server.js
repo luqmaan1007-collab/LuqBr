@@ -104,7 +104,7 @@ app.delete("/users/:id/follow",auth,async(req,res,next)=>{try{
 app.get("/chess/invitations",auth,async(req,res,next)=>{try{
  const r=await pool.query(`SELECT i.id,i.sender_id,i.recipient_id,i.status,i.match_id,i.created_at,s.name AS sender_name,t.name AS recipient_name
  FROM chess_invitations i JOIN users s ON s.id=i.sender_id JOIN users t ON t.id=i.recipient_id
- WHERE (i.recipient_id=$1 AND i.status='pending') OR (i.sender_id=$1 AND i.status='pending')
+ WHERE i.recipient_id=$1 AND i.status='pending'
  ORDER BY i.created_at DESC LIMIT 100`,[req.user.sub]);
  res.json({invitations:r.rows});
 }catch(e){next(e);}});
