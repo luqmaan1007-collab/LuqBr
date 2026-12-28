@@ -116,7 +116,7 @@ struct ExpandedVideoScreen:View {
     @EnvironmentObject private var store:AcademyStore
     @StateObject private var library=OpenLicensedVideoLibrary()
     @State private var searchText="boxing"
-    private let suggestions=["Kickboxing","Boxing","Brazilian Jiu-Jitsu","Muay Thai","Taekwondo","Karate","Warm-up"]
+    private let suggestions=["Football","Kickboxing","Boxing","Brazilian Jiu-Jitsu","Muay Thai","Taekwondo","Karate","Warm-up"]
     
     var body:some View {
         NavigationStack {
