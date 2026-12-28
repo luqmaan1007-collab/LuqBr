@@ -84,17 +84,21 @@ app.get("/chess/rating",auth,async(req,res,next)=>{try{
 app.post("/chess/queue",auth,async(req,res,next)=>{const client=await pool.connect();try{
  await client.query("BEGIN");
  await client.query("SELECT pg_advisory_xact_lock(882711)");
+ await client.query("DELETE FROM chess_queue WHERE queued_at < now()-interval '3 minutes'");
  const me=await client.query("INSERT INTO chess_ratings(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING rating",[req.user.sub]);
  const rating=me.rows[0].rating;
  await client.query("INSERT INTO chess_queue(user_id,rating) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET rating=EXCLUDED.rating",[req.user.sub,rating]);
- const opponent=await client.query("SELECT q.user_id,q.rating FROM chess_queue q WHERE q.user_id<>$1 AND abs(q.rating-$2)<=GREATEST(100,LEAST(600,100+EXTRACT(EPOCH FROM (now()-q.queued_at))::int*5)) ORDER BY abs(q.rating-$2),q.queued_at LIMIT 1 FOR UPDATE SKIP LOCKED",[req.user.sub,rating]);
- if(!opponent.rowCount){await client.query("COMMIT");return res.status(202).json({status:"queued",rating});}
- const other=opponent.rows[0].user_id;
+ const waiting=await client.query("SELECT GREATEST(0,EXTRACT(EPOCH FROM (now()-queued_at))::int) AS wait_seconds FROM chess_queue WHERE user_id=$1",[req.user.sub]);
+ const waitSeconds=waiting.rows[0]?.wait_seconds ?? 0;
+ const searchRange=Math.min(300,100+Math.floor(waitSeconds/10)*50);
+ const opponent=await client.query("SELECT q.user_id,q.rating FROM chess_queue q WHERE q.user_id<>$1 AND q.queued_at>now()-interval '3 minutes' AND abs(q.rating-$2)<=$3 ORDER BY abs(q.rating-$2),q.queued_at LIMIT 1 FOR UPDATE SKIP LOCKED",[req.user.sub,rating,searchRange]);
+ if(!opponent.rowCount){await client.query("COMMIT");return res.status(202).json({status:"queued",rating,searchRange,waitSeconds});}
+ const other=opponent.rows[0].user_id,opponentRating=opponent.rows[0].rating;
  const white=Math.random()<0.5?req.user.sub:other,black=white===req.user.sub?other:req.user.sub;
  const match=await client.query("INSERT INTO chess_matches(white_id,black_id) VALUES($1,$2) RETURNING id,white_id,black_id,status,current_fen,moves,created_at",[white,black]);
  await client.query("DELETE FROM chess_queue WHERE user_id IN ($1,$2)",[req.user.sub,other]);
  await client.query("COMMIT");
- return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black"});
+ return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black",rating,opponentRating,ratingDifference:Math.abs(rating-opponentRating)});
 }catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 app.delete("/chess/queue",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM chess_queue WHERE user_id=$1",[req.user.sub]);res.json({status:"cancelled"});}catch(e){next(e);}});
 app.get("/chess/matches/:id",auth,async(req,res,next)=>{try{
