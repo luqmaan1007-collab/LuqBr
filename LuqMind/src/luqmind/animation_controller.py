@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -110,7 +111,14 @@ def generate_animation(prompt, scene_script, duration=5.0, fps=24, name="luqmind
         visual_prompt = "Privately review this animation preview frame against the requested animation. Return JSON only with passed boolean, match_score integer 0-100, matches array, missing array, quality_issues array, and summary string. Do not claim motion is visible from a single frame; assess visual subject and composition only. User request: " + prompt[:1800]
         try:
             vision = qwen_vision(base64.b64encode(preview).decode("ascii"), "image/png", visual_prompt)
-            qwen_review = {"status": "reviewed", "model": vision.get("model", "qwen2.5vl:3b"), "review": vision.get("text", "")[:3000], "visual_scope": "representative frame; motion continuity is not inferred"}
+            raw_review = vision.get("text", "")
+            match = re.search(r"\\{.*\\}", raw_review, re.DOTALL)
+            if not match:
+                raise ValueError("Qwen returned an unstructured animation review.")
+            parsed = json.loads(match.group(0))
+            score = parsed.get("match_score", 0)
+            passed = parsed.get("passed") is True and isinstance(score, int) and not isinstance(score, bool) and score >= 75
+            qwen_review = {"status": "passed" if passed else "failed", "model": vision.get("model", "qwen2.5vl:3b"), "passed": passed, "match_score": score if isinstance(score, int) else 0, "matches": parsed.get("matches", [])[:12], "missing": parsed.get("missing", [])[:12], "quality_issues": parsed.get("quality_issues", [])[:12], "summary": str(parsed.get("summary", ""))[:1800], "visual_scope": "representative frame; motion continuity is not inferred"}
         except Exception as exc:
             qwen_review = {"status": "unavailable", "reason": str(exc)[:1200], "visual_scope": "not reviewed"}
-        return {"prompt": prompt, "generator": "Blender isolated local animation pipeline", "duration_seconds": duration, "fps": fps, "artifacts": artifacts, "qwen_review": qwen_review, "approved": qwen_review.get("status") == "reviewed", "note": "GLB contains the exported animation for compatible game and app engines. MP4 is the rendered preview. Qwen inspects a representative frame; the frame review does not certify motion continuity."}
+        return {"prompt": prompt, "generator": "Blender isolated local animation pipeline", "duration_seconds": duration, "fps": fps, "artifacts": artifacts, "qwen_review": qwen_review, "approved": qwen_review.get("status") == "passed", "note": "GLB contains the exported animation for compatible game and app engines. MP4 is the rendered preview. Qwen inspects a representative frame; the frame review does not certify motion continuity."}
