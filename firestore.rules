@@ -66,14 +66,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /emailLookup/{emailHash} {
-      allow read: if signedIn();
-      allow create, update: if signedIn()
-        && request.resource.data.keys().hasOnly(['userId'])
-        && request.resource.data.userId == request.auth.uid;
-      allow delete: if false;
-    }
-
     match /wallets/{userId} {
       allow read: if owns(userId);
       allow create: if owns(userId)
