@@ -8,10 +8,11 @@ import FirebaseFirestore
 
 enum DojoAPI {
     static var base:URL? {
-        let configured=Bundle.main.object(forInfoDictionaryKey:"FIREBASE_FUNCTIONS_URL") as? String
-        let project=FirebaseApp.app()?.options.projectID
-        let raw=configured?.isEmpty == false ? configured! : (project.map{"https://us-central1-\($0).cloudfunctions.net/learnyApi"} ?? "")
-        guard let url=URL(string:raw),url.scheme=="https",url.host != nil else{return nil}
+        guard let raw=Bundle.main.object(forInfoDictionaryKey:"LEARNY_API_BASE_URL") as? String,
+              !raw.isEmpty,
+              let url=URL(string:raw),
+              url.scheme=="https",
+              url.host != nil else{return nil}
         return url
     }
     static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil) async -> T? {
