@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from luqmind.qwen_partner import QwenUnavailable, qwen_chat, qwen_config
+from luqmind.qwen_partner import QwenUnavailable, qwen_chat, qwen_config, qwen_vision
 
 
 class Response:
@@ -20,7 +20,7 @@ class Response:
 
 
 class QwenPartnerTests(unittest.TestCase):
-    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
+    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
     @patch("luqmind.qwen_partner.urllib.request.urlopen")
     def test_sends_messages_to_local_ollama(self, urlopen):
         urlopen.return_value = Response({"message": {"content": "Hello from Qwen."}})
@@ -31,6 +31,16 @@ class QwenPartnerTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["model"], "qwen2.5:3b")
         self.assertFalse(payload["stream"])
+
+    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
+    @patch("luqmind.qwen_partner.urllib.request.urlopen")
+    def test_local_vision_sends_image_to_ollama(self, urlopen):
+        urlopen.return_value = Response({"message": {"content": "A red bicycle."}})
+        result = qwen_vision("aGVsbG8=", "image/png", "Describe it")
+        self.assertEqual(result["text"], "A red bicycle.")
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["messages"][0]["images"], ["aGVsbG8="])
 
     @patch.dict("os.environ", {"LUQMIND_QWEN_ENABLED": "0"}, clear=False)
     def test_can_disable_partner(self):
