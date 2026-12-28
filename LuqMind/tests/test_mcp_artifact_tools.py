@@ -37,6 +37,7 @@ class McpArtifactToolTests(unittest.TestCase):
     def test_code_reviewer_reports_corrupted_python(self):
         result = call_tool("code_review", {"filename": "broken.py", "content": "def broken(:"})
         self.assertFalse(result["structuredContent"]["passed"])
+        self.assertIn("qwen_tool_review", result["structuredContent"])
 
     def test_file_reviewer_rejects_executable_artifact(self):
         encoded = base64.b64encode(b"MZ").decode()
@@ -69,6 +70,13 @@ class McpArtifactToolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown MCP tool"):
             call_tool("learned_mesh_generate", {"prompt": "a tree"})
 
+
+    def test_sound_effect_is_saved_as_downloadable_wav(self):
+        result = call_tool("sound_effect_generate", {"prompt": "soft bell chime", "duration": 0.3}, "sound-test")["structuredContent"]
+        self.assertTrue(result["download"].endswith(".wav"))
+        self.assertTrue(result["file_review"]["passed"])
+        artifact_id = result["download"].split("/")[-2]
+        self.assertTrue((__import__("pathlib").Path(os.environ["LUQMIND_ASSET_DIR"]) / (artifact_id + ".wav")).is_file())
 
     def test_browser_test_returns_a_screenshot_artifact(self):
         from unittest.mock import patch
