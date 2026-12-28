@@ -12,7 +12,7 @@ def qwen_config():
     if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         raise QwenUnavailable("The local Qwen partner is disabled.")
     endpoint = os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-    model = os.getenv("LUQMIND_QWEN_MODEL", "qwen2.5:3b").strip()
+    model = os.getenv("LUQMIND_QWEN_MODEL", "qwen2.5vl:3b").strip()
     if not endpoint or not model:
         raise QwenUnavailable("Set LUQMIND_QWEN_URL and LUQMIND_QWEN_MODEL.")
     return endpoint, model
@@ -24,6 +24,42 @@ def qwen_status():
         return {"enabled": True, "model": model, "endpoint": endpoint, "role": "fallback_partner"}
     except QwenUnavailable:
         return {"enabled": False, "model": None, "role": "fallback_partner"}
+
+
+def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image accurately."):
+    endpoint, model = qwen_config()
+    if not isinstance(image_base64, str) or not image_base64 or len(image_base64) > 34_000_000:
+        raise ValueError("Image must be base64 text smaller than 25 MB.")
+    if not isinstance(mime_type, str) or not mime_type.startswith("image/"):
+        raise ValueError("A valid image MIME type is required.")
+    payload = {
+        "model": model,
+        "messages": [{
+            "role": "user",
+            "content": str(prompt)[:4000],
+            "images": [image_base64]
+        }],
+        "stream": False,
+        "options": {"temperature": 0.1, "num_predict": 700}
+    }
+    request = urllib.request.Request(
+        endpoint + "/api/chat",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=180) as response:
+            result = json.loads(response.read(8_000_000).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(2000).decode("utf-8", "replace")
+        raise QwenUnavailable("Local Qwen vision returned HTTP " + str(exc.code) + ": " + detail) from exc
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        raise QwenUnavailable("Local Qwen vision is not reachable at " + endpoint + ": " + str(exc)) from exc
+    content = (result.get("message") or {}).get("content", "")
+    if not isinstance(content, str) or not content.strip():
+        raise QwenUnavailable("Local Qwen vision returned an empty response.")
+    return {"text": content.strip(), "model": model, "provider": "local_ollama"}
 
 
 def qwen_chat(messages, max_tokens=512):
