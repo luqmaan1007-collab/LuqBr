@@ -85,6 +85,8 @@ def _visual_media_reviews(result):
 
 
 def review_tool_output(tool_name, result):
+    if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return {"tool_audit": {"status": "unavailable", "reason": "Local Qwen partner is disabled."}, "media_reviews": []}
     summary = json.dumps(_safe_summary(result), ensure_ascii=False, default=str)[:14000]
     media_reviews = _visual_media_reviews(result)
     try:
