@@ -61,9 +61,8 @@ enum Curriculum {
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
         if let user = Auth.auth().currentUser {
-            let payload:[String:Any] = ["lessonId":id,"completedAt":FieldValue.serverTimestamp(),"xp":xp]
+            let payload:[String:Any] = ["lessonId":id,"completedAt":FieldValue.serverTimestamp()]
             Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
-            Firestore.firestore().collection("users").document(user.uid).setData(["xp":xp,"streak":streak,"updatedAt":FieldValue.serverTimestamp()],merge:true)
         }
     }
     func favorite(_ id:String) {
