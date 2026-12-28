@@ -1,6 +1,7 @@
 import Foundation
 import FirebaseAuth
 import FirebaseFirestore
+import CryptoKit
 
 enum SparkBackend {
     private static let db = Firestore.firestore()
@@ -83,6 +84,10 @@ enum SparkBackend {
                 if let ids = body?["courseIds"] { publicData["courseIds"] = ids }
                 else { publicData["courseIds"] = existingPublic.data()?["courseIds"] ?? [] }
                 try await publicRef.setData(publicData, merge: true)
+                if let email = Auth.auth().currentUser?.email?.lowercased() {
+                    let digest = SHA256.hash(data: Data(email.utf8)).map { String(format: "%02x", $0) }.joined()
+                    try await db.collection("emailLookup").document(digest).setData(["userId": uid])
+                }
                 value = ["id": uid]
             case ("GET", "/friends"):
                 let a = try await db.collection("friendships").whereField("userA", isEqualTo: uid).getDocuments()
@@ -137,7 +142,9 @@ enum SparkBackend {
                 var targetId = body?["userId"] as? String ?? ""
                 if targetId.isEmpty, let email = body?["email"] as? String {
                     let matches = try await db.collection("users").whereField("email", isEqualTo: email.lowercased()).limit(to: 1).getDocuments()
-                    targetId = matches.documents.first?.documentID ?? ""
+                    let digest = SHA256.hash(data: Data(email.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+                    let lookup = try await db.collection("emailLookup").document(digest).getDocument()
+                    targetId = lookup.data()?["userId"] as? String ?? ""
                 }
                 guard !targetId.isEmpty, targetId != uid else { return nil }
                 let id = uid + "__" + targetId
@@ -161,8 +168,18 @@ enum SparkBackend {
                 let term = (query["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard term.count >= 2 else { value = ["users": []]; break }
                 let snap = try await db.collection("publicProfiles").order(by: "nameLower").start(at: [term]).end(at: [term + "\u{f8ff}"]).limit(to: 25).getDocuments()
+                var profileDocs = snap.documents
+                if term.contains("@") {
+                    let digest = SHA256.hash(data: Data(term.utf8)).map { String(format: "%02x", $0) }.joined()
+                    let lookup = try await db.collection("emailLookup").document(digest).getDocument()
+                    if let target = lookup.data()?["userId"] as? String, target != uid,
+                       let profile = try? await db.collection("publicProfiles").document(target).getDocument(),
+                       profile.exists, !profileDocs.contains(where: { $0.documentID == target }) {
+                        profileDocs.append(profile)
+                    }
+                }
                 var users: [[String: Any]] = []
-                for doc in snap.documents where doc.documentID != uid {
+                for doc in profileDocs where doc.documentID != uid {
                     let follow = try await db.collection("follows").document(uid + "__" + doc.documentID).getDocument()
                     let friendshipId = [uid, doc.documentID].sorted().joined(separator: "__")
                     let friend = try await db.collection("friendships").document(friendshipId).getDocument()
