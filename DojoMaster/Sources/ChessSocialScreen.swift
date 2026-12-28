@@ -33,7 +33,7 @@ enum DojoAPI {
 struct ProgressSyncResult:Decodable { let completed:Bool;let lesson:ProgressLesson? }
 struct ProgressLesson:Decodable { let lesson_id:String;let completed_at:String;let xp:Int }
 private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
-private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let match:ChessMatchData?;let yourColor:String? }
+private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let searchRange:Int?;let waitSeconds:Int?;let opponentRating:Int?;let ratingDifference:Int?;let match:ChessMatchData?;let yourColor:String? }
 private struct ChessMatchData:Decodable,Identifiable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove];var created_at:String? }
 private struct ChessMove:Decodable,Identifiable { var id:String { at+san };let from:String;let to:String;let san:String;let fen:String;let by:String;let at:String }
 private struct FriendsResponse:Decodable { let friends:[FriendData] }
@@ -122,15 +122,30 @@ struct ChessSocialScreen:View {
         await loadData()
     }
     private func findMatch() async {
-        searching=true;status="Searching for an opponent near your rating…"
-        for _ in 0..<45 {
+        searching=true
+        status="Searching worldwide for a player close to your ELO…"
+        for _ in 0..<60 {
             let result:ChessQueueResponse?=await DojoAPI.request("/chess/queue",method:"POST",body:[:])
             if let result,result.status=="matched",let match=result.match {
-                activeMatch=match;status="Opponent found. Good luck!";searching=false;await loadData();return
+                let gap=result.ratingDifference ?? 0
+                let rival=result.opponentRating.map(String.init) ?? "?"
+                activeMatch=match
+                status="Matched! Opponent: \(rival) ELO · rating difference: \(gap). Good luck!"
+                searching=false
+                await loadData()
+                return
+            }
+            if let result,result.status=="queued" {
+                let range=result.searchRange ?? 100
+                let waited=result.waitSeconds ?? 0
+                status="Searching globally within ±\(range) ELO · waiting \(waited)s. The range expands gradually to find a fair match."
+            } else {
+                status="Connecting to global matchmaking…"
             }
             try? await Task.sleep(for:.seconds(2))
         }
-        searching=false;status="Still no opponent. Try again in a moment."
+        searching=false
+        status="No close opponent found yet. Try again or keep your rating range open a little longer."
     }
     private func cancelQueue() async {
         struct Result:Decodable{let status:String}
