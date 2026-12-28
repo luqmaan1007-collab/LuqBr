@@ -54,7 +54,7 @@ export LUQMIND_QWEN_URL=http://127.0.0.1:11434
 export LUQMIND_QWEN_MODEL=qwen2.5vl:3b
 ```
 
-The Qwen service must be reachable from the LuqMind API process. In the GitHub Actions gateway this is local to the runner, not local to the visitor's browser or personal computer. The temporary gateway and its Qwen process stop when the Actions job ends. Set `LUQMIND_QWEN_ENABLED=0` to disable the partner. Qwen is not used for every reply; it is a fallback and quality-repair partner.
+The Qwen service must be reachable from the LuqMind API process. Qwen2.5-VL requires Ollama 0.7.0 or newer; the 3B model download is about 3.2 GB. In the GitHub Actions gateway this is local to the runner, not local to the visitor's browser or personal computer. The temporary gateway and its Qwen process stop when the Actions job ends. Set `LUQMIND_QWEN_ENABLED=0` to disable the partner. Qwen is not used for every reply; it is a fallback and quality-repair partner.
 
 Uploads support files up to 24 MB. If the LuqMind checkpoint is not loaded, the Studio can still store attachments and show extracted text, but it cannot perform a normal chat analysis until the primary LuqMind model is available. Pixel-level image understanding uses the local Qwen-VL model when it is installed; an external vision endpoint remains an optional fallback.
 
