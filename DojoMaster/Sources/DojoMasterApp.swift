@@ -552,47 +552,98 @@ struct AuthenticationSheet: View {
     @State private var password=""
     @State private var message="Sign in to sync your learning and friends across devices."
     @State private var registering=false
+    @State private var isSubmitting=false
     var body: some View { NavigationStack { Form {
-        Picker("Account",selection:$registering){Text("Login").tag(false);Text("Register").tag(true)}.pickerStyle(.segmented)
-        if registering { TextField("Display name",text:$name) }
-        TextField("Email",text:$email).textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled()
-        SecureField("Password",text:$password)
+        Picker("Account",selection:$registering){Text("Login").tag(false);Text("Register").tag(true)}.pickerStyle(.segmented).disabled(isSubmitting)
+        if registering { TextField("Display name",text:$name).textContentType(.name).disabled(isSubmitting) }
+        TextField("Email",text:$email).textInputAutocapitalization(.never).keyboardType(.emailAddress).textContentType(.emailAddress).autocorrectionDisabled().disabled(isSubmitting)
+        SecureField("Password",text:$password).textContentType(registering ? .newPassword : .password).textInputAutocapitalization(.never).disabled(isSubmitting)
         Text(message).font(.footnote).foregroundStyle(.secondary)
-        Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
-    }.navigationTitle("Learny account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
+        Button {
+            Task { await submit() }
+        } label: {
+            HStack {
+                if isSubmitting { ProgressView().padding(.trailing,4) }
+                Text(isSubmitting ? "Please wait…" : (registering ? "Create account" : "Sign in"))
+            }
+            .frame(maxWidth:.infinity)
+        }
+        .disabled(isSubmitting || !isValidInput)
+    }.navigationTitle("Learny account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}.disabled(isSubmitting)}} } }
+    private var normalizedEmail:String {
+        email.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+    }
+    private var isValidInput:Bool {
+        normalizedEmail.contains("@") && normalizedEmail.contains(".") && password.count >= 8 && (!registering || !name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+    }
+    @MainActor
     private func submit() async {
-        guard FirebaseApp.app() != nil else { print("Learny authentication unavailable: Firebase is not configured in this build."); message="Sign-in is temporarily unavailable. Please try again later."; return }
+        guard !isSubmitting else { return }
+        guard FirebaseApp.app() != nil else {
+            message="Sign-in is temporarily unavailable. Please try again later."
+            return
+        }
+        isSubmitting=true
+        message=registering ? "Creating your account…" : "Signing you in…"
+        defer { isSubmitting=false }
         do {
             let result:AuthDataResult
             if registering {
-                result = try await Auth.auth().createUser(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
+                result = try await Auth.auth().createUser(withEmail:normalizedEmail,password:password)
                 let change = result.user.createProfileChangeRequest()
-                change.displayName = name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? email.components(separatedBy:"@").first : name
+                change.displayName = name.trimmingCharacters(in:.whitespacesAndNewlines)
                 try await change.commitChanges()
             } else {
-                result = try await Auth.auth().signIn(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
+                result = try await Auth.auth().signIn(withEmail:normalizedEmail,password:password)
             }
-            let displayName = result.user.displayName ?? name
-            try? await Firestore.firestore().collection("users").document(result.user.uid).setData([
-                "displayName":displayName,
-                "nameLower":displayName.lowercased(),
-                "email":result.user.email ?? email,
-                "updatedAt":FieldValue.serverTimestamp()
-            ],merge:true)
-            await MainActor.run {
-                store.setAccount(name:displayName,email:result.user.email ?? email)
-                store.syncWallet()
-                store.accountStatus="Firebase account · online features connected"
-                dismiss()
+            let displayName = result.user.displayName ?? name.trimmingCharacters(in:.whitespacesAndNewlines)
+            do {
+                try await Firestore.firestore().collection("users").document(result.user.uid).setData([
+                    "displayName":displayName,
+                    "nameLower":displayName.lowercased(),
+                    "email":result.user.email ?? normalizedEmail,
+                    "updatedAt":FieldValue.serverTimestamp()
+                ],merge:true)
+            } catch {
+                print("Learny profile sync deferred: \\(error.localizedDescription)")
             }
+            store.setAccount(name:displayName,email:result.user.email ?? normalizedEmail)
+            store.syncWallet()
+            store.accountStatus="Firebase account · online features connected"
+            dismiss()
         } catch {
-            let authError = error as NSError
-            print("Learny authentication failed [\(authError.domain):\(authError.code)]: \(authError.localizedDescription)")
-            await MainActor.run {
-                message = registering
-                    ? "We couldn't create your account. Check your details and try again."
-                    : "We couldn't sign you in. Check your email and password, then try again."
-            }
+            let authError=error as NSError
+            print("Learny authentication failed [\\(authError.domain):\\(authError.code)]: \\(authError.localizedDescription)")
+            message=userFacingAuthMessage(authError,creating:registering)
+        }
+    }
+    private func userFacingAuthMessage(_ error:NSError,creating:Bool)->String {
+        guard error.domain == AuthErrorDomain else {
+            return "We couldn't complete sign-in. Please check your connection and try again."
+        }
+        switch error.code {
+        case 17008:
+            return "That email address doesn't look valid. Check it and try again."
+        case 17009,17011,17004:
+            return "The email or password is incorrect. Check your details and try again."
+        case 17005:
+            return "This account is disabled. Contact Learny support for help."
+        case 17007:
+            return "An account already uses this email. Switch to Login instead."
+        case 17026:
+            return "Choose a stronger password with at least 8 characters."
+        case 17006:
+            return "Email and password sign-in is currently unavailable. Please contact Learny support."
+        case 17010:
+            return "Too many attempts. Please wait a while before trying again."
+        case 17020:
+            return "Couldn't reach Learny. Check your internet connection and try again."
+        case 17028:
+            return "This app isn't authorized for Firebase sign-in. Please contact Learny support."
+        default:
+            return creating
+                ? "We couldn't create your account right now. Please try again."
+                : "We couldn't sign you in right now. Check your details and try again."
         }
     }
 }
