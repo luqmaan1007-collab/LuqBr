@@ -6,7 +6,7 @@ private enum DojoAPI {
         guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String else{return nil}
         return URL(string:raw)
     }
-    static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil)->T? async {
+    static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil) async -> T? {
         guard let base,let url=URL(string:path,relativeTo:base),let token=Keychain.read("access") else{return nil}
         var req=URLRequest(url:url);req.httpMethod=method;req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
         if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
@@ -17,7 +17,7 @@ private enum DojoAPI {
 private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
 private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let match:ChessMatchData?;let yourColor:String? }
 private struct ChessMatchData:Decodable,Identifiable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove];var created_at:String? }
-private struct ChessMove:Decodable,Identifiable { var id:Int { index };let index:Int;let from:String;let to:String;let san:String;let fen:String;let by:String;let at:String }
+private struct ChessMove:Decodable,Identifiable { var id:String { at+san };let from:String;let to:String;let san:String;let fen:String;let by:String;let at:String }
 private struct FriendsResponse:Decodable { let friends:[FriendData] }
 private struct FriendData:Decodable,Identifiable { let id:String;let name:String;let email:String }
 private struct FriendRequestsResponse:Decodable { let requests:[FriendRequestData] }
