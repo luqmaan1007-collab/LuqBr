@@ -46,10 +46,27 @@ service cloud.firestore {
     match /wallets/{userId} {
       allow read: if owns(userId);
       allow create: if owns(userId)
-        && request.resource.data.keys().hasOnly(['balance','updatedAt'])
-        && request.resource.data.balance == 0;
+        && request.resource.data.keys().hasOnly(['balance','updatedAt','lastRewardLessonId','lastTransferId'])
+        && (
+          request.resource.data.balance == 0
+          || (
+            request.resource.data.balance == 10
+            && request.resource.data.lastRewardLessonId is string
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/completedLessons/$(request.resource.data.lastRewardLessonId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/completedLessons/$(request.resource.data.lastRewardLessonId)).data.xp == 25
+          )
+          || (
+            request.resource.data.balance is int
+            && request.resource.data.balance > 0
+            && request.resource.data.lastTransferId is string
+            && existsAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId))
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.recipientId == userId
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.amount == request.resource.data.balance
+          )
+        );
       allow update: if owns(userId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance','updatedAt','lastRewardLessonId'])
+        && request.resource.data.balance >= 0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance','updatedAt','lastRewardLessonId','lastTransferId'])
         && (
           request.resource.data.balance == resource.data.balance - 20
           || request.resource.data.balance == resource.data.balance - 50
@@ -61,8 +78,35 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/users/$(userId)/completedLessons/$(request.resource.data.lastRewardLessonId))
             && getAfter(/databases/$(database)/documents/users/$(userId)/completedLessons/$(request.resource.data.lastRewardLessonId)).data.xp == 25
           )
+          || (
+            request.resource.data.lastTransferId is string
+            && existsAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId))
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.senderId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.amount == resource.data.balance - request.resource.data.balance
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.recipientId is string
+          )
+          || (
+            request.resource.data.lastTransferId is string
+            && existsAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId))
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.recipientId == userId
+            && getAfter(/databases/$(database)/documents/jewelTransfers/$(request.resource.data.lastTransferId)).data.amount == request.resource.data.balance - resource.data.balance
+          )
         );
       allow delete: if false;
+    }
+    match /jewelTransfers/{transferId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['senderId','recipientId','amount','createdAt'])
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.recipientId != request.auth.uid
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 1000
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/friendships/$(request.auth.uid < request.resource.data.recipientId ? request.auth.uid + "__" + request.resource.data.recipientId : request.resource.data.recipientId + "__" + request.auth.uid));
+      allow read: if signedIn() && request.auth.uid in [resource.data.senderId,resource.data.recipientId];
+      allow update, delete: if false;
     }
     match /friendRequests/{requestId} {
       allow create: if signedIn()
