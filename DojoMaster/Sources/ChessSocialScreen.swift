@@ -47,6 +47,7 @@ private struct SocialUserData:Decodable,Identifiable {
  let id:String;let name:String;let avatar_url:String?;let course_ids:[String]?
  let followers_count:Int?;let friends_count:Int?;var is_following:Bool?;var is_friend:Bool?;var friend_request_sent:Bool?
 }
+private struct WalletGiftResponse:Decodable { let sent:Int;let senderBalance:Int;let recipientBalance:Int }
 private struct NotificationsResponse:Decodable { let notifications:[LearnyNotification];let unread_count:Int }
 private struct LearnyNotification:Decodable,Identifiable { let id:String;let kind:String;let title:String;let body:String;let actor_name:String;let actor_avatar:String?;let read_at:String? }
 private struct ChessInvitationsResponse:Decodable { let invitations:[ChessInvitationData] }
@@ -100,7 +101,7 @@ struct ChessSocialScreen:View {
                         Text("Friends").font(.title2.bold())
                         HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
-                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
+                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendJewels(to:f) } } label: { Label("Gift 10 💎",systemImage:"gift.fill") }.font(.caption).buttonStyle(.bordered).tint(.pink);Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
                         if !friendStreaks.isEmpty {
                             Divider()
@@ -210,6 +211,11 @@ struct ChessSocialScreen:View {
         let result:Result?=await DojoAPI.request("/friends/request",method:"POST",body:["userId":user.id])
         status=result == nil ? localized("Could not send friend request.","Kunde inte skicka vänförfrågan.") : localized("Friend request sent.","Vänförfrågan skickad.")
         await loadData();await searchUsers(followQuery)
+    }
+    private func sendJewels(to friend:FriendData) async {
+        let result:WalletGiftResponse?=await DojoAPI.request("/wallet/gift",method:"POST",body:["friendId":friend.id,"amount":10])
+        if let result { store.jewels=result.senderBalance;UserDefaults.standard.set(result.senderBalance,forKey:"learny.jewels");status="Sent 10 jewels to "+friend.name+"." }
+        else { status="Could not send jewels. Check your wallet balance and online connection." }
     }
     private func addFriend() async {
         guard !friendEmail.isEmpty else{return}
