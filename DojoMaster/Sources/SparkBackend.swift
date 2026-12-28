@@ -164,10 +164,37 @@ enum SparkBackend {
                     let sent = try await db.collection("friendRequests").document(uid + "__" + doc.documentID).getDocument()
                     users.append(["id": doc.documentID, "name": doc.data()["displayName"] as? String ?? "Learny member",
                                   "avatar_url": doc.data()["avatarUrl"] ?? NSNull(), "course_ids": doc.data()["courseIds"] ?? [],
-                                  "followers_count": 0, "friends_count": 0, "is_following": follow.exists,
+                                  "is_following": follow.exists,
                                   "is_friend": friend.exists, "friend_request_sent": sent.data()?["status"] as? String == "pending"])
                 }
                 value = ["users": users]
+            case ("POST", "/devices/fcm"):
+                guard let token = body?["token"] as? String, token.count >= 20, token.count <= 4096 else { return nil }
+                try await db.collection("users").document(uid).collection("devices").document("primary").setData(["token": token, "updatedAt": FieldValue.serverTimestamp()], merge: true)
+                value = ["registered": true]
+            case ("GET", "/notifications"):
+                let snap = try await db.collection("users").document(uid).collection("notifications").order(by: "createdAt", descending: true).limit(to: 100).getDocuments()
+                let notes: [[String: Any]] = snap.documents.map { doc in
+                    ["id": doc.documentID, "kind": doc.data()["kind"] as? String ?? "general",
+                     "title": doc.data()["title"] as? String ?? "Learny",
+                     "body": doc.data()["body"] as? String ?? "",
+                     "actor_name": doc.data()["actorName"] as? String ?? "Learny member",
+                     "actor_avatar": doc.data()["actorAvatar"] ?? NSNull(),
+                     "read_at": ((doc.data()["readAt"] as? Timestamp)?.dateValue().ISO8601Format() as Any?) ?? NSNull()]
+                }
+                value = ["notifications": notes, "unread_count": snap.documents.filter { $0.data()["readAt"] == nil }.count]
+            case ("POST", _) where path.hasPrefix("/notifications/") && path.hasSuffix("/read"):
+                let noteId = String(path.dropFirst("/notifications/".count).dropLast("/read".count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                try await db.collection("users").document(uid).collection("notifications").document(noteId).updateData(["readAt": FieldValue.serverTimestamp()])
+                value = ["read": true]
+            case ("GET", _) where path.hasPrefix("/chess/matches/"):
+                let matchId = String(path.dropFirst("/chess/matches/".count))
+                let match = try await db.collection("chessMatches").document(matchId).getDocument()
+                guard match.exists, let data = match.data(),
+                      [data["white_id"] as? String, data["black_id"] as? String].compactMap({ $0 }).contains(uid) else { return nil }
+                value = ["id": matchId, "white_id": data["white_id"] ?? "", "black_id": data["black_id"] ?? "",
+                         "status": data["status"] ?? "active", "result": data["result"] ?? NSNull(),
+                         "current_fen": data["current_fen"] ?? "", "moves": data["moves"] ?? []]
             case ("GET", "/chess/rating"):
                 let snap = try await db.collection("chessRatings").document(uid).getDocument()
                 let d = snap.data() ?? [:]
