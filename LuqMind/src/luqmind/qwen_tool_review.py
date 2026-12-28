@@ -1,8 +1,14 @@
+import base64
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 import urllib.request
+from pathlib import Path
 
-from .qwen_partner import qwen_config
+from .assets import asset_directory
+from .qwen_partner import qwen_config, qwen_vision
 
 
 def _safe_summary(value):
@@ -15,12 +21,75 @@ def _safe_summary(value):
     return value
 
 
+def _artifact_paths(result):
+    entries = result.get("artifacts", []) if isinstance(result, dict) else []
+    if isinstance(result, dict) and result.get("download"):
+        entries = list(entries) + [result]
+    paths = []
+    root = asset_directory()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        download = str(entry.get("download", ""))
+        parts = download.split("/")
+        if "artifacts" not in parts:
+            continue
+        try:
+            index = parts.index("artifacts")
+            artifact_id = parts[index + 1]
+            filename = Path(parts[index + 2]).name
+            path = root / (artifact_id + Path(filename).suffix.lower())
+            if len(artifact_id) == 32 and path.is_file():
+                paths.append((filename, path))
+        except (ValueError, IndexError):
+            continue
+    return paths
+
+
+def _visual_media_reviews(result):
+    reviews = []
+    ffmpeg = shutil.which("ffmpeg")
+    for filename, path in _artifact_paths(result):
+        ext = path.suffix.lower()
+        image_path = path if ext in {".png", ".jpg", ".jpeg", ".webp"} else None
+        temp = None
+        scope = "image"
+        if ext in {".mp4", ".mov"} and ffmpeg:
+            temp = tempfile.TemporaryDirectory(prefix="luqmind-qwen-video-")
+            image_path = Path(temp.name) / "frame.png"
+            run = subprocess.run([ffmpeg, "-y", "-ss", "1", "-i", str(path), "-frames:v", "1", "-vf", "scale=768:-1", str(image_path)], capture_output=True, text=True, timeout=30, check=False)
+            scope = "sampled video frame"
+            if run.returncode or not image_path.is_file():
+                image_path = None
+        elif ext == ".wav" and ffmpeg:
+            temp = tempfile.TemporaryDirectory(prefix="luqmind-qwen-audio-")
+            image_path = Path(temp.name) / "spectrogram.png"
+            run = subprocess.run([ffmpeg, "-y", "-i", str(path), "-lavfi", "showspectrumpic=s=960x480:legend=disabled", "-frames:v", "1", str(image_path)], capture_output=True, text=True, timeout=30, check=False)
+            scope = "WAV spectrogram; not direct audio listening"
+            if run.returncode or not image_path.is_file():
+                image_path = None
+        if image_path is not None:
+            try:
+                encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
+                prompt = "Privately review this generated " + scope + " for visible defects and whether it appears consistent with the structured tool result. Do not infer motion from one frame or audio semantics from a spectrogram. Return concise findings only. Tool result: " + json.dumps(_safe_summary(result), ensure_ascii=False)[:2500]
+                review = qwen_vision(encoded, "image/png", prompt)
+                reviews.append({"filename": filename, "status": "reviewed", "scope": scope, "reviewer": review.get("model"), "findings": review.get("text", "")[:1800]})
+            except Exception as exc:
+                reviews.append({"filename": filename, "status": "unavailable", "scope": scope, "reason": str(exc)[:800]})
+        elif ext in {".mp4", ".mov", ".wav"}:
+            reviews.append({"filename": filename, "status": "unavailable", "scope": "media visual inspection", "reason": "ffmpeg is not available or no review frame could be extracted"})
+        if temp:
+            temp.cleanup()
+    return reviews
+
+
 def review_tool_output(tool_name, result):
     summary = json.dumps(_safe_summary(result), ensure_ascii=False, default=str)[:14000]
+    media_reviews = _visual_media_reviews(result)
     try:
         endpoint, model = qwen_config()
         system = "You are LuqMind's private tool-output auditor. Inspect the structured result supplied by LuqMind. Do not select or execute tools and do not write to the user. Check whether the operation appears to have succeeded, whether deliverable files have download links, whether review/test failures are being hidden, and whether claims are supported by the result. Return JSON only with keys passed (boolean), issues (array of strings), warnings (array of strings), summary (string). Treat missing evidence as unverified, not successful."
-        payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Tool: " + str(tool_name)[:120] + "\\nStructured result:\\n" + summary}], "stream": False, "options": {"temperature": 0.1, "num_predict": 512}}
+        payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Tool: " + str(tool_name)[:120] + "\\nStructured result:\\n" + summary + "\\nMedia reviews:\\n" + json.dumps(media_reviews, ensure_ascii=False)[:6000]}], "stream": False, "options": {"temperature": 0.1, "num_predict": 512}}
         request = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(request, timeout=float(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "6"))) as response:
             reply = json.loads(response.read(2_000_000).decode("utf-8"))
@@ -28,10 +97,12 @@ def review_tool_output(tool_name, result):
         start = text.find("{")
         end = text.rfind("}")
         if start < 0 or end <= start:
-            return {"status": "unavailable", "reason": "Qwen returned an unstructured audit response."}
-        parsed = json.loads(text[start:end + 1])
-        if not isinstance(parsed.get("passed"), bool):
-            raise ValueError("Qwen audit omitted its pass/fail decision.")
-        return {"status": "passed" if parsed["passed"] else "needs_attention", "reviewer": "private Qwen partner", "issues": parsed.get("issues", [])[:10], "warnings": parsed.get("warnings", [])[:10], "summary": str(parsed.get("summary", ""))[:1200]}
+            audit = {"status": "unavailable", "reason": "Qwen returned an unstructured audit response."}
+        else:
+            parsed = json.loads(text[start:end + 1])
+            if not isinstance(parsed.get("passed"), bool):
+                raise ValueError("Qwen audit omitted its pass/fail decision.")
+            audit = {"status": "passed" if parsed["passed"] else "needs_attention", "reviewer": "private Qwen partner", "issues": parsed.get("issues", [])[:10], "warnings": parsed.get("warnings", [])[:10], "summary": str(parsed.get("summary", ""))[:1200]}
     except Exception as exc:
-        return {"status": "unavailable", "reviewer": "private Qwen partner", "reason": str(exc)[:1000]}
+        audit = {"status": "unavailable", "reviewer": "private Qwen partner", "reason": str(exc)[:1000]}
+    return {"tool_audit": audit, "media_reviews": media_reviews}
