@@ -180,7 +180,7 @@ export function StudioPage(){
  async function signOut(){
   localStorage.removeItem("luqmind_token");localStorage.removeItem("luqmind_user");setToken("");setAuthUser(null);setAuthChecking(false);setMessages([initial]);setConversationId(makeId());setApiOpen(false)
  }
- async function uploadAttachments(files:File[]){
+ async function uploadAttachments(files:File[],auth=token){
   const context:string[]=[]
   for(const file of files){
    if(file.size>24*1024*1024)throw Error(file.name+" is larger than the 24 MB upload limit")
@@ -188,11 +188,11 @@ export function StudioPage(){
    let binary=""
    for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000))
    const encoded=btoa(binary)
-   const response=await fetch(gateway+"/v1/uploads",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({filename:file.name,mime_type:file.type||"application/octet-stream",data:encoded})})
+   const response=await fetch(gateway+"/v1/uploads",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({filename:file.name,mime_type:file.type||"application/octet-stream",data:encoded})})
    const data=await response.json()
    if(!response.ok)throw Error(data.error?.message||"Upload failed: "+file.name)
    if(file.type.startsWith("image/")){
-    const vision=await fetch(gateway+"/v1/vision/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({image_base64:encoded,mime_type:file.type,prompt:"Describe this image accurately for the user's request."})})
+    const vision=await fetch(gateway+"/v1/vision/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({image_base64:encoded,mime_type:file.type,prompt:"Describe this image accurately for the user's request."})})
     const result=await vision.json()
     context.push(vision.ok&&result.text?"Image "+file.name+": "+result.text:result.error?.message?"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding failed; only OCR text is available.":"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding failed; only OCR text is available.")
    }else if(data.text)context.push("File "+file.name+" contents:\n"+data.text)
@@ -265,7 +265,8 @@ export function StudioPage(){
     const assistant:Message={id:makeId(),role:"assistant",content:""}
     setMessages(current=>[...current,user,assistant])
     try{
-     const uploadedContext=await uploadAttachments(files)
+     const auth=await ensureSession()
+     const uploadedContext=await uploadAttachments(files,auth)
      const notice="Uploaded "+files.length+" file(s) successfully. "+(uploadedContext?"Extracted content is available below.\n\n"+uploadedContext.slice(0,6000):"The files are stored on the LuqMind server.")
      setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:notice}:item))
      try{await saveConversation(conversationId,[...messages,user,{...assistant,content:notice}])}catch{}
@@ -290,12 +291,13 @@ export function StudioPage(){
   setMessages(next)
   let assistantText=""
   try{
-   const uploadedContext=filesToUpload.length?await uploadAttachments(filesToUpload):""
+   const auth=await ensureSession()
+   const uploadedContext=filesToUpload.length?await uploadAttachments(filesToUpload,auth):""
    uploadsCompleted=true
    const csvFile=filesToUpload.find(file=>file.name.toLowerCase().endsWith(".csv"))
    if(csvFile&&/(analy[sz]|dataset|spreadsheet|csv|statistics|statistik|chart|diagram|data)/i.test(text)){
     const csvText=await csvFile.text()
-    const analysisResponse=await fetch(gateway+"/v1/data/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({csv_text:csvText})})
+    const analysisResponse=await fetch(gateway+"/v1/data/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({csv_text:csvText})})
     const analysis=await analysisResponse.json()
     if(!analysisResponse.ok)throw Error(analysis.error?.message||"CSV analysis failed")
     const columns=(analysis.column_summary||[]).map((column:any)=>{
@@ -309,7 +311,6 @@ export function StudioPage(){
    }
    const fullPrompt=[text,uploadedContext].filter(Boolean).join("\n\n")
    const conversation=next.filter(item=>item.id!=="welcome"||messages.length>1).map(item=>({role:item.role,content:item.id===user.id?fullPrompt:item.content})).filter(item=>item.content)
-   const auth=await ensureSession()
    const response=await fetch(gateway+"/v1/agent/runs",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+auth},body:JSON.stringify({model:selectedModel,messages:[{role:"system",content:"You are LuqMind, a helpful assistant. Reply naturally and coherently in the same language as the user. If you cannot complete a request, say so plainly. Never output random fragments or pretend a tool succeeded."},...conversation],stream:true,max_tokens:512})})
    if(!response.ok||!response.body)throw Error("Request failed ("+response.status+"): "+(await response.text()).slice(0,300))
    const reader=response.body.getReader(),decoder=new TextDecoder()
