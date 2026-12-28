@@ -13,6 +13,10 @@ service cloud.firestore {
       allow delete: if false;
       match /{subcollection}/{document=**} { allow read, write: if false; }
     }
+    match /chessMatches/{matchId} {
+      allow read: if request.auth != null && request.auth.uid in [resource.data.white_id, resource.data.black_id];
+      allow write: if false;
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

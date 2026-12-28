@@ -1,1 +1,1 @@
-{"name":"learny-firebase-functions","private":true,"engines":{"node":"20"},"main":"index.js","scripts":{"check":"node --check index.js"},"dependencies":{"chess.js":"^1.4.0","cors":"^2.8.5","express":"^4.21.2","firebase-admin":"^13.0.0","firebase-functions":"^6.3.0"}}
+{"name":"learny-firebase-functions","private":true,"engines":{"node":"24"},"main":"index.js","scripts":{"check":"node --check index.js"},"dependencies":{"chess.js":"^1.4.0","cors":"^2.8.5","express":"^4.21.2","firebase-admin":"^13.0.0","firebase-functions":"^6.3.0"}}
