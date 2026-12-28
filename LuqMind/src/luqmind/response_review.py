@@ -67,6 +67,14 @@ def detect_language(text):
     return ranked[0][0]
 
 
+def greeting_response(user_text):
+    value = re.sub(r"[.!?,\\s]+", " ", str(user_text or "").casefold()).strip()
+    greetings = {"hi", "hello", "hey", "hiya", "howdy", "hej", "hallå", "tjena", "hola", "bonjour", "hallo", "ciao"}
+    if value not in greetings:
+        return None
+    return "Hej! Hur kan jag hjälpa dig?" if detect_language(user_text) == "sv" else "Hi! How can I help?"
+
+
 def response_issues(user_text, answer):
     answer = str(answer or "")
     issues = []
