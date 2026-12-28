@@ -14,7 +14,7 @@ def generate_ai_3d_asset(prompt, options=None):
     asset_id = secrets.token_hex(16)
     root = asset_directory()
     root.mkdir(parents=True, exist_ok=True)
-    filename = str((options or {}).get("name") or "luqmind-model") + ".obj"
+    filename = (Path(str((options or {}).get("name") or "luqmind-model")).stem or "luqmind-model") + ".obj"
     (root / (asset_id + ".obj")).write_text(obj_text, encoding="utf-8")
     metadata = {"id": asset_id, "format": "obj", "filename": filename, "bytes": len(obj_text.encode("utf-8")), "prompt": prompt, "model": generated.get("model"), "generation": "local_onnx_3d"}
     (root / (asset_id + ".json")).write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
