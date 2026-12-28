@@ -2,8 +2,8 @@ name: Learny iOS
 on:
   workflow_dispatch:
   push:
-    branches: [feat/learny-ios]
-    paths: ["Learny/**", ".github/workflows/learny-ios.yml"]
+    branches: [feat/dojomaster-ios]
+    paths: ["DojoMaster/**", ".github/workflows/dojomaster-ios.yml"]
 concurrency:
   group: learny-ios-${{ github.ref }}
   cancel-in-progress: true
@@ -24,32 +24,32 @@ jobs:
       - name: Generate app icon PNG
         run: |
           brew install imagemagick
-          magick Learny/Resources/Assets.xcassets/AppIcon.appiconset/icon-source.svg -background none -filter point -resize 1024x1024 Learny/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
-          test -s Learny/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          magick DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/icon-source.svg -background none -filter point -resize 1024x1024 DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          test -s DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Validate curriculum counts
-        run: python3 Learny/scripts/validate_curriculum.py
+        run: python3 DojoMaster/scripts/validate_curriculum.py
       - name: Install and validate backend dependencies
         run: |
-          npm install --prefix Learny/backend
-          node --check Learny/backend/src/server.js
+          npm install --prefix DojoMaster/backend
+          node --check DojoMaster/backend/src/server.js
       - name: Select Xcode
         run: xcodebuild -version && xcode-select -p
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
-        working-directory: Learny
+        working-directory: DojoMaster
         run: DOJOMASTER_API_URL="$DOJOMASTER_API_URL" xcodegen generate
       - name: Build simulator app
-        working-directory: Learny
+        working-directory: DojoMaster
         run: |
           xcodebuild -project Learny.xcodeproj -scheme Learny -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' DOJOMASTER_API_URL="$DOJOMASTER_API_URL" CODE_SIGNING_ALLOWED=NO build
       - name: Build unsigned device app
-        working-directory: Learny
+        working-directory: DojoMaster
         run: |
           xcodebuild -project Learny.xcodeproj -scheme Learny -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build DOJOMASTER_API_URL="$DOJOMASTER_API_URL" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
       - name: Package unsigned IPA
         if: ${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
-        working-directory: Learny
+        working-directory: DojoMaster
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/Learny.app"
           test -d "$APP_PATH" || { echo "::error::Learny.app was not produced"; exit 1; }
@@ -62,7 +62,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Learny-unsigned-IPA
-          path: Learny/Learny-unsigned.ipa
+          path: DojoMaster/Learny-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
       - name: Import Apple signing certificate and profile
@@ -97,12 +97,12 @@ jobs:
           security find-identity -v -p codesigning "$KEYCHAIN"
       - name: Archive signed app
         if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
-        working-directory: Learny
+        working-directory: DojoMaster
         run: |
           xcodebuild -project Learny.xcodeproj -scheme Learny -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Learny.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$IOS_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" DOJOMASTER_API_URL="$DOJOMASTER_API_URL" archive
       - name: Export signed IPA
         if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
-        working-directory: Learny
+        working-directory: DojoMaster
         run: |
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
