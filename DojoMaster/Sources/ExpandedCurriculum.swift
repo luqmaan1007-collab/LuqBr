@@ -146,7 +146,7 @@ extension AcademyStore {
 struct ExpandedVideoScreen:View {
     @EnvironmentObject private var store:AcademyStore
     @StateObject private var library=OpenLicensedVideoLibrary()
-    @State private var searchText="boxing"
+    @State private var searchText="football soccer training"
     private let suggestions=["Football","Kickboxing","Boxing","Brazilian Jiu-Jitsu","Muay Thai","Taekwondo","Karate","Warm-up"]
     
     var body:some View {
@@ -164,7 +164,7 @@ struct ExpandedVideoScreen:View {
             }
         }
         .navigationTitle("Learny videos")
-        .task { if library.videos.isEmpty { await library.search(topic:"boxing") } }
+        .task { if library.videos.isEmpty { await library.search(topic:"football soccer training") } }
     }
     
     private var intro:some View {
