@@ -110,7 +110,7 @@ app.post("/chess/matches/:id/move",auth,async(req,res,next)=>{const client=await
  const match=found.rows[0],isWhite=match.white_id===req.user.sub;
  const game=new Chess(match.current_fen);
  if((game.turn()==="w")!==isWhite){await client.query("ROLLBACK");return res.status(409).json({error:"It is not your turn"});}
- let move;try{move=game.move(input);}catch{move=null;}
+ const movingPiece=game.get(input.from);const promotion=input.promotion||(movingPiece?.type==="p"&&(input.to[1]==="8"||input.to[1]==="1")?"q":undefined);let move;try{move=game.move({...input,promotion});}catch{move=null;}
  if(!move){await client.query("ROLLBACK");return res.status(400).json({error:"Illegal chess move"});}
  const moves=[...(match.moves||[]),{from:move.from,to:move.to,san:move.san,fen:game.fen(),by:req.user.sub,at:new Date().toISOString()}];
  let result=null;
