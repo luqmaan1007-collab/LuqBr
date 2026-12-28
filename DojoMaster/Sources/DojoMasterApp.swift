@@ -52,6 +52,8 @@ enum Curriculum {
     @Published var jewels = UserDefaults.standard.integer(forKey:"learny.jewels")
     @Published var doubleXPUntil = UserDefaults.standard.double(forKey:"learny.doubleXPUntil")
     @Published var lastStudyDate = UserDefaults.standard.string(forKey:"learny.lastStudyDate") ?? ""
+    @Published var savedStreakBeforeMiss = UserDefaults.standard.integer(forKey:"learny.savedStreakBeforeMiss")
+    @Published var todayLessonCount = UserDefaults.standard.integer(forKey:"learny.todayLessonCount")
     @Published var completed = Set(UserDefaults.standard.stringArray(forKey:"dojo.completed") ?? [])
     @Published var favorites = Set(UserDefaults.standard.stringArray(forKey:"dojo.favorites") ?? [])
     @Published var watchedVideos = Set(UserDefaults.standard.stringArray(forKey:"learny.watchedVideos") ?? [])
@@ -102,16 +104,32 @@ enum Curriculum {
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(energy,forKey:"learny.energy")
     }
+    func checkStreakStatus() {
+        guard !lastStudyDate.isEmpty,let last=ISO8601DateFormatter().date(from:lastStudyDate) else{return}
+        let today=Calendar.current.startOfDay(for:Date())
+        let lastDay=Calendar.current.startOfDay(for:last)
+        let gap=Calendar.current.dateComponents([.day],from:lastDay,to:today).day ?? 0
+        if gap>1 && savedStreakBeforeMiss==0 && streak>0 {
+            savedStreakBeforeMiss=streak
+            UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss")
+        }
+    }
     func restoreStreakWithJewels() {
-        guard jewels >= 100 else { return }
-        jewels -= 100; streak = max(1,streak)
+        guard jewels >= 100,savedStreakBeforeMiss>0 else { return }
+        jewels -= 100;streak=savedStreakBeforeMiss;savedStreakBeforeMiss=0
+        let todayKey=ISO8601DateFormatter().string(from:Calendar.current.startOfDay(for:Date()))
+        lastStudyDate=todayKey
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
+        UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss")
+        UserDefaults.standard.set(lastStudyDate,forKey:"learny.lastStudyDate")
+        UserDefaults.standard.set(todayLessonCount,forKey:"learny.todayLessonCount")
     }
     func restoreStreakWithLessons() {
-        guard completed.count >= 3 else { return }
-        streak = max(1,streak)
+        guard todayLessonCount>=3,savedStreakBeforeMiss>0 else { return }
+        streak=savedStreakBeforeMiss;savedStreakBeforeMiss=0
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
+        UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss")
     }
     func activateDoubleXP() {
         guard jewels >= 50 else { return }
@@ -126,7 +144,9 @@ enum Curriculum {
         let todayKey=ISO8601DateFormatter().string(from:today)
         let yesterday=Calendar.current.date(byAdding:.day,value:-1,to:today)!
         let yesterdayKey=ISO8601DateFormatter().string(from:yesterday)
-        if lastStudyDate == yesterdayKey { streak += 1 } else if lastStudyDate != todayKey { streak = max(streak,1) }
+        if lastStudyDate == yesterdayKey { streak += 1 } else if lastStudyDate != todayKey { streak = 1 }
+        if lastStudyDate != todayKey { todayLessonCount=0 }
+        todayLessonCount += 1
         lastStudyDate=todayKey
         let multiplier = Date().timeIntervalSince1970 < doubleXPUntil ? 2 : 1
         xp += 25*multiplier
@@ -194,6 +214,7 @@ struct AcademyTabs: View {
             }
         }
         .onAppear {
+            store.checkStreakStatus()
             store.scheduleStreakReminder()
             if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
                 store.hasCompletedOnboarding=false
@@ -525,8 +546,8 @@ struct ProfileScreen: View {
             LabeledContent("Completed lessons",value:"\(store.completed.count)")
             Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.jewels<20 || store.energy>=25)
             Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(store.jewels<50)
-            Button("Restore streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.jewels<100)
-            Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.completed.count<3)
+            Button("Restore missed streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.jewels<100 || store.savedStreakBeforeMiss==0)
+            Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.todayLessonCount<3 || store.savedStreakBeforeMiss==0)
         }
         Section("Appearance") {
             Toggle("Dark mode",isOn:$darkMode)
