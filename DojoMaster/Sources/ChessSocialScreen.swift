@@ -3,8 +3,8 @@ import Foundation
 
 enum DojoAPI {
     static var base:URL? {
-        guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String else{return nil}
-        return URL(string:raw)
+        guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String,let url=URL(string:raw),["https","http"].contains(url.scheme?.lowercased() ?? ""),url.host != nil else{return nil}
+        return url
     }
     private struct TokenPair:Decodable { let accessToken:String;let refreshToken:String }
     private static func refresh() async -> Bool {
