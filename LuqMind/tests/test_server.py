@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.client import HTTPConnection
 from luqmind.server import Handler, KeyStore, LuqMindHTTPServer
 from luqmind.auth import AuthStore
@@ -118,6 +119,27 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(revoked["revoked"])
         status, listing = self.request_json("GET", "/v1/account/keys", key=token)
         self.assertEqual(listing["data"], [])
+
+    def test_file_upload_returns_extracted_text(self):
+        import base64
+        payload = {
+            "filename": "notes.txt",
+            "mime_type": "text/plain",
+            "data": base64.b64encode(b"hello LuqMind").decode("ascii")
+        }
+        with patch.dict(os.environ, {"LUQMIND_UPLOAD_DIR": self.temp.name + "/uploads"}):
+            status, result = self.request_json("POST", "/v1/uploads", payload, self.key)
+        self.assertEqual(status, 201)
+        self.assertEqual(result["filename"], "notes.txt")
+        self.assertEqual(result["text"], "hello LuqMind")
+
+    def test_image_analysis_falls_back_to_local_qwen_vision(self):
+        payload = {"image_base64": "aGVsbG8=", "mime_type": "image/png", "prompt": "Describe it"}
+        with patch("luqmind.server.analyze_image", side_effect=RuntimeError("No external vision provider")), patch("luqmind.server.qwen_vision", return_value={"text": "A red bicycle.", "provider": "local_ollama"}):
+            status, result = self.request_json("POST", "/v1/vision/analyze", payload, self.key)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["text"], "A red bicycle.")
+        self.assertEqual(result["provider"], "local_ollama")
 
     def test_csv_analysis_endpoint_requires_auth_and_returns_statistics(self):
         payload = {"csv_text": chr(10).join(["name,score", "A,10", "B,20", "C,30"])}
