@@ -208,8 +208,11 @@ class Handler(BaseHTTPRequestHandler):
         if greeting:
             return greeting, False
         issues = response_issues(user_text, original)
-        if not issues:
+        uncertain = bool(re.search(r"\b(i don't know|i do not know|i'm not sure|i am not sure|cannot determine|can't determine|not enough information|jag vet inte|jag är inte säker|jag ar inte saker|osäker på|kan inte avgöra|kan inte avgora)\b", original, re.IGNORECASE))
+        if not issues and not uncertain:
             return original, False
+        if uncertain and not issues:
+            issues.append("model_uncertainty")
         partner_messages = [
             {"role": "system", "content": "You are Qwen, LuqMind's private local partner. LuqMind remains the primary assistant. Repair only the supplied draft so it answers the latest user request clearly and accurately in the user's language. If the draft is gibberish or irrelevant, write a useful answer from the conversation. Do not claim tools ran or files were created unless the conversation proves it. Preserve valid code blocks, filenames, URLs and tool results. Return only the final answer."},
             {"role": "user", "content": "User request:\n" + user_text[-5000:] + "\n\nConversation context:\n" + json.dumps(messages[-8:], ensure_ascii=False)[:10000] + "\n\nLuqMind draft:\n" + original[-12000:] + "\n\nDetected issues: " + json.dumps(issues)}
