@@ -20,6 +20,7 @@ from .three_d_review import review_3d_with_qwen
 from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
 from .providers import generate_3d
+from .animation_controller import generate_animation
 
 TOOLS = [
     {"name":"project_write_file","description":"Create or replace one text file inside the isolated workspace. Every write is automatically reviewed for corruption and supported syntax; blocked installer and model-training formats are rejected.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
@@ -37,6 +38,7 @@ TOOLS = [
     {"name":"roblox_execute_luau","description":"Execute Luau in a network-disabled, resource-limited Docker sandbox only when the server operator has granted execute_luau. This does not execute code inside Roblox Studio.","inputSchema":{"type":"object","properties":{"source":{"type":"string"}},"required":["source"]}},
     {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
+    {"name":"animation_generate","description":"Create an animated scene for games and apps. LuqMind supplies a Blender Python scene script with keyframed motion; this tool runs it in a network-disabled Docker sandbox and exports an animated GLB, rendered MP4 preview, PNG review frame and editable BLEND project. Qwen privately reviews the representative frame. The GLB is intended for compatible game engines and app runtimes.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"scene_script":{"type":"string"},"duration":{"type":"number"},"fps":{"type":"integer"},"name":{"type":"string"}},"required":["prompt","scene_script"]}},
     {"name":"three_d_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates geometry, renders a Blender preview in Docker, and requires Qwen-VL visual review against the user's prompt. Returns model files, review screenshots, and a ZIP. Unapproved models are clearly marked. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 8 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
@@ -127,6 +129,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = package_project(package_workspace(root), arguments.get("name", "luqmind-project"))
     elif name == "roblox_create_scene":
         result = create_roblox_scene(arguments.get("prompt", ""), arguments.get("spec"))
+    elif name == "animation_generate":
+        result = generate_animation(arguments.get("prompt", ""), arguments.get("scene_script", ""), arguments.get("duration", 5.0), arguments.get("fps", 24), arguments.get("name", "luqmind-animation"))
     elif name == "three_d_generate":
         prompt = str(arguments.get("prompt", "")).strip()
         if not prompt or len(prompt) > 8000:
