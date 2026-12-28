@@ -7,7 +7,7 @@ service cloud.firestore {
       return /databases/$(database)/documents/friendRequests/$(sender + "__" + recipient);
     }
     match /users/{userId} {
-      allow read: if signedIn();
+      allow read: if owns(userId);
       allow create: if owns(userId)
         && request.resource.data.keys().hasOnly(['displayName','nameLower','email','updatedAt','avatarUrl','courseIds'])
         && (!('email' in request.resource.data) || request.resource.data.email == request.auth.token.email);
@@ -39,9 +39,23 @@ service cloud.firestore {
       }
       match /notifications/{notificationId} {
         allow read: if owns(userId);
-        allow write: if false;
+        allow update: if owns(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time;
+        allow create, delete: if false;
       }
       match /{subcollection}/{document=**} { allow read, write: if false; }
+    }
+    match /publicProfiles/{userId} {
+      allow read: if signedIn();
+      allow create, update: if owns(userId)
+        && request.resource.data.keys().hasOnly(['displayName','nameLower','avatarUrl','courseIds'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.nameLower is string
+        && request.resource.data.nameLower.size() <= 80
+        && request.resource.data.courseIds is list;
+      allow delete: if false;
     }
     match /wallets/{userId} {
       allow read: if owns(userId);
@@ -104,7 +118,10 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && request.resource.data.amount <= 1000
         && request.resource.data.createdAt == request.time
-        && exists(/databases/$(database)/documents/friendships/$(request.auth.uid < request.resource.data.recipientId ? request.auth.uid + "__" + request.resource.data.recipientId : request.resource.data.recipientId + "__" + request.auth.uid));
+        && exists(/databases/$(database)/documents/friendships/$(request.auth.uid < request.resource.data.recipientId ? request.auth.uid + "__" + request.resource.data.recipientId : request.resource.data.recipientId + "__" + request.auth.uid))
+        && exists(/databases/$(database)/documents/wallets/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balance
+          == get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balance - request.resource.data.amount;
       allow read: if signedIn() && request.auth.uid in [resource.data.senderId,resource.data.recipientId];
       allow update, delete: if false;
     }
