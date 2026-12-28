@@ -214,16 +214,26 @@ class Handler(BaseHTTPRequestHandler):
         if uncertain and not issues:
             issues.append("model_uncertainty")
         partner_messages = [
-            {"role": "system", "content": "You are Qwen, LuqMind's private local partner. LuqMind remains the primary assistant. Repair only the supplied draft so it answers the latest user request clearly and accurately in the user's language. If the draft is gibberish or irrelevant, write a useful answer from the conversation. Do not claim tools ran or files were created unless the conversation proves it. Preserve valid code blocks, filenames, URLs and tool results. Return only the final answer."},
+            {"role": "system", "content": "You are Qwen, LuqMind's private local research partner. Do not answer the user and do not write a conversational response. Give concise private notes that help LuqMind answer the latest request: relevant facts, a solution outline, likely code corrections, or missing concepts. Be accurate and identify uncertainty. Do not claim tools ran or files were created. Preserve the user's language."},
             {"role": "user", "content": "User request:\n" + user_text[-5000:] + "\n\nConversation context:\n" + json.dumps(messages[-8:], ensure_ascii=False)[:10000] + "\n\nLuqMind draft:\n" + original[-12000:] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
-            partner_answer = qwen_chat(partner_messages, max(128, min(token_limit, 768)))
+            partner_notes = qwen_chat(partner_messages, max(128, min(token_limit, 768)))
         except Exception:
-            partner_answer = ""
-        if partner_answer and (not code_blocks(original) or code_blocks(partner_answer) == code_blocks(original)):
-            if not response_issues(user_text, partner_answer):
-                return partner_answer, True
+            partner_notes = ""
+        if partner_notes:
+            assisted_messages = list(messages)
+            if assisted_messages and assisted_messages[0].get("role") == "system":
+                assisted_messages.insert(1, {"role": "system", "content": "Private Qwen partner notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
+            else:
+                assisted_messages.insert(0, {"role": "system", "content": "Private Qwen partner notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
+            try:
+                assisted_answer = "".join(self._generate_text(assisted_messages, token_limit)).strip()
+            except Exception:
+                assisted_answer = ""
+            if assisted_answer and (not code_blocks(original) or code_blocks(assisted_answer) == code_blocks(original)):
+                if not response_issues(user_text, assisted_answer):
+                    return assisted_answer, True
         reviewer_messages = [
             {"role": "system", "content": "You are LuqBot Review, a strict final-output quality reviewer. Review every assistant response before it is sent. Return only the corrected final response, with no review notes. Use the same language as the latest user message. Fix corrupted characters, broken fragments, accidental language switches and obvious contradictions. Preserve the original meaning, facts, filenames, URLs, numbers and tool results. Never invent work or claim tests passed without evidence. Preserve every fenced code block byte-for-byte; do not rewrite code, commands, JSON, paths or API identifiers. If the draft is already correct, return it unchanged."},
             {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nDetected issues: " + json.dumps(issues)}
@@ -324,9 +334,14 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "user", "content": "RESET THIS PLANNING STEP. Return exactly one valid JSON object, no prose and no markdown. Use either {\"tool\":\"exact_available_tool_name\",\"arguments\":{},\"done\":false} or {\"done\":true,\"summary\":\"short result\"}. Arguments must be a JSON object. Available tool names: " + json.dumps([item["name"] for item in available])}
                 ]
                 try:
-                    retry_raw = qwen_chat(retry_history, max(128, min(token_limit, 768)))
+                    partner_hint = qwen_chat([
+                        {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose a tool, do not return JSON, and do not execute anything. Explain the user's goal in one concise planning hint and remind LuqMind to choose only from its supplied tool list and return exactly one JSON object."},
+                        {"role": "user", "content": "User request:\n" + latest_prompt[-5000:] + "\n\nAvailable tool names:\n" + json.dumps([item["name"] for item in available]) + "\n\nLuqMind's invalid plan:\n" + raw[:2000]}
+                    ], max(128, min(token_limit, 512)))
+                    retry_history.append({"role": "system", "content": "Private Qwen planning hint. You must make the tool decision yourself; Qwen does not choose or run tools: " + partner_hint[:3000]})
                 except Exception:
-                    retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
+                    pass
+                retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
                 decision = _parse_agent_decision(retry_raw)
                 if decision is None and not tool_context:
                     decision = _fallback_agent_decision(messages, available)
