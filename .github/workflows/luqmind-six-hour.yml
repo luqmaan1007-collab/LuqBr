@@ -170,6 +170,25 @@ jobs:
         run: |
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
           chmod +x /tmp/cloudflared
+      - name: Install and start local Qwen partner
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          nohup ollama serve > /tmp/ollama.log 2>&1 &
+          READY=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/ollama.log >&2 || true
+            echo "Local Ollama service did not become ready." >&2
+            exit 1
+          fi
+          ollama pull qwen2.5vl:3b
+          ollama list
       - name: Start local LuqMind gateway
         working-directory: LuqMind
         env:
@@ -179,6 +198,9 @@ jobs:
           LUQMIND_CHAT_URL: ${{ secrets.LUQMIND_CHAT_URL }}
           LUQMIND_CHAT_API_KEY: ${{ secrets.LUQMIND_CHAT_API_KEY }}
           LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
+          LUQMIND_QWEN_ENABLED: "1"
+          LUQMIND_QWEN_URL: http://127.0.0.1:11434
+          LUQMIND_QWEN_MODEL: qwen2.5vl:3b
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
