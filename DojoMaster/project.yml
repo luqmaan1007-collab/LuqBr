@@ -29,6 +29,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.learny
         INFOPLIST_KEY_CFBundleDisplayName: Learny
+        INFOPLIST_KEY_NSCameraUsageDescription: Learny uses the camera to analyse body pose and give technique feedback during training.
         INFOPLIST_KEY_DOJOMASTER_API_URL: $(DOJOMASTER_API_URL)
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2"
