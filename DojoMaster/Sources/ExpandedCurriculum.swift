@@ -98,8 +98,8 @@ struct ExpandedLessonScreen:View {
      if lessonVideos.isLoading { ProgressView("Searching Wikimedia Commons…").tint(.red) }
      if let error=lessonVideos.errorMessage { Text(error).font(.caption).foregroundStyle(.secondary) }
      ForEach(lessonVideos.videos.prefix(3)) { video in
-      NavigationLink { CommonsVideoPlayer(video:video,onWatched:{store.markVideoWatched(video.id)}) } label: {
-       HStack(spacing:10) { Image(systemName:store.watchedVideos.contains(video.id) ? "checkmark.circle.fill":"play.circle.fill").font(.title2).foregroundStyle(.red); VStack(alignment:.leading,spacing:3){Text(video.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2);Text(store.watchedVideos.contains(video.id) ? "Watched to 90% · "+video.licenseName : "Not watched yet · "+video.licenseName).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) }
+      NavigationLink { CommonsVideoPlayer(video:video,onStarted:{store.markVideoStarted(video.id)},onWatched:{store.markVideoWatched(video.id)},onSkipped:{store.markVideoSkipped(video.id)}) } label: {
+       HStack(spacing:10) { Image(systemName:store.watchedVideos.contains(video.id) ? "checkmark.circle.fill":"play.circle.fill").font(.title2).foregroundStyle(.red); VStack(alignment:.leading,spacing:3){Text(video.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2);Text(store.watchedVideos.contains(video.id) ? "Watched to 90% · "+video.licenseName : (store.skippedVideos.contains(video.id) ? "Skipped before 90% · "+video.licenseName : "Not watched yet · "+video.licenseName)).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) }
         .padding(11).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
       }.buttonStyle(.plain)
      }
@@ -224,7 +224,7 @@ struct ExpandedVideoScreen:View {
                     .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14))
             } else {
                 ForEach(library.videos) { video in
-                    LicensedVideoCard(video:video,isSaved:store.favorites.contains(video.id),isWatched:store.watchedVideos.contains(video.id),toggleSave:{store.favorite(video.id)},onWatched:{store.markVideoWatched(video.id)})
+                    LicensedVideoCard(video:video,isSaved:store.favorites.contains(video.id),isWatched:store.watchedVideos.contains(video.id),wasSkipped:store.skippedVideos.contains(video.id),toggleSave:{store.favorite(video.id)},onStarted:{store.markVideoStarted(video.id)},onWatched:{store.markVideoWatched(video.id)},onSkipped:{store.markVideoSkipped(video.id)})
                 }
             }
         }
@@ -240,8 +240,11 @@ private struct LicensedVideoCard:View {
     let video:OpenLicensedVideo
     let isSaved:Bool
     let isWatched:Bool
+    let wasSkipped:Bool
     let toggleSave:()->Void
+    let onStarted:()->Void
     let onWatched:()->Void
+    let onSkipped:()->Void
     var body:some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.top,spacing:10) {
@@ -250,14 +253,14 @@ private struct LicensedVideoCard:View {
                     Text(video.title).font(.headline).foregroundStyle(.primary)
                     Text(video.licenseName).font(.caption.bold()).foregroundStyle(.red)
                     Text("By: "+video.creator).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    Text(isWatched ? "Watched to 90%" : "Not watched yet").font(.caption2).foregroundStyle(.secondary)
+                    Text(isWatched ? "Watched to 90%" : (wasSkipped ? "Skipped before 90%" : "Not watched yet")).font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer(minLength:0)
                 Button(action:toggleSave){Image(systemName:isSaved ? "bookmark.fill":"bookmark").foregroundStyle(.red)}
                     .buttonStyle(.plain)
             }
             HStack {
-                NavigationLink { CommonsVideoPlayer(video:video,onWatched:onWatched) } label: {
+                NavigationLink { CommonsVideoPlayer(video:video,onStarted:onStarted,onWatched:onWatched,onSkipped:onSkipped) } label: {
                     Label("Play in app",systemImage:"play.fill").font(.subheadline.bold()).foregroundStyle(.white).padding(.horizontal,13).padding(.vertical,10).background(.red,in:Capsule())
                 }
                 Spacer()
@@ -273,11 +276,14 @@ private struct LicensedVideoCard:View {
 
 struct CommonsVideoPlayer:View {
     let video:OpenLicensedVideo
+    var onStarted:(()->Void)? = nil
     var onWatched:(()->Void)? = nil
+    var onSkipped:(()->Void)? = nil
+    @State private var didWatch=false
     var body:some View {
         ZStack { Backdrop(); VStack(alignment:.leading,spacing:14) {
             Text(video.title).font(.title2.bold())
-            CommonsIframeView(url:video.videoURL,onWatched:onWatched).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
+            CommonsIframeView(url:video.videoURL,onWatched:{didWatch=true;onWatched?()}).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
             Text("Creator: "+video.creator).font(.footnote).foregroundStyle(.secondary)
             Text("Licence: "+video.licenseName).font(.footnote.bold()).foregroundStyle(.red)
             Text("Learny marks this as watched after 90% playback. Skipping remains optional.").font(.caption).foregroundStyle(.secondary)
@@ -285,6 +291,8 @@ struct CommonsVideoPlayer:View {
             Spacer()
         }.padding() }
         .navigationTitle("Video lesson").navigationBarTitleDisplayMode(.inline)
+        .onAppear { onStarted?() }
+        .onDisappear { if !didWatch { onSkipped?() } }
     }
 }
 private struct CommonsIframeView:UIViewRepresentable {
