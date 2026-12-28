@@ -183,7 +183,7 @@ export function StudioPage(){
  async function uploadAttachments(files:File[]){
   const context:string[]=[]
   for(const file of files){
-   if(file.size>8*1024*1024)throw Error(file.name+" is larger than the 8 MB upload limit")
+   if(file.size>24*1024*1024)throw Error(file.name+" is larger than the 24 MB upload limit")
    const bytes=new Uint8Array(await file.arrayBuffer())
    let binary=""
    for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000))
@@ -258,14 +258,32 @@ export function StudioPage(){
   const text=(overrideText??prompt).trim()
   if((!text&&!selectedFiles.length)||busy||!gateway||!token||!authUser)return
   if(!chatReady){
+   if(selectedFiles.length){
+    const files=[...selectedFiles]
+    setPrompt("");setSelectedFiles([]);setBusy(true)
+    const user:Message={id:makeId(),role:"user",content:text||"Upload these files"}
+    const assistant:Message={id:makeId(),role:"assistant",content:""}
+    setMessages(current=>[...current,user,assistant])
+    try{
+     const uploadedContext=await uploadAttachments(files)
+     const notice="Uploaded "+files.length+" file(s) successfully. "+(uploadedContext?"Extracted content is available below.\n\n"+uploadedContext.slice(0,6000):"The files are stored on the LuqMind server.")
+     setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:notice}:item))
+     try{await saveConversation(conversationId,[...messages,user,{...assistant,content:notice}])}catch{}
+    }catch(error){
+     setSelectedFiles(current=>[...files,...current])
+     setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:error instanceof Error?error.message:String(error)}:item))
+    }finally{setBusy(false);inputRef.current?.focus()}
+    return
+   }
    const user:Message={id:makeId(),role:"user",content:text}
-   const notice:Message={id:makeId(),role:"assistant",content:"Your API URL is connected correctly, but this server has no trained LuqMind model checkpoint loaded yet. The Send button and connection are working; chat will become available when the model training step finishes and the gateway restarts. Open Settings and tap Check API after deployment."}
+   const notice:Message={id:makeId(),role:"assistant",content:"Your API URL is connected, but the LuqMind checkpoint is not loaded. You can still upload files; chat and analysis will be available when the LuqMind model starts."}
    setMessages(current=>[...current,user,notice])
    setPrompt("")
    return
   }
   setPrompt("");setBusy(true);setActivity([])
   const filesToUpload=[...selectedFiles];setSelectedFiles([])
+  let uploadsCompleted=filesToUpload.length===0
   const user:Message={id:makeId(),role:"user",content:text}
   const assistant:Message={id:makeId(),role:"assistant",content:"",artifacts:[]}
   const next=[...messages,user,assistant]
@@ -273,6 +291,7 @@ export function StudioPage(){
   let assistantText=""
   try{
    const uploadedContext=filesToUpload.length?await uploadAttachments(filesToUpload):""
+   uploadsCompleted=true
    const csvFile=filesToUpload.find(file=>file.name.toLowerCase().endsWith(".csv"))
    if(csvFile&&/(analy[sz]|dataset|spreadsheet|csv|statistics|statistik|chart|diagram|data)/i.test(text)){
     const csvText=await csvFile.text()
@@ -335,7 +354,7 @@ export function StudioPage(){
    setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:assistantText}:item))
    if(voiceEnabled)speakMessage(assistantText)
    try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{setActivity(current=>[...current,"Reply created, but chat history could not be saved."])}
-  }catch(error){assistantText=error instanceof Error?error.message:String(error);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
+  }catch(error){assistantText=error instanceof Error?error.message:String(error);if(!uploadsCompleted&&filesToUpload.length)setSelectedFiles(current=>[...filesToUpload,...current]);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
   finally{setBusy(false);inputRef.current?.focus()}
  }
  async function downloadArtifact(item:Artifact,forceDownload=false){
