@@ -40,3 +40,26 @@ Add a GitHub Actions repository secret named `DOJOMASTER_API_URL` containing the
 The matchmaking queue and rating database are global to this deployed service. A single running service is enough for the current queue implementation; PostgreSQL transactions serialize queue pairing. For high traffic, move pairing into a dedicated worker and add queue partitioning.
 
 CrazyGames does not host game servers. The app's native iOS chess multiplayer therefore uses this backend. A separate HTML5 distribution can integrate CrazyGames' SDK when submitted to that platform.
+
+## Render deployment
+
+The repository-root render.yaml is a Blueprint for a Node web service and a persistent PostgreSQL database. In Render, choose New → Blueprint, connect this repository, and select branch feat/dojomaster-ios. Render provisions the API and database, generates independent JWT secrets, and wires the database connection into the service. The database uses the Basic 256 MB plan and is a paid resource; review the current Render price before confirming.
+
+After the service is live:
+1. Open the web service and copy its public HTTPS URL.
+2. In GitHub, open Settings → Secrets and variables → Actions and create/update DOJOMASTER_API_URL with that URL (no trailing slash).
+3. Re-run the iOS workflow so the app is built with the backend URL.
+4. Check https://YOUR-SERVICE.onrender.com/health; it should return {"status":"ok"}.
+
+The database schema is applied automatically at API startup. Keep both generated JWT secrets private.
+
+## Social graph and chess challenges
+
+- GET /users/search?q=<name-or-email> searches accounts without exposing email addresses in search results.
+- POST /users/:id/follow and DELETE /users/:id/follow follow/unfollow accounts.
+- GET /social/followers and GET /social/following list the current user's social graph.
+- POST /chess/invitations with a friendId UUID sends a chess challenge to an accepted friend.
+- GET /chess/invitations lists incoming pending invitations.
+- POST /chess/invitations/:id/accept creates a rated chess match; POST /chess/invitations/:id/decline declines it.
+
+Following is independent from friendship. Chess challenges are restricted to accepted friends.
