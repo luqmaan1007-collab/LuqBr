@@ -1,11 +1,19 @@
 import SwiftUI
 import Security
+import FirebaseCore
+import FirebaseAuth
+import FirebaseFirestore
 
 @main
 struct LearnyApp: App {
     @StateObject private var academy = AcademyStore()
+    init() {
+        if FirebaseApp.app() == nil, Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil {
+            FirebaseApp.configure()
+        }
+    }
     var body: some Scene {
-        WindowGroup { AcademyTabs().environmentObject(academy).preferredColorScheme(.light) }
+        WindowGroup { AcademyTabs().environmentObject(academy).environment(\.locale, Locale(identifier: academy.appLanguage)).preferredColorScheme(.light) }
     }
 }
 
@@ -33,9 +41,11 @@ enum Curriculum {
     @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
     @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
     @Published var accountStatus = "Guest mode"
+    @Published var appLanguage = UserDefaults.standard.string(forKey: "learny.appLanguage") ?? "en"
     @Published var selectedCourseIDs = Set(UserDefaults.standard.stringArray(forKey:"dojo.selectedCourses") ?? [])
     @Published var hasCompletedOnboarding = UserDefaults.standard.bool(forKey:"dojo.onboardingComplete")
     @Published var hasEnteredApp = UserDefaults.standard.bool(forKey:"dojo.enteredApp")
+    func setAppLanguage(_ code:String) { appLanguage=code; UserDefaults.standard.set(code,forKey:"learny.appLanguage") }
     func continueAsGuest() { hasEnteredApp=true; accountStatus="Guest mode"; UserDefaults.standard.set(true,forKey:"dojo.enteredApp") }
     func saveCourses(_ ids:Set<String>) {
         selectedCourseIDs = ids
@@ -50,6 +60,11 @@ enum Curriculum {
         UserDefaults.standard.set(xp,forKey:"dojo.xp")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
+        if let user = Auth.auth().currentUser {
+            let payload:[String:Any] = ["lessonId":id,"completedAt":FieldValue.serverTimestamp(),"xp":xp]
+            Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
+            Firestore.firestore().collection("users").document(user.uid).setData(["xp":xp,"streak":streak,"updatedAt":FieldValue.serverTimestamp()],merge:true)
+        }
     }
     func favorite(_ id:String) {
         if favorites.contains(id) { favorites.remove(id) } else { favorites.insert(id) }
@@ -77,6 +92,7 @@ struct AcademyTabs: View {
                 TabView {
                     HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
                     LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
+                    LanguagePracticeScreen().tabItem { Label("Languages",systemImage:"character.bubble") }
                     ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
                     ChessSocialScreen().tabItem { Label("Chess & Friends",systemImage:"chess.pawn.fill") }
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
@@ -384,6 +400,12 @@ struct ProfileScreen: View {
     var body: some View { NavigationStack { ZStack { Backdrop(); Form {
         Section { Label(store.learner,systemImage:"person.crop.circle.fill").font(.title2); Text(store.email.isEmpty ? "Local learner profile":store.email).font(.caption).foregroundStyle(.secondary) }
         Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.red) }
+        Section("App language") {
+            Picker("Language",selection:Binding(get:{store.appLanguage},set:{store.setAppLanguage($0)})) {
+                Text("English").tag("en")
+                Text("Svenska").tag("sv")
+            }
+        }
         Section("My courses") {
             ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in Label(course.title,systemImage:course.icon)}
             Button("Change my courses"){editingCourses=true}.foregroundStyle(.red)
@@ -409,15 +431,31 @@ struct AuthenticationSheet: View {
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
     }.navigationTitle("Learny account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
-        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String, let baseURL=URL(string:rawBase), ["https","http"].contains(baseURL.scheme?.lowercased() ?? ""),baseURL.host != nil, let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Online accounts are temporarily unavailable. You can continue as a guest.";return }
+        guard FirebaseApp.app() != nil else { message="Firebase setup is missing from this build. You can continue as a guest."; return }
         do {
-            var request=URLRequest(url:url);request.httpMethod="POST";request.setValue("application/json",forHTTPHeaderField:"Content-Type")
-            request.httpBody=try JSONSerialization.data(withJSONObject:["email":email,"password":password,"name":name])
-            let (data,response)=try await URLSession.shared.data(for:request)
-            guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let result=try JSONSerialization.jsonObject(with:data) as? [String:Any],let token=result["accessToken"] as? String,let refresh=result["refreshToken"] as? String else { message="We couldn't sign you in. Check your email and password.";return }
-            Keychain.store(accessToken:token,refreshToken:refresh)
-            await MainActor.run { store.setAccount(name:name,email:email);store.accountStatus="Signed in";dismiss() }
-        } catch { message="Network error: \(error.localizedDescription)" }
+            let result:AuthDataResult
+            if registering {
+                result = try await Auth.auth().createUser(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
+                let change = result.user.createProfileChangeRequest()
+                change.displayName = name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? email.components(separatedBy:"@").first : name
+                try await change.commitChanges()
+            } else {
+                result = try await Auth.auth().signIn(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
+            }
+            let displayName = result.user.displayName ?? name
+            try await Firestore.firestore().collection("users").document(result.user.uid).setData([
+                "displayName":displayName,
+                "email":result.user.email ?? email,
+                "updatedAt":FieldValue.serverTimestamp()
+            ],merge:true)
+            await MainActor.run {
+                store.setAccount(name:displayName,email:result.user.email ?? email)
+                store.accountStatus="Firebase account"
+                dismiss()
+            }
+        } catch {
+            await MainActor.run { message="We couldn't sign you in. Check your details and make sure Email/Password sign-in is enabled in Firebase." }
+        }
     }
 }
 enum Keychain {
