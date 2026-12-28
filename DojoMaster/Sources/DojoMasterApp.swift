@@ -35,6 +35,8 @@ enum Curriculum {
     @Published var accountStatus = "Guest mode"
     @Published var selectedCourseIDs = Set(UserDefaults.standard.stringArray(forKey:"dojo.selectedCourses") ?? [])
     @Published var hasCompletedOnboarding = UserDefaults.standard.bool(forKey:"dojo.onboardingComplete")
+    @Published var hasEnteredApp = UserDefaults.standard.bool(forKey:"dojo.enteredApp")
+    func continueAsGuest() { hasEnteredApp=true; accountStatus="Guest mode"; UserDefaults.standard.set(true,forKey:"dojo.enteredApp") }
     func saveCourses(_ ids:Set<String>) {
         selectedCourseIDs = ids
         UserDefaults.standard.set(Array(ids),forKey:"dojo.selectedCourses")
@@ -53,6 +55,8 @@ enum Curriculum {
         UserDefaults.standard.set(Array(favorites),forKey:"dojo.favorites")
     }
     func setAccount(name:String,email:String) {
+        hasEnteredApp=true
+        UserDefaults.standard.set(true,forKey:"dojo.enteredApp")
         learner = name.isEmpty ? email.components(separatedBy:"@").first ?? "Athlete" : name
         self.email = email
         UserDefaults.standard.set(learner,forKey:"dojo.name")
@@ -66,7 +70,9 @@ struct AcademyTabs: View {
     @EnvironmentObject private var store:AcademyStore
     var body: some View {
         Group {
-            if store.hasCompletedOnboarding {
+            if !store.hasEnteredApp {
+                WelcomeAuthScreen()
+            } else if store.hasCompletedOnboarding {
                 TabView {
                     HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
                     LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
@@ -76,6 +82,24 @@ struct AcademyTabs: View {
                 }.tint(.red)
             } else { CourseOnboardingScreen() }
         }
+    }
+}
+struct WelcomeAuthScreen:View {
+    @EnvironmentObject private var store:AcademyStore
+    @State private var showAuthentication=false
+    var body: some View {
+        ZStack {
+            Backdrop()
+            VStack(spacing:20) {
+                Spacer()
+                Image(systemName:"figure.martial.arts").font(.system(size:76,weight:.bold)).foregroundStyle(.red).frame(width:142,height:142).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:34)).overlay(RoundedRectangle(cornerRadius:34).stroke(Color.red.opacity(0.25),lineWidth:2))
+                Text("DOJOMASTER").font(.largeTitle.bold()).tracking(2)
+                Text("Train your body. Sharpen your mind.").font(.headline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Spacer()
+                Button { showAuthentication=true } label: { Label("Login or create account",systemImage:"person.crop.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16) }.buttonStyle(.borderedProminent).tint(.red)
+                Button("Continue as guest") { store.continueAsGuest() }.font(.subheadline.bold()).foregroundStyle(.red).padding(.bottom,24)
+            }.padding(24)
+        }.sheet(isPresented:$showAuthentication){AuthenticationSheet()}
     }
 }
 struct CourseTile: View {
@@ -372,7 +396,7 @@ struct AuthenticationSheet: View {
     @State private var name=""
     @State private var email=""
     @State private var password=""
-    @State private var message="Set API_BASE_URL in the app Info.plist to connect the backend."
+    @State private var message="Sign in to sync your learning and friends across devices."
     @State private var registering=false
     var body: some View { NavigationStack { Form {
         Picker("Account",selection:$registering){Text("Login").tag(false);Text("Register").tag(true)}.pickerStyle(.segmented)
@@ -383,14 +407,14 @@ struct AuthenticationSheet: View {
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
     }.navigationTitle("DojoMaster account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
-        guard let base=Bundle.main.object(forInfoDictionaryKey:"API_BASE_URL") as? String,let url=URL(string:base+"/auth/"+(registering ? "register":"login")) else { message="API_BASE_URL is missing.";return }
+        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"API_BASE_URL") as? String, let baseURL=URL(string:rawBase), let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Account service is not connected yet. Guest mode is available while sign-in is being set up.";return }
         do {
             var request=URLRequest(url:url);request.httpMethod="POST";request.setValue("application/json",forHTTPHeaderField:"Content-Type")
             request.httpBody=try JSONSerialization.data(withJSONObject:["email":email,"password":password,"name":name])
             let (data,response)=try await URLSession.shared.data(for:request)
             guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let result=try JSONSerialization.jsonObject(with:data) as? [String:Any],let token=result["accessToken"] as? String else { message="Authentication failed. Check your credentials and API.";return }
             Keychain.store(token)
-            await MainActor.run { store.setAccount(name:name,email:email);store.accountStatus="JWT access token saved";dismiss() }
+            await MainActor.run { store.setAccount(name:name,email:email);store.accountStatus="Signed in";dismiss() }
         } catch { message="Network error: \(error.localizedDescription)" }
     }
 }
