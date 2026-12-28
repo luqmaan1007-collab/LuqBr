@@ -194,7 +194,7 @@ export function StudioPage(){
    if(file.type.startsWith("image/")){
     const vision=await fetch(gateway+"/v1/vision/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({image_base64:encoded,mime_type:file.type,prompt:"Describe this image accurately for the user's request."})})
     const result=await vision.json()
-    context.push(vision.ok&&result.text?"Image "+file.name+": "+result.text:result.error?.message?"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding is unavailable because the vision provider is not configured.":"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding is unavailable.")
+    context.push(vision.ok&&result.text?"Image "+file.name+": "+result.text:result.error?.message?"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding failed; only OCR text is available.":"Image "+file.name+" OCR text: "+(data.ocr_text||"No readable text detected.")+". Pixel-level image understanding failed; only OCR text is available.")
    }else if(data.text)context.push("File "+file.name+" contents:\n"+data.text)
    else context.push("File "+file.name+" uploaded successfully.")
   }
