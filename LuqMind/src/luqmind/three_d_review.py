@@ -46,7 +46,7 @@ def _render_preview(filename, model_bytes):
     docker = shutil.which("docker")
     if not docker:
         raise RuntimeError("Docker is unavailable for isolated 3D rendering.")
-    image = os.getenv("LUQMIND_BLENDER_SANDBOX_IMAGE", "blender:4.3.2").strip()
+    image = os.getenv("LUQMIND_BLENDER_SANDBOX_IMAGE", "framefactory/blender:4.3.2").strip()
     with tempfile.TemporaryDirectory(prefix="luqmind-3d-review-") as temp:
         root = Path(temp)
         model = root / Path(filename).name
