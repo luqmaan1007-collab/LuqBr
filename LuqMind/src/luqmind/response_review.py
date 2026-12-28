@@ -81,6 +81,11 @@ def response_issues(user_text, answer):
     if not answer.strip():
         issues.append("empty_response")
         return issues
+    prompt_words = re.findall(r"\b[\w-]+\b", str(user_text or ""))
+    answer_words = re.findall(r"\b[\w-]+\b", answer.strip())
+    accepted_short = {"yes", "no", "ok", "okay", "sure", "thanks", "thanks!", "ja", "nej", "okej", "tack"}
+    if len(prompt_words) >= 3 and len(answer_words) == 1 and answer.strip().casefold().strip(".,!?") not in accepted_short:
+        issues.append("nonresponsive_single_word")
     if "\ufffd" in answer or "\x00" in answer or re.search(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", answer):
         issues.append("invalid_characters")
     if re.search(r"(?:Ã.|Â.|â€™|â€œ|â€|ï¿½)", answer):
