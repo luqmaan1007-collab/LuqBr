@@ -62,7 +62,7 @@ jobs:
         working-directory: LuqMind
         run: |
           python -m pip install --upgrade pip
-          python -m pip install '.[mesh]'
+          python -m pip install '.[onnx3d]'
 
       - name: Build Python project test sandbox
         working-directory: LuqMind
