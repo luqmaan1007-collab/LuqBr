@@ -27,8 +27,9 @@ from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure, greeting_response
 from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
+from .qwen_partner import qwen_chat, qwen_status
 
-MAX_BODY = 16_000_000
+MAX_BODY = 36_000_000
 PUBLIC_MODEL = "luqmind-v1"
 PARAMETER_TARGET = 4_000_000_000_000
 TRAINING_TOKEN_TARGET = 2_000_000_000_000
@@ -209,6 +210,17 @@ class Handler(BaseHTTPRequestHandler):
         issues = response_issues(user_text, original)
         if not issues:
             return original, False
+        partner_messages = [
+            {"role": "system", "content": "You are Qwen, LuqMind's private local partner. LuqMind remains the primary assistant. Repair only the supplied draft so it answers the latest user request clearly and accurately in the user's language. If the draft is gibberish or irrelevant, write a useful answer from the conversation. Do not claim tools ran or files were created unless the conversation proves it. Preserve valid code blocks, filenames, URLs and tool results. Return only the final answer."},
+            {"role": "user", "content": "User request:\n" + user_text[-5000:] + "\n\nConversation context:\n" + json.dumps(messages[-8:], ensure_ascii=False)[:10000] + "\n\nLuqMind draft:\n" + original[-12000:] + "\n\nDetected issues: " + json.dumps(issues)}
+        ]
+        try:
+            partner_answer = qwen_chat(partner_messages, max(128, min(token_limit, 768)))
+        except Exception:
+            partner_answer = ""
+        if partner_answer and (not code_blocks(original) or code_blocks(partner_answer) == code_blocks(original)):
+            if not response_issues(user_text, partner_answer):
+                return partner_answer, True
         reviewer_messages = [
             {"role": "system", "content": "You are LuqBot Review, a strict final-output quality reviewer. Review every assistant response before it is sent. Return only the corrected final response, with no review notes. Use the same language as the latest user message. Fix corrupted characters, broken fragments, accidental language switches and obvious contradictions. Preserve the original meaning, facts, filenames, URLs, numbers and tool results. Never invent work or claim tests passed without evidence. Preserve every fenced code block byte-for-byte; do not rewrite code, commands, JSON, paths or API identifiers. If the draft is already correct, return it unchanged."},
             {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nDetected issues: " + json.dumps(issues)}
@@ -308,7 +320,10 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "assistant", "content": raw[:2000]},
                     {"role": "user", "content": "RESET THIS PLANNING STEP. Return exactly one valid JSON object, no prose and no markdown. Use either {\"tool\":\"exact_available_tool_name\",\"arguments\":{},\"done\":false} or {\"done\":true,\"summary\":\"short result\"}. Arguments must be a JSON object. Available tool names: " + json.dumps([item["name"] for item in available])}
                 ]
-                retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
+                try:
+                    retry_raw = qwen_chat(retry_history, max(128, min(token_limit, 768)))
+                except Exception:
+                    retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
                 decision = _parse_agent_decision(retry_raw)
                 if decision is None and not tool_context:
                     decision = _fallback_agent_decision(messages, available)
@@ -372,6 +387,12 @@ class Handler(BaseHTTPRequestHandler):
                         break
                 else:
                     continue
+            if name == "sound_effect_generate" and not re.search(r"\b(sound|audio|music|ljud|ljudeffekt|musik|ljudklipp)\b", latest_prompt, re.IGNORECASE):
+                history.append({"role": "user", "content": "The user did not request sound or audio. Do not generate a sound effect. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
+                continue
+            if name == "three_d_generate" and not re.search(r"\b(3d|three[- ]dimensional|mesh|obj|glb|3d[- ]model|3d[- ]modell)\b", latest_prompt, re.IGNORECASE):
+                history.append({"role": "user", "content": "The user did not request a 3D asset. Do not generate a 3D model. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
+                continue
             signature = name + ":" + json.dumps(arguments, sort_keys=True, ensure_ascii=False)
             if signature in executed_signatures:
                 planning_resets += 1
@@ -457,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise ValueError("Invalid Content-Length")
         if length <= 0 or length > MAX_BODY:
-            raise OverflowError("Request body must be between 1 byte and 16 MB")
+            raise OverflowError("Request body must be between 1 byte and 36 MB")
         try:
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
@@ -479,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             local_ready = not isinstance(self.server.model, UnavailableModel)
-            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing"})
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing", "qwen_partner": qwen_status()})
             return
         if path == "/auth/me":
             if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
@@ -539,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, permission_status(hashlib.sha256(self._bearer().encode()).hexdigest()[:24]))
             return
         if path == "/v1/capabilities":
-            self._json(200, {"model": "luqmind-v1", "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
+            self._json(200, {"model": "luqmind-v1", "qwen_partner": qwen_status(), "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
             return
         if path == "/auth/me":
             token = self._bearer()
