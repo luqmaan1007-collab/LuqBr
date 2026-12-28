@@ -113,10 +113,12 @@ struct ExpandedLessonScreen:View {
       Text("You are out of energy. Restore 5 energy for 20 jewels, or come back later.").foregroundStyle(.secondary)
       Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.buttonStyle(.borderedProminent).tint(.red).disabled(store.jewels<20)
     }
-    else if !feedback.isEmpty {
+    else if feedback.hasPrefix("Correct") {
       Button("Continue to next question"){questionIndex += 1;selected="";feedback=""}.buttonStyle(.borderedProminent).tint(.red)
+    } else if !feedback.isEmpty {
+      Button("Try this question again"){feedback=""}.buttonStyle(.bordered).tint(.red)
     }
-    else{Button(questionIndex==16 ? "Finish lesson":"Check answer"){guard !selected.isEmpty else{return};if selected==current.answer{if questionIndex==16{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Lesson complete."}else{questionIndex += 1;selected="";feedback="Correct! Keep going."}}else{store.loseEnergy();selected="";feedback="Not quite. Energy −1. Review the explanation and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)}
+    else{Button(questionIndex==16 ? "Finish lesson":"Check answer"){guard !selected.isEmpty else{return};if selected==current.answer{if questionIndex==16{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Lesson complete."}else{selected="";feedback="Correct! Keep going."}}else{store.loseEnergy();selected="";feedback="Not quite. Energy −1. Review the explanation and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)}
     Button("Skip video and return to lesson"){feedback="Video not watched. You can continue without it; video watching is optional."}.font(.caption).foregroundStyle(.secondary)
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
@@ -268,12 +270,14 @@ private struct LicensedVideoCard:View {
 
 struct CommonsVideoPlayer:View {
     let video:OpenLicensedVideo
+    var onWatched:(()->Void)? = nil
     var body:some View {
         ZStack { Backdrop(); VStack(alignment:.leading,spacing:14) {
             Text(video.title).font(.title2.bold())
-            CommonsIframeView(url:video.videoURL).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
+            CommonsIframeView(url:video.videoURL,onWatched:onWatched).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
             Text("Creator: "+video.creator).font(.footnote).foregroundStyle(.secondary)
             Text("Licence: "+video.licenseName).font(.footnote.bold()).foregroundStyle(.red)
+            Text("Learny marks this as watched after 90% playback. Skipping remains optional.").font(.caption).foregroundStyle(.secondary)
             Link("Open original Commons file page",destination:video.pageURL).font(.footnote)
             Spacer()
         }.padding() }
@@ -282,8 +286,21 @@ struct CommonsVideoPlayer:View {
 }
 private struct CommonsIframeView:UIViewRepresentable {
     let url:URL
+    var onWatched:(()->Void)? = nil
+    func makeCoordinator()->Coordinator { Coordinator(onWatched:onWatched) }
+    final class Coordinator:NSObject,WKScriptMessageHandler {
+        let onWatched:(()->Void)?
+        var sent=false
+        init(onWatched:(()->Void)?){self.onWatched=onWatched}
+        func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
+            guard message.name=="videoProgress",!sent,let ratio=message.body as? Double,ratio>=0.9 else{return}
+            sent=true
+            DispatchQueue.main.async { self.onWatched?() }
+        }
+    }
     func makeUIView(context:Context)->WKWebView {
         let config=WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator,name:"videoProgress")
         config.allowsInlineMediaPlayback=true
         let view=WKWebView(frame:.zero,configuration:config)
         view.scrollView.isScrollEnabled=false
@@ -298,4 +315,5 @@ private struct CommonsIframeView:UIViewRepresentable {
         return view
     }
     func updateUIView(_ uiView:WKWebView,context:Context) {}
+    static func dismantleUIView(_ uiView:WKWebView,coordinator:Coordinator) { uiView.configuration.userContentController.removeScriptMessageHandler(forName:"videoProgress") }
 }
