@@ -48,6 +48,11 @@ jobs:
           cache: pip
           cache-dependency-path: LuqMind/pyproject.toml
 
+      - name: Install FFmpeg for Qwen media review
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
       - name: Validate gateway configuration
         env:
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
