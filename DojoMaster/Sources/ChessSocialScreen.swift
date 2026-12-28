@@ -86,7 +86,7 @@ struct ChessSocialScreen:View {
                         Text("Friends").font(.title2.bold())
                         HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
-                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendChessInvite(to:f) } } label: { Label("Invite",systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
+                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
                         if !friendStreaks.isEmpty {
                             Divider()
@@ -95,39 +95,39 @@ struct ChessSocialScreen:View {
                         }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     VStack(alignment:.leading,spacing:12) {
-                        Text("Followers & following").font(.title2.bold())
+                        Text(localized("Followers & following","Följare och följer")).font(.title2.bold())
                         HStack {
-                            TextField("Search by username or email",text:$followQuery)
+                            TextField(localized("Search by username or email","Sök efter användarnamn eller e-post"),text:$followQuery)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(12).background(.white,in:RoundedRectangle(cornerRadius:12))
                                 .onChange(of:followQuery) { _, value in Task { await searchUsers(value) } }
                         }
                         ForEach(searchResults){user in
                             HStack { Image(systemName:"person.crop.circle").foregroundStyle(.red);Text(user.name);Spacer()
-                                Button(user.is_following == true ? "Following":"Follow") { Task { await toggleFollow(user) } }
+                                Button(user.is_following == true ? localized("Following","Följer"):localized("Follow","Följ")) { Task { await toggleFollow(user) } }
                                     .buttonStyle(.borderedProminent).tint(user.is_following == true ? .gray:.red)
                             }
                         }
                         HStack {
-                            VStack(alignment:.leading){Text("Followers").font(.caption).foregroundStyle(.secondary);Text("\(followers.count)").font(.title2.bold())}
+                            VStack(alignment:.leading){Text(localized("Followers","Följare")).font(.caption).foregroundStyle(.secondary);Text("\(followers.count)").font(.title2.bold())}
                             Spacer()
-                            VStack(alignment:.trailing){Text("Following").font(.caption).foregroundStyle(.secondary);Text("\(following.count)").font(.title2.bold())}
+                            VStack(alignment:.trailing){Text(localized("Following","Följer")).font(.caption).foregroundStyle(.secondary);Text("\(following.count)").font(.title2.bold())}
                         }
-                        if !followers.isEmpty { Text("Recent followers").font(.headline);ForEach(followers.prefix(8)){u in Text(u.name).font(.subheadline)} }
+                        if !followers.isEmpty { Text(localized("Recent followers","Senaste följare")).font(.headline);ForEach(followers.prefix(8)){u in Text(u.name).font(.subheadline)} }
                         if !following.isEmpty { Text("Following").font(.headline);ForEach(following.prefix(8)){u in Text(u.name).font(.subheadline)} }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     if !invitations.isEmpty {
                         VStack(alignment:.leading,spacing:10) {
-                            Text("Chess invitations").font(.title2.bold())
+                            Text(localized("Chess invitations","Schackinbjudningar")).font(.title2.bold())
                             ForEach(invitations.filter{$0.status == "pending"}){invite in
                                 HStack {
                                     VStack(alignment:.leading,spacing:3) {
-                                        Text(invite.sender_name == "" ? "Chess challenge":invite.sender_name+" challenged you").font(.subheadline.bold())
-                                        Text("Chess game invitation").font(.caption).foregroundStyle(.secondary)
+                                        Text(invite.sender_name == "" ? localized("Chess challenge","Schackutmaning"):invite.sender_name+localized(" challenged you"," utmanade dig")).font(.subheadline.bold())
+                                        Text(localized("Chess game invitation","Inbjudan till schackparti")).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Button("Accept"){Task{await acceptInvite(invite)}}.buttonStyle(.borderedProminent).tint(.red)
-                                    Button("Decline"){Task{await declineInvite(invite)}}.buttonStyle(.bordered)
+                                    Button(localized("Accept","Acceptera")){Task{await acceptInvite(invite)}}.buttonStyle(.borderedProminent).tint(.red)
+                                    Button(localized("Decline","Avböj")){Task{await declineInvite(invite)}}.buttonStyle(.bordered)
                                 }
                             }
                         }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
