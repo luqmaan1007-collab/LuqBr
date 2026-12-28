@@ -12,7 +12,7 @@ The runtime automatically discovers a single model in that folder. If several mo
 
 The current adapter supports text/string inputs, byte-token inputs, OBJ text outputs, and Nx3 point-cloud outputs. Other model contracts require a model-specific adapter; LuqMind reports an unsupported contract instead of silently switching to an API or a procedural mesh. Install the runtime with:
 
-`pip install '.[mesh]'`
+`pip install '.[onnx3d]'`
 
 The generated OBJ is structurally validated, rendered in isolated Blender, visually checked by Qwen-VL, and delivered with a ZIP package. A Qwen pass is required before the result is marked approved.
 
