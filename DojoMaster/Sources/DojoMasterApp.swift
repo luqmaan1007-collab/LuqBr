@@ -142,7 +142,16 @@ enum Curriculum {
     }
 }
 struct Backdrop: View {
-    var body: some View { LinearGradient(colors:[Color(red:1.0,green:0.99,blue:0.99),Color(red:1.0,green:0.92,blue:0.94)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea() }
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        Group {
+            if colorScheme == .dark {
+                LinearGradient(colors:[Color(red:0.08,green:0.035,blue:0.05),Color(red:0.16,green:0.045,blue:0.07),Color(red:0.035,green:0.035,blue:0.045)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            } else {
+                LinearGradient(colors:[Color(red:1.0,green:0.99,blue:0.99),Color(red:1.0,green:0.92,blue:0.94)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            }
+        }.ignoresSafeArea()
+    }
 }
 struct AcademyTabs: View {
     @EnvironmentObject private var store:AcademyStore
@@ -468,6 +477,7 @@ private struct AchievementRow: View {
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore
     @State private var avatarURL=""
+    @AppStorage("learny.darkMode") private var darkMode=false
     @State private var showingAuth=false
     @State private var editingCourses=false
     var body: some View { NavigationStack { ZStack { Backdrop(); Form {
@@ -499,7 +509,7 @@ struct ProfileScreen: View {
             Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.completed.count<3)
         }
         Section("Appearance") {
-            Toggle("Dark mode",isOn:Binding(get:{UserDefaults.standard.bool(forKey:"learny.darkMode")},set:{UserDefaults.standard.set($0,forKey:"learny.darkMode");NotificationCenter.default.post(name:UserDefaults.didChangeNotification,object:nil)}))
+            Toggle("Dark mode",isOn:$darkMode)
         }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
     }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").task { if let profile:LearnyProfileData = await DojoAPI.request("/profile") { avatarURL = profile.avatar_url ?? "" } }.sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
