@@ -11,11 +11,28 @@ import { Chess } from "chess.js";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { z } from "zod";
+import admin from "firebase-admin";
 
 for (const key of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"]) if (!process.env[key]) throw new Error("Missing environment variable: "+key);
 if (process.env.JWT_ACCESS_SECRET.length<32 || process.env.JWT_REFRESH_SECRET.length<32) throw new Error("JWT secrets must be at least 32 characters.");
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="false"?false:{rejectUnauthorized:true}});
 const realtimeClients=new Map();
+let firebaseMessaging=null;
+if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){
+ const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+ if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});
+ firebaseMessaging=admin.messaging();
+}
+async function sendPush(userId,title,body,data={}){
+ if(!firebaseMessaging)return;
+ const found=await pool.query("SELECT token FROM device_push_tokens WHERE user_id=$1",[userId]);
+ const tokens=found.rows.map(row=>row.token);
+ if(!tokens.length)return;
+ const response=await firebaseMessaging.sendEachForMulticast({tokens,notification:{title,body},data:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v)]))});
+ const invalid=response.responses.map((item,index)=>({item,token:tokens[index]})).filter(x=>x.item.error&&["messaging/invalid-registration-token","messaging/registration-token-not-registered"].includes(x.item.error.code)).map(x=>x.token);
+ if(invalid.length)await pool.query("DELETE FROM device_push_tokens WHERE token=ANY($1::text[])",[invalid]);
+}
+
 function broadcastMatch(matchId,payload,players){for(const id of players){for(const socket of realtimeClients.get(id)||[]){if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"match.updated",matchId,...payload}));}}}
 const app=express(); app.use(helmet()); app.use(cors({origin:(process.env.CORS_ORIGIN||"").split(",").filter(Boolean)})); app.use(express.json({limit:"32kb"}));
 const credentials=z.object({email:z.string().email().max(254),password:z.string().min(8).max(128)});
@@ -50,6 +67,11 @@ app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.qu
 app.put("/videos/favorites/:id",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(180).parse(req.params.id);await pool.query("INSERT INTO saved_videos(user_id,video_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);res.status(204).end();}catch(e){next(e);}});
 app.delete("/videos/favorites/:id",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM saved_videos WHERE user_id=$1 AND video_id=$2",[req.user.sub,req.params.id]);res.status(204).end();}catch(e){next(e);}});
 
+app.post("/devices/fcm",auth,async(req,res,next)=>{try{
+ const token=z.string().min(20).max(4096).parse(req.body.token);
+ await pool.query("INSERT INTO device_push_tokens(token,user_id) VALUES($1,$2) ON CONFLICT(token) DO UPDATE SET user_id=EXCLUDED.user_id,updated_at=now()",[token,req.user.sub]);
+ res.json({registered:true});
+}catch(e){next(e);}});
 app.get("/wallet",auth,async(req,res,next)=>{try{
  await pool.query("INSERT INTO jewel_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING",[req.user.sub]);
  const r=await pool.query("SELECT balance FROM jewel_wallets WHERE user_id=$1",[req.user.sub]);res.json({balance:r.rows[0].balance});
