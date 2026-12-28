@@ -65,32 +65,29 @@ struct LanguagePracticeScreen: View {
                         Text("Learn useful phrases, listen to native-language pronunciation and practise everyday conversations.")
                             .foregroundStyle(.secondary)
                         ForEach(languageCourses) { course in
-                            NavigationLink {
-                                ExpandedCourseScreen(course: course)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    HStack {
-                                        Image(systemName: course.icon)
-                                            .font(.title2)
-                                            .foregroundStyle(.red)
-                                        Text(course.title)
-                                            .font(.headline)
+                            VStack(alignment:.leading,spacing:10) {
+                                NavigationLink {
+                                    ExpandedCourseScreen(course:course)
+                                } label: {
+                                    HStack(spacing:12) {
+                                        StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true)
+                                        VStack(alignment:.leading,spacing:4) {
+                                            Text(course.title).font(.headline)
+                                            Text(course.summary).font(.caption).foregroundStyle(.secondary)
+                                        }
                                         Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .foregroundStyle(.tertiary)
+                                        Image(systemName:"chevron.right").foregroundStyle(.tertiary)
+                                    }.padding(14).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16))
+                                }.buttonStyle(.plain)
+                                HStack {
+                                    if let first=TrainingCurriculum.sections(for:course.id).first?.lessons.first {
+                                        VoiceLessonButton(text:first.title+". "+first.description,language:Self.voiceCode(for:course.id))
                                     }
-                                    Text(course.summary)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if let first = TrainingCurriculum.sections(for: course.id).first?.lessons.first {
-                                        VoiceLessonButton(text: first.description, language: Self.voiceCode(for: course.id))
-                                    }
+                                    NavigationLink { LanguageFlashcardsScreen(course:course) } label: {
+                                        Label("Flashcards",systemImage:"rectangle.stack.fill").font(.subheadline.bold()).padding(.horizontal,13).padding(.vertical,9).background(.red.opacity(0.10),in:Capsule())
+                                    }.buttonStyle(.plain).foregroundStyle(.red)
                                 }
-                                .padding(15)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
                             }
-                            .buttonStyle(.plain)
                         }
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Guided conversation practice", systemImage: "bubble.left.and.bubble.right.fill")
@@ -123,6 +120,40 @@ struct LanguagePracticeScreen: View {
         case "arabic": return "ar-SA"
         default: return "en-US"
         }
+    }
+}
+
+struct LanguageFlashcardsScreen:View {
+    let course:Course
+    @State private var index=0
+    @State private var reveal=false
+    private var cards:[TrainingLesson] { TrainingCurriculum.sections(for:course.id).flatMap{$0.lessons} }
+    private var current:TrainingLesson { cards[min(index,max(cards.count-1,0))] }
+    var body:some View {
+        ZStack { Backdrop(); VStack(spacing:20) {
+            HStack { Text(course.title.uppercased()).font(.caption.bold()).tracking(1.5).foregroundStyle(.red);Spacer();Text("\(min(index+1,cards.count))/\(cards.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+            ProgressView(value:Double(index+1),total:Double(max(cards.count,1))).tint(.red)
+            Spacer()
+            VStack(spacing:18) {
+                Text(reveal ? "MEANING" : "SAY THIS").font(.caption.bold()).tracking(2).foregroundStyle(.red)
+                Text(reveal ? current.correctAnswer : current.title.replacingOccurrences(of:"Phrase ",with:""))
+                    .font(.system(size:30,weight:.bold,design:.rounded)).multilineTextAlignment(.center)
+                if reveal { Text(current.description).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                Button(reveal ? "Show phrase" : "Reveal meaning") { withAnimation(.spring()){reveal.toggle()} }
+                    .buttonStyle(.borderedProminent).tint(.red)
+                VoiceLessonButton(text:current.title+". "+current.correctAnswer,language:LanguagePracticeScreen.voiceCode(for:course.id))
+            }
+            .padding(24).frame(maxWidth:.infinity,minHeight:300)
+            .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:26))
+            .overlay(RoundedRectangle(cornerRadius:26).stroke(.red.opacity(0.18),lineWidth:1))
+            Spacer()
+            HStack {
+                Button("Previous") { index=max(0,index-1);reveal=false }.buttonStyle(.bordered).disabled(index==0)
+                Spacer()
+                Button("Next") { index=min(cards.count-1,index+1);reveal=false }.buttonStyle(.borderedProminent).tint(.red).disabled(index>=cards.count-1)
+            }
+        }.padding() }
+        .navigationTitle("Flashcards").navigationBarTitleDisplayMode(.inline)
     }
 }
 
