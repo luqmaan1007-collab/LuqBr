@@ -42,21 +42,21 @@ The URL and API-key database are temporary. The gateway stops when the Actions j
 
 ## Local Qwen partner
 
-LuqMind remains the primary assistant, tool planner, and owner of all tool actions. The optional local Qwen partner is called only when LuqMind produces a malformed tool plan or a response that fails output-quality checks. Qwen does not replace LuqMind's identity, take over tool execution, or silently become the primary model.
+LuqMind remains the primary assistant, tool planner, and owner of all tool actions. The optional local Qwen-VL partner is called only when LuqMind produces a malformed tool plan, a response that fails output-quality checks, or an image needs understanding. Qwen does not replace LuqMind's identity, take over tool execution, or silently become the primary model.
 
-The gateway workflow starts Ollama on the same temporary runner and downloads `qwen2.5:3b`. Configure a local installation with:
+The gateway workflow starts Ollama on the same temporary runner and downloads `qwen2.5vl:3b`. Configure a local installation with:
 
 ```bash
 ollama serve
-ollama pull qwen2.5:3b
+ollama pull qwen2.5vl:3b
 export LUQMIND_QWEN_ENABLED=1
 export LUQMIND_QWEN_URL=http://127.0.0.1:11434
-export LUQMIND_QWEN_MODEL=qwen2.5:3b
+export LUQMIND_QWEN_MODEL=qwen2.5vl:3b
 ```
 
 The Qwen service must be reachable from the LuqMind API process. In the GitHub Actions gateway this is local to the runner, not local to the visitor's browser or personal computer. The temporary gateway and its Qwen process stop when the Actions job ends. Set `LUQMIND_QWEN_ENABLED=0` to disable the partner. Qwen is not used for every reply; it is a fallback and quality-repair partner.
 
-Uploads support files up to 24 MB. If the LuqMind checkpoint is not loaded, the Studio can still store attachments and show extracted text, but it cannot perform a normal chat analysis until the primary LuqMind model is available. Pixel-level image understanding requires a configured vision model; OCR may work without one.
+Uploads support files up to 24 MB. If the LuqMind checkpoint is not loaded, the Studio can still store attachments and show extracted text, but it cannot perform a normal chat analysis until the primary LuqMind model is available. Pixel-level image understanding uses the local Qwen-VL model when it is installed; an external vision endpoint remains an optional fallback.
 
 ## API
 
