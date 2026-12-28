@@ -3,45 +3,17 @@ import Security
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
-import FirebaseMessaging
-import UserNotifications
 import UIKit
 
 private struct LearnyProfileSync: Decodable { let id: String }
-private struct PushTokenResponse:Decodable { let registered:Bool }
 private struct LearnyProfileData: Decodable { let avatar_url: String? }
 struct WalletSpendResponse:Decodable { let balance:Int;let purpose:String;let cost:Int }
 
-final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
-    static let shared = LearnyNotificationDelegate()
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner,.sound,.badge])
-    }
-}
-
-final class LearnyAppDelegate:NSObject,UIApplicationDelegate,MessagingDelegate {
-    func application(_ application:UIApplication,didFinishLaunchingWithOptions launchOptions:[UIApplication.LaunchOptionsKey:Any]? = nil)->Bool {
-        Messaging.messaging().delegate=self
-        UNUserNotificationCenter.current().delegate=LearnyNotificationDelegate.shared
-        return true
-    }
-    func application(_ application:UIApplication,didRegisterForRemoteNotificationsWithDeviceToken deviceToken:Data) {
-        Messaging.messaging().apnsToken=deviceToken
-    }
-    func messaging(_ messaging:Messaging,didReceiveRegistrationToken fcmToken:String?) {
-        guard let token=fcmToken,!token.isEmpty else{return}
-        UserDefaults.standard.set(token,forKey:"learny.fcmToken")
-        Task { let _:PushTokenResponse? = await DojoAPI.request("/devices/fcm",method:"POST",body:["token":token]) }
-    }
-}
-
 @main
 struct LearnyApp: App {
-    @UIApplicationDelegateAdaptor(LearnyAppDelegate.self) private var appDelegate
     @StateObject private var academy = AcademyStore()
     @AppStorage("learny.darkMode") private var darkMode = false
     init() {
-        UNUserNotificationCenter.current().delegate = LearnyNotificationDelegate.shared
         if FirebaseApp.app() == nil, Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil {
             FirebaseApp.configure()
         }
@@ -96,29 +68,6 @@ enum Curriculum {
         UserDefaults.standard.set(true,forKey:"dojo.onboardingComplete")
         UserDefaults.standard.set(true,forKey:"dojo.authOnboardingComplete")
         Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
-    }
-    func scheduleStreakReminder() {
-        UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound,.badge]) { granted,_ in
-            guard granted else { return }
-            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
-            let center=UNUserNotificationCenter.current()
-            center.removePendingNotificationRequests(withIdentifiers:["learny.streak.reminder"])
-            let today=Calendar.current.startOfDay(for:Date())
-            let todayKey=ISO8601DateFormatter().string(from:today)
-            let alreadyStudied=UserDefaults.standard.string(forKey:"learny.lastStudyDate")==todayKey
-            let baseDay=alreadyStudied ? (Calendar.current.date(byAdding:.day,value:1,to:today) ?? today) : today
-            var components=Calendar.current.dateComponents([.year,.month,.day],from:baseDay)
-            components.hour=21;components.minute=0
-            var target=Calendar.current.date(from:components) ?? Date().addingTimeInterval(3600)
-            if target <= Date() { target=Calendar.current.date(byAdding:.day,value:1,to:target) ?? target.addingTimeInterval(86400) }
-            let content=UNMutableNotificationContent()
-            content.title="3 hours left to protect your streak"
-            content.body="Complete a Learny lesson before midnight to keep your streak alive."
-            content.sound = .default
-            let parts=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute],from:target)
-            let trigger=UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
-            center.add(UNNotificationRequest(identifier:"learny.streak.reminder",content:content,trigger:trigger))
-        }
     }
     func loseEnergy() {
         guard energy > 0 else { return }
@@ -195,11 +144,6 @@ enum Curriculum {
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
-        scheduleStreakReminder()
-    }
-    func syncPushToken() {
-        guard let token=UserDefaults.standard.string(forKey:"learny.fcmToken") else{return}
-        Task { let _:PushTokenResponse? = await DojoAPI.request("/devices/fcm",method:"POST",body:["token":token]) }
     }
     func syncWallet() {
         Task {
@@ -261,8 +205,6 @@ struct AcademyTabs: View {
         .onAppear {
             store.checkStreakStatus()
             store.syncWallet()
-            store.syncPushToken()
-            store.scheduleStreakReminder()
             if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
                 store.hasCompletedOnboarding=false
                 UserDefaults.standard.set(false,forKey:"dojo.onboardingComplete")
@@ -639,7 +581,6 @@ struct AuthenticationSheet: View {
             ],merge:true)
             await MainActor.run {
                 store.setAccount(name:displayName,email:result.user.email ?? email)
-                store.syncPushToken()
                 store.syncWallet()
                 store.accountStatus="Firebase account · online features connected"
                 dismiss()
