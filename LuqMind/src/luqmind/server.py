@@ -203,6 +203,11 @@ class Handler(BaseHTTPRequestHandler):
         user_text = next((str(item.get("content", "")) for item in reversed(messages) if item.get("role") == "user"), "")
         language = detect_language(user_text)
         original = str(draft or "").strip()
+        normalized_prompt = re.sub(r"[.!?,\\s]+", " ", user_text.casefold()).strip()
+        greetings = {"hi", "hello", "hey", "hiya", "howdy", "hej", "hallå", "tjena", "hola", "bonjour", "hallo", "ciao"}
+        if normalized_prompt in greetings:
+            greeting = "Hej! Hur kan jag hjälpa dig?" if language == "sv" else "Hi! How can I help?"
+            return greeting, False
         issues = response_issues(user_text, original)
         if not issues:
             return original, False
