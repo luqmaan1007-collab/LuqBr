@@ -105,3 +105,10 @@ CREATE TABLE IF NOT EXISTS jewel_transfers(
 );
 ALTER TABLE user_notifications DROP CONSTRAINT IF EXISTS user_notifications_kind_check;
 ALTER TABLE user_notifications ADD CONSTRAINT user_notifications_kind_check CHECK(kind IN ('friend_request','new_follower','chess_invite','jewel_gift'));
+
+CREATE TABLE IF NOT EXISTS device_push_tokens(
+ token TEXT PRIMARY KEY,
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS device_push_tokens_user ON device_push_tokens(user_id);
