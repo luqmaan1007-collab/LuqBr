@@ -18,6 +18,7 @@ final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelega
 @main
 struct LearnyApp: App {
     @StateObject private var academy = AcademyStore()
+    @AppStorage("learny.darkMode") private var darkMode = false
     init() {
         UNUserNotificationCenter.current().delegate = LearnyNotificationDelegate.shared
         if FirebaseApp.app() == nil, Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil {
@@ -25,7 +26,7 @@ struct LearnyApp: App {
         }
     }
     var body: some Scene {
-        WindowGroup { AcademyTabs().environmentObject(academy).environment(\.locale, Locale(identifier: academy.appLanguage)).preferredColorScheme(.light) }
+        WindowGroup { AcademyTabs().environmentObject(academy).environment(\.locale, Locale(identifier: academy.appLanguage)).preferredColorScheme(darkMode ? .dark : .light) }
     }
 }
 
@@ -47,6 +48,10 @@ enum Curriculum {
 }
 @MainActor final class AcademyStore: ObservableObject {
     @Published var xp = UserDefaults.standard.integer(forKey:"dojo.xp")
+    @Published var energy = UserDefaults.standard.object(forKey:"learny.energy") as? Int ?? 25
+    @Published var jewels = UserDefaults.standard.integer(forKey:"learny.jewels")
+    @Published var doubleXPUntil = UserDefaults.standard.double(forKey:"learny.doubleXPUntil")
+    @Published var lastStudyDate = UserDefaults.standard.string(forKey:"learny.lastStudyDate") ?? ""
     @Published var completed = Set(UserDefaults.standard.stringArray(forKey:"dojo.completed") ?? [])
     @Published var favorites = Set(UserDefaults.standard.stringArray(forKey:"dojo.favorites") ?? [])
     @Published var streak = UserDefaults.standard.integer(forKey:"dojo.streak")
@@ -67,11 +72,53 @@ enum Curriculum {
         UserDefaults.standard.set(true,forKey:"dojo.authOnboardingComplete")
         Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
     }
+    func loseEnergy() {
+        guard energy > 0 else { return }
+        energy -= 1
+        UserDefaults.standard.set(energy,forKey:"learny.energy")
+    }
+    func refillEnergy() {
+        guard jewels >= 20, energy < 25 else { return }
+        jewels -= 20; energy = min(25,energy+5)
+        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
+        UserDefaults.standard.set(energy,forKey:"learny.energy")
+    }
+    func restoreStreakWithJewels() {
+        guard jewels >= 100 else { return }
+        jewels -= 100; streak = max(1,streak)
+        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
+        UserDefaults.standard.set(streak,forKey:"dojo.streak")
+    }
+    func restoreStreakWithLessons() {
+        guard completed.count >= 3 else { return }
+        streak = max(1,streak)
+        UserDefaults.standard.set(streak,forKey:"dojo.streak")
+    }
+    func activateDoubleXP() {
+        guard jewels >= 50 else { return }
+        jewels -= 50
+        doubleXPUntil = Date().addingTimeInterval(1800).timeIntervalSince1970
+        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
+        UserDefaults.standard.set(doubleXPUntil,forKey:"learny.doubleXPUntil")
+    }
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
-        xp += 25; streak = max(streak,1)
+        let today=Calendar.current.startOfDay(for:Date())
+        let todayKey=ISO8601DateFormatter().string(from:today)
+        let yesterday=Calendar.current.date(byAdding:.day,value:-1,to:today)!
+        let yesterdayKey=ISO8601DateFormatter().string(from:yesterday)
+        if lastStudyDate == yesterdayKey { streak += 1 } else if lastStudyDate != todayKey { streak = max(streak,1) }
+        lastStudyDate=todayKey
+        let multiplier = Date().timeIntervalSince1970 < doubleXPUntil ? 2 : 1
+        xp += 25*multiplier
+        jewels += 10
+        energy = min(25,energy+1)
+        UserDefaults.standard.set(lastStudyDate,forKey:"learny.lastStudyDate")
+        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
+        UserDefaults.standard.set(energy,forKey:"learny.energy")
         Task { let _:ProgressSyncResult? = await DojoAPI.request("/progress/complete",method:"POST",body:["lessonId":id]) }
         UserDefaults.standard.set(xp,forKey:"dojo.xp")
+        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
         if let user = Auth.auth().currentUser {
@@ -439,7 +486,19 @@ struct ProfileScreen: View {
             ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in HStack(spacing:10){StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true);Text(course.title).font(.subheadline)}}
             Button("Change my courses"){editingCourses=true}.foregroundStyle(.red)
         }
-        Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
+        Section("Training rewards") {
+            LabeledContent("Experience",value:"\(store.xp) XP")
+            LabeledContent("Energy",value:"\(store.energy)/25")
+            LabeledContent("Jewels",value:"💎 \(store.jewels)")
+            LabeledContent("Completed lessons",value:"\(store.completed.count)")
+            Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.jewels<20 || store.energy>=25)
+            Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(store.jewels<50)
+            Button("Restore streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.jewels<100)
+            Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.completed.count<3)
+        }
+        Section("Appearance") {
+            Toggle("Dark mode",isOn:Binding(get:{UserDefaults.standard.bool(forKey:"learny.darkMode")},set:{UserDefaults.standard.set($0,forKey:"learny.darkMode");NotificationCenter.default.post(name:UserDefaults.didChangeNotification,object:nil)}))
+        }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
     }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").task { if let profile:LearnyProfileData = await DojoAPI.request("/profile") { avatarURL = profile.avatar_url ?? "" } }.sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
 }
