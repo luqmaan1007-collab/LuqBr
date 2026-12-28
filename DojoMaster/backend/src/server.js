@@ -54,6 +54,14 @@ app.get("/wallet",auth,async(req,res,next)=>{try{
  await pool.query("INSERT INTO jewel_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING",[req.user.sub]);
  const r=await pool.query("SELECT balance FROM jewel_wallets WHERE user_id=$1",[req.user.sub]);res.json({balance:r.rows[0].balance});
 }catch(e){next(e);}});
+app.post("/wallet/spend",auth,async(req,res,next)=>{try{
+ const purpose=z.enum(["energy_refill","double_xp","streak_restore"]).parse(req.body.purpose);
+ const costs={energy_refill:20,double_xp:50,streak_restore:100};
+ await pool.query("INSERT INTO jewel_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING",[req.user.sub]);
+ const r=await pool.query("UPDATE jewel_wallets SET balance=balance-$2,updated_at=now() WHERE user_id=$1 AND balance >= $2 RETURNING balance",[req.user.sub,costs[purpose]]);
+ if(!r.rowCount)return res.status(400).json({error:"Not enough jewels"});
+ res.json({balance:r.rows[0].balance,purpose,cost:costs[purpose]});
+}catch(e){next(e);}});
 app.post("/wallet/gift",auth,async(req,res,next)=>{const client=await pool.connect();try{
  const input=z.object({friendId:z.string().uuid(),amount:z.number().int().min(1).max(1000)}).parse(req.body);
  await client.query("BEGIN");
