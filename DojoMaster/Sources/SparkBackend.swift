@@ -64,9 +64,13 @@ enum SparkBackend {
             case ("GET", "/profile"):
                 let snap = try await db.collection("users").document(uid).getDocument()
                 let d = snap.data() ?? [:]
+                let followers = try await db.collection("follows").whereField("followedId", isEqualTo: uid).getDocuments()
+                let a = try await db.collection("friendships").whereField("userA", isEqualTo: uid).getDocuments()
+                let b = try await db.collection("friendships").whereField("userB", isEqualTo: uid).getDocuments()
                 value = ["id": uid, "name": d["displayName"] as? String ?? Auth.auth().currentUser?.displayName ?? "Learny member",
                          "email": Auth.auth().currentUser?.email ?? "", "avatar_url": d["avatarUrl"] ?? NSNull(),
-                         "course_ids": d["courseIds"] ?? [], "followers_count": 0, "friends_count": 0]
+                         "course_ids": d["courseIds"] ?? [], "followers_count": followers.documents.count,
+                         "friends_count": a.documents.count + b.documents.count]
             case ("PUT", "/profile"):
                 var data: [String: Any] = ["email": Auth.auth().currentUser?.email ?? "", "updatedAt": FieldValue.serverTimestamp()]
                 if let ids = body?["courseIds"] as? [String] { data["courseIds"] = ids }
@@ -164,8 +168,12 @@ enum SparkBackend {
                     let friendshipId = [uid, doc.documentID].sorted().joined(separator: "__")
                     let friend = try await db.collection("friendships").document(friendshipId).getDocument()
                     let sent = try await db.collection("friendRequests").document(uid + "__" + doc.documentID).getDocument()
+                    let followers = try await db.collection("follows").whereField("followedId", isEqualTo: doc.documentID).getDocuments()
+                    let friendsA = try await db.collection("friendships").whereField("userA", isEqualTo: doc.documentID).getDocuments()
+                    let friendsB = try await db.collection("friendships").whereField("userB", isEqualTo: doc.documentID).getDocuments()
                     users.append(["id": doc.documentID, "name": doc.data()["displayName"] as? String ?? "Learny member",
                                   "avatar_url": doc.data()["avatarUrl"] ?? NSNull(), "course_ids": doc.data()["courseIds"] ?? [],
+                                  "followers_count": followers.documents.count, "friends_count": friendsA.documents.count + friendsB.documents.count,
                                   "is_following": follow.exists,
                                   "is_friend": friend.exists, "friend_request_sent": sent.data()?["status"] as? String == "pending"])
                 }
