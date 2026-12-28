@@ -64,7 +64,7 @@ struct ChessSocialScreen:View {
                     VStack(alignment:.leading,spacing:8) {
                         HStack { Image(systemName:"crown.fill").foregroundStyle(.red);Text("CHESS ARENA").font(.caption.bold()).tracking(1.8).foregroundStyle(.red) }
                         Text("Play the world.").font(.largeTitle.bold())
-                        Text("Rated 1v1 matches, friends and global rankings.").foregroundStyle(.secondary)
+                        Text("Friends and ratings sync on Spark. Secure global matchmaking and live move validation need a trusted server, so rated games are paused.").foregroundStyle(.secondary)
                         NavigationLink { AdaptiveChessTrainingScreen() } label: { Label("ELO-adaptive lessons",systemImage:"brain.head.profile").font(.subheadline.bold()).frame(maxWidth:.infinity).padding(12).background(.red.opacity(0.10),in:RoundedRectangle(cornerRadius:12)) }.buttonStyle(.plain).foregroundStyle(.red)
                         HStack(spacing:12) {
                             metric("ELO","\(rating?.rating ?? 1000)")
@@ -72,9 +72,9 @@ struct ChessSocialScreen:View {
                             metric("GAMES","\(rating?.games ?? 0)")
                         }
                         Button { Task { await findMatch() } } label: {
-                            HStack { if searching { ProgressView().tint(.white) };Text(searching ? "Finding opponent…":"Find global match");Spacer();Image(systemName:"globe") }
+                            HStack { if searching { ProgressView().tint(.white) };Text("Global matchmaking paused on Spark");Spacer();Image(systemName:"globe") }
                                 .font(.headline).foregroundStyle(.white).padding(16).frame(maxWidth:.infinity).background(.red,in:RoundedRectangle(cornerRadius:15))
-                        }.disabled(searching || Auth.auth().currentUser == nil)
+                        }.disabled(true)
                         if searching { Button("Cancel matchmaking"){Task{await cancelQueue()}}.font(.footnote.bold()).foregroundStyle(.red) }
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(.red.opacity(0.16),lineWidth:1))
@@ -82,7 +82,7 @@ struct ChessSocialScreen:View {
                         Text("Friends").font(.title2.bold())
                         HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
-                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendJewels(to:f,amount:10) } } label: { Label("Gift 10 💎",systemImage:"gift.fill") }.font(.caption).buttonStyle(.bordered).tint(.pink);Button { Task { await sendJewels(to:f,amount:100) } } label: { Label("Streak help 100 💎",systemImage:"flame.fill") }.font(.caption).buttonStyle(.bordered).tint(.orange);Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
+                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendJewels(to:f,amount:10) } } label: { Label("Gift 10 💎",systemImage:"gift.fill") }.font(.caption).buttonStyle(.bordered).tint(.pink);Button { Task { await sendJewels(to:f,amount:100) } } label: { Label("Streak help 100 💎",systemImage:"flame.fill") }.font(.caption).buttonStyle(.bordered).tint(.orange);Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red).disabled(true) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
                         if !friendStreaks.isEmpty {
                             Divider()
