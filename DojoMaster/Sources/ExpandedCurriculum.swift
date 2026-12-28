@@ -4,6 +4,32 @@ import WebKit
 struct TrainingLesson: Codable, Identifiable {
  let id:String; let title:String; let description:String; let question:String
  let options:[String]; let correctAnswer:String; let videoQuery:String
+ var quizQuestions:[TrainingQuizQuestion] { TrainingQuizQuestion.build(for:self) }
+}
+struct TrainingQuizQuestion: Identifiable {
+ let id:Int;let prompt:String;let options:[String];let answer:String
+ static func build(for lesson:TrainingLesson)->[TrainingQuizQuestion] {
+  let first=TrainingQuizQuestion(id:0,prompt:lesson.question,options:lesson.options,answer:lesson.correctAnswer)
+  let prompts:[(String,String,[String])]=[
+   ("Which evidence best shows that you understood \(lesson.title.lowercased())?","You can explain the key idea and apply it in a new situation",["You only remember the heading","You can repeat the video title","You guessed once"]),
+   ("A demonstration looks different from your current attempt. What is the best next step?","Pause, compare the key steps and ask a qualified instructor when needed",["Copy it at full speed immediately","Ignore the difference","Practise through pain"]),
+   ("Which practice method best builds reliable recall?","Retrieve the idea from memory, check it and practise again later",["Re-read passively once","Skip review","Only practise when tested"]),
+   ("You make the same mistake twice. What should you do?","Identify the cause, correct one detail and retry carefully",["Increase speed without a plan","Hide the mistake","Repeat unchanged forever"]),
+   ("Which feedback is most useful?","Specific feedback tied to an observable action",["You are just bad at it","No feedback at all","Only a score without explanation"]),
+   ("How should difficulty increase?","After the basics are consistent, add one challenge at a time",["Start at maximum difficulty","Change every variable at once","Ignore the fundamentals"]),
+   ("What is the best way to check a source or instruction?","Compare it with trusted, qualified references",["Trust the first random clip","Assume every post is correct","Ignore safety guidance"]),
+   ("When should you stop a physical drill?","If you feel pain, dizziness or unsafe pressure",["Only after finishing every repetition","Never stop","When someone records you"]),
+   ("What makes a useful practice goal?","A clear, measurable action you can review",["Something vague and unmeasurable","Only a high score","Doing everything at once"]),
+   ("How can you tell whether progress is real?","Repeat the skill later without relying on hints",["Only count time spent watching","Count guesses as mastery","Skip the review"]),
+   ("What should you do before trying a more advanced variation?","Show consistent control of the prerequisite skill",["Skip prerequisites","Add speed and force first","Ignore technique"]),
+   ("Which review strategy helps long-term learning?","Space short reviews across several days",["Cram once and never revisit","Avoid recall","Only watch passively"]),
+   ("You are unsure why an answer is wrong. What should you do?","Read the explanation, compare choices and retry after understanding",["Tap randomly until correct","Close the lesson","Memorise the letter only"]),
+   ("What is the safest way to use video instruction?","Watch the full demonstration, check context and practise within your level",["Assume a clip replaces coaching","Copy dangerous moves alone","Skip the setup"]),
+   ("Which habit helps transfer learning to a new situation?","Explain the principle and adapt it to a different example",["Memorise one exact screen","Avoid variation","Guess without reasoning"]),
+   ("What should you prioritise when speed conflicts with accuracy?","Keep control and accuracy, then build speed gradually",["Speed at any cost","Force over form","Ignore mistakes"])
+  ]
+  return [first]+prompts.enumerated().map { index,item in TrainingQuizQuestion(id:index+1,prompt:item.0,options:[item.1]+item.2,answer:item.1) }
+ }
 }
 struct TrainingSection: Codable, Identifiable {
  let id:String; let courseId:String; let courseTitle:String; let level:String; let title:String; let lessons:[TrainingLesson]
@@ -53,15 +79,18 @@ struct ExpandedLessonScreen:View {
  @Environment(\.dismiss) private var dismiss
  let course:Course; let section:TrainingSection; let lesson:TrainingLesson
  @StateObject private var lessonVideos=OpenLicensedVideoLibrary()
- @State private var selected=""; @State private var hearts=3; @State private var completed=false; @State private var feedback=""
+ @State private var selected=""; @State private var questionIndex=0; @State private var completed=false; @State private var feedback=""
+ private var questions:[TrainingQuizQuestion]{lesson.quizQuestions}
+ private var current:TrainingQuizQuestion{questions[min(questionIndex,questions.count-1)]}
  private var nextLesson:TrainingLesson? { guard let index=section.lessons.firstIndex(where:{$0.id==lesson.id}),index+1<section.lessons.count else{return nil};return section.lessons[index+1] }
  var body:some View {
   ZStack{Backdrop();ScrollView{
    VStack(alignment:.leading,spacing:18){
-    HStack{Label(section.level,systemImage:"figure.martial.arts").foregroundStyle(course.tint);Spacer();Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink);Text("+25 XP").bold().foregroundStyle(.red)}.font(.caption)
-    ProgressView(value:Double(section.lessons.firstIndex(where:{$0.id==lesson.id}) ?? 0)+1,total:Double(section.lessons.count)).tint(course.tint)
+    HStack{Label(section.level,systemImage:"figure.martial.arts").foregroundStyle(course.tint);Spacer();Label("\(store.energy)/25",systemImage:"bolt.fill").foregroundStyle(.orange);Text("+25 XP · +10 💎").bold().foregroundStyle(.red)}.font(.caption)
+    ProgressView(value:Double(questionIndex),total:Double(questions.count)).tint(course.tint)
+    Text("QUESTION \(min(questionIndex+1,17)) OF 17").font(.caption.bold()).tracking(1).foregroundStyle(.secondary)
     Text(section.title).font(.caption).foregroundStyle(.secondary);Text(lesson.title).font(.largeTitle.bold());Text(lesson.description).lineSpacing(5)
-    VoiceLessonButton(text:lesson.title+". "+lesson.description+". "+lesson.question,language:LanguagePracticeScreen.voiceCode(for:course.id))
+    VoiceLessonButton(text:lesson.title+". "+lesson.description+". "+current.prompt,language:LanguagePracticeScreen.voiceCode(for:course.id))
     VStack(alignment:.leading,spacing:10) {
      Button { Task { await lessonVideos.search(topic:lesson.videoQuery.isEmpty ? course.title+" training tutorial" : lesson.videoQuery) } } label: {
       Label(lessonVideos.isLoading ? "Finding in-app videos…" : "Watch videos in app",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))
@@ -69,31 +98,31 @@ struct ExpandedLessonScreen:View {
      if lessonVideos.isLoading { ProgressView("Searching Wikimedia Commons…").tint(.red) }
      if let error=lessonVideos.errorMessage { Text(error).font(.caption).foregroundStyle(.secondary) }
      ForEach(lessonVideos.videos.prefix(3)) { video in
-      NavigationLink { CommonsVideoPlayer(video:video) } label: {
-       HStack(spacing:10) { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.red); VStack(alignment:.leading,spacing:3){Text(video.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2);Text(video.licenseName).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) }
+      NavigationLink { CommonsVideoPlayer(video:video,onWatched:{store.markVideoWatched(video.id)}) } label: {
+       HStack(spacing:10) { Image(systemName:store.watchedVideos.contains(video.id) ? "checkmark.circle.fill":"play.circle.fill").font(.title2).foregroundStyle(.red); VStack(alignment:.leading,spacing:3){Text(video.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2);Text(store.watchedVideos.contains(video.id) ? "Watched to 90% · "+video.licenseName : "Not watched yet · "+video.licenseName).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) }
         .padding(11).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
       }.buttonStyle(.plain)
      }
     }
-    VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(lesson.question).font(.headline)
-     ForEach(lesson.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:Color.red.opacity(0.22),lineWidth:selected==option ? 2:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id))}
+    VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(current.prompt).font(.headline)
+     ForEach(current.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:Color.red.opacity(0.22),lineWidth:selected==option ? 2:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id) || store.energy==0)}
     }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:17))
     if !feedback.isEmpty{Text(feedback).font(.subheadline).foregroundStyle(feedback.hasPrefix("Correct") ? .green:.pink)}
-    if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green);if let next=nextLesson{NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(14)}.buttonStyle(.borderedProminent).tint(.red)}else{Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red)}}
-    else if !feedback.isEmpty {
-        HStack(spacing:12) {
-            Button("Try again"){feedback=""}.buttonStyle(.bordered).tint(.red)
-            if let next=nextLesson { NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(12)}.buttonStyle(.borderedProminent).tint(.red) }
-            else { Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red) }
-        }
+    if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP · 10 jewels",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green);if let next=nextLesson{NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(14)}.buttonStyle(.borderedProminent).tint(.red)}else{Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red)}}
+    else if store.energy==0 {
+      Text("You are out of energy. Restore 5 energy for 20 jewels, or come back later.").foregroundStyle(.secondary)
+      Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.buttonStyle(.borderedProminent).tint(.red).disabled(store.jewels<20)
     }
-    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. You can retry later or continue.":"Not quite. Choose another answer or continue to the next lesson."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
+    else if !feedback.isEmpty {
+      Button("Continue to next question"){questionIndex += 1;selected="";feedback=""}.buttonStyle(.borderedProminent).tint(.red)
+    }
+    else{Button(questionIndex==16 ? "Finish lesson":"Check answer"){guard !selected.isEmpty else{return};if selected==current.answer{if questionIndex==16{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Lesson complete."}else{questionIndex += 1;selected="";feedback="Correct! Keep going."}}else{store.loseEnergy();selected="";feedback="Not quite. Energy −1. Review the explanation and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)}
+    Button("Skip video and return to lesson"){feedback="Video not watched. You can continue without it; video watching is optional."}.font(.caption).foregroundStyle(.secondary)
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
   }}.navigationBarTitleDisplayMode(.inline)
  }
 }
-
 private struct VideoGroup: Identifiable {
  let title:String
  let icon:String
