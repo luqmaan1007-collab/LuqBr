@@ -125,7 +125,7 @@ jobs:
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
           LUQMIND_QWEN_MODEL: qwen2.5vl:3b
-          LUQMIND_QWEN_REVIEW_TIMEOUT: "6"
+          LUQMIND_QWEN_REVIEW_TIMEOUT: "45"
           LUQMIND_MODEL_LIBRARY: ~/.luqmind/models
           LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
@@ -247,7 +247,7 @@ jobs:
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
           LUQMIND_QWEN_MODEL: qwen2.5vl:3b
-          LUQMIND_QWEN_REVIEW_TIMEOUT: "6"
+          LUQMIND_QWEN_REVIEW_TIMEOUT: "45"
           LUQMIND_MODEL_LIBRARY: ~/.luqmind/models
           LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
