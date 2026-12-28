@@ -67,7 +67,14 @@ struct ExpandedLessonScreen:View {
     }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:17))
     if !feedback.isEmpty{Text(feedback).font(.subheadline).foregroundStyle(feedback.hasPrefix("Correct") ? .green:.pink)}
     if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green);if let next=nextLesson{NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(14)}.buttonStyle(.borderedProminent).tint(.red)}else{Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red)}}
-    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. Review before trying again.":"Not quite. Choose another answer and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
+    else if !feedback.isEmpty {
+        HStack(spacing:12) {
+            Button("Try again"){feedback=""}.buttonStyle(.bordered).tint(.red)
+            if let next=nextLesson { NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(12)}.buttonStyle(.borderedProminent).tint(.red) }
+            else { Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red) }
+        }
+    }
+    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. You can retry later or continue.":"Not quite. Choose another answer or continue to the next lesson."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
   }}.navigationBarTitleDisplayMode(.inline)
