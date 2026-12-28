@@ -21,7 +21,7 @@ final class TechniqueCoachModel: ObservableObject {
         lidarAvailable = ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) || ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
         let granted = await AVCaptureDevice.requestAccess(for: .video)
         guard granted else { instruction = "Enable camera access in Settings → Learny → Camera."; return }
-        queue.async { [weak self] in self?.configureAndStart() }
+        Task { @MainActor [weak self] in self?.configureAndStart() }
     }
 
     private func configureAndStart() {
@@ -44,7 +44,7 @@ final class TechniqueCoachModel: ObservableObject {
         Task { @MainActor in cameraReady = true; poseQuality = "Camera ready · analysing movement" }
     }
 
-    func stop() { queue.async { if self.session.isRunning { self.session.stopRunning() } } }
+    func stop() { if session.isRunning { session.stopRunning() } }
 }
 
 extension TechniqueCoachModel: AVCaptureVideoDataOutputSampleBufferDelegate {
