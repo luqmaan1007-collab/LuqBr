@@ -54,3 +54,27 @@ Guided language lessons include phrases and listening practice. A live generativ
 ## Chess learning
 
 Chess Academy includes ELO-banded adaptive lesson recommendations. The training rating follows the online rating when available and can be adjusted in the training screen. A full chess-engine opponent with ELO-calibrated live games is not yet included; online matchmaking remains a separate backend feature.
+
+
+## Deploy Firebase Firestore rules from Terminal
+
+Run these commands from the repository root (the folder containing `firebase.json`):
+
+```sh
+npm install -g firebase-tools
+firebase login
+firebase projects:list
+firebase use --add
+```
+
+When prompted, select project `studio-1878630589-818dd` and give it the alias `learny`. Then deploy the repository's rules:
+
+```sh
+firebase deploy --only firestore:rules
+```
+
+Before deploying, create the Cloud Firestore database in Firebase Console → Firestore Database → Create database, and enable Email/Password in Authentication → Sign-in method. The deploy command publishes `firestore.rules`; it does not deploy the iOS app or create AI services.
+
+## Global chess matchmaking deployment
+
+The chess queue now selects the closest ELO opponent worldwide. It starts at ±100 ELO and expands by 50 every 10 seconds up to ±300, considering both players' wait times. To make this global for real players, deploy `backend` as one public HTTPS service with one shared PostgreSQL database, then add its public origin as the GitHub Actions secret `DOJOMASTER_API_URL`. Without that public service and secret, the app cannot connect players across devices or countries.
