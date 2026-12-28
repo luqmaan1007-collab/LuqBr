@@ -178,10 +178,6 @@ enum SparkBackend {
                                   "is_friend": friend.exists, "friend_request_sent": sent.data()?["status"] as? String == "pending"])
                 }
                 value = ["users": users]
-            case ("POST", "/devices/fcm"):
-                guard let token = body?["token"] as? String, token.count >= 20, token.count <= 4096 else { return nil }
-                try await db.collection("users").document(uid).collection("devices").document("primary").setData(["token": token, "updatedAt": FieldValue.serverTimestamp()], merge: true)
-                value = ["registered": true]
             case ("GET", "/notifications"):
                 let snap = try await db.collection("users").document(uid).collection("notifications").order(by: "createdAt", descending: true).limit(to: 100).getDocuments()
                 let notes: [[String: Any]] = snap.documents.map { doc in
