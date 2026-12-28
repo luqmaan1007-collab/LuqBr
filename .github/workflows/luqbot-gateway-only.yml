@@ -82,7 +82,7 @@ jobs:
             echo "Local Ollama service did not become ready." >&2
             exit 1
           fi
-          ollama pull qwen2.5:3b
+          ollama pull qwen2.5vl:3b
           ollama list
       - name: Restore newest independently trained LuqMind checkpoint
         env:
@@ -110,7 +110,7 @@ jobs:
           LUQMIND_CHAT_MODEL: ${{ secrets.LUQMIND_CHAT_MODEL }}
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
-          LUQMIND_QWEN_MODEL: qwen2.5:3b
+          LUQMIND_QWEN_MODEL: qwen2.5vl:3b
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
@@ -162,7 +162,7 @@ jobs:
                 echo
                 echo "**Health check:** [$GATEWAY_URL/health]($GATEWAY_URL/health)"
                 echo
-                echo "Checkpoint: restored from the latest saved release. Local Qwen partner: qwen2.5:3b via Ollama. No training was run."
+                echo "Checkpoint: restored from the latest saved release. Local Qwen partner: qwen2.5vl:3b via Ollama. No training was run."
                 echo
                 echo "This temporary endpoint stops when this Actions job ends."
               } | tee -a "$GITHUB_STEP_SUMMARY"
