@@ -285,9 +285,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         if runtime not in images:
             raise ValueError("Choose a supported Docker runtime: python, node, rust or go.")
         image = os.getenv("LUQMIND_DOCKER_IMAGE" if runtime == "python" else "LUQMIND_" + runtime.upper() + "_DOCKER_IMAGE", images[runtime])
-        docker_command = ["docker", "run", "--rm", "--network", "none", "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()) + ":" + str(os.getgid()), "-v", str(root) + ":/workspace:rw", "-w", "/workspace", image, "sh", "-lc", command]
+        docker_command = ["docker", "run", "--rm", "--network", "none", "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()) + ":" + str(os.getgid()), "-e", "HOME=/tmp", "-e", "TMPDIR=/tmp", "-v", str(root) + ":/workspace:rw", "-w", "/workspace", image, "sh", "-lc", command]
         try:
-            run = subprocess.run(docker_command, capture_output=True, text=True, timeout=120, check=False)
+            run = subprocess.run(docker_command, capture_output=True, text=True, timeout=120, check=False, env={"PATH": os.getenv("PATH", ""), "LANG": "C.UTF-8", "HOME": os.getenv("HOME", "/tmp")})
         except FileNotFoundError:
             raise RuntimeError("Docker is not installed or the Docker daemon is unavailable on this gateway.") from None
         except subprocess.TimeoutExpired:
