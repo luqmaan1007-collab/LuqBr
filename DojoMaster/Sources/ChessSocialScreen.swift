@@ -133,7 +133,7 @@ struct ChessSocialScreen:View {
                         if !followers.isEmpty { Text(localized("Recent followers","Senaste följare")).font(.headline);ForEach(followers.prefix(8)){u in Text(u.name).font(.subheadline)} }
                         if !following.isEmpty { Text("Following").font(.headline);ForEach(following.prefix(8)){u in Text(u.name).font(.subheadline)} }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
-                    if !invitations.isEmpty {
+                    if !invitations.isEmpty || !notifications.isEmpty {
                         VStack(alignment:.leading,spacing:10) {
                             Text(localized("Notifications","Aviseringar") + (unreadNotifications > 0 ? " · \(unreadNotifications)" : "")).font(.title2.bold())
                             ForEach(notifications){note in HStack(alignment:.top,spacing:10){if let raw=note.actor_avatar,let url=URL(string:raw){AsyncImage(url:url){$0.resizable().scaledToFill()}placeholder:{Image(systemName:"person.circle.fill")}.frame(width:36,height:36).clipShape(Circle())}else{Image(systemName:"bell.badge.fill").foregroundStyle(.red)};VStack(alignment:.leading,spacing:3){Text(note.title).font(.subheadline.bold());Text(note.actor_name+" "+note.body).font(.caption).foregroundStyle(.secondary)};Spacer();if note.read_at == nil { Circle().fill(.red).frame(width:7,height:7) }}.contentShape(Rectangle()).onTapGesture{Task{await markNotificationRead(note)}} }
@@ -184,7 +184,20 @@ struct ChessSocialScreen:View {
     }
     private func refreshNotifications() async {
         guard let result:NotificationsResponse=await DojoAPI.request("/notifications") else{return}
-        notifications=result.notifications;unreadNotifications=result.unread_count
+        let previous=Set(UserDefaults.standard.stringArray(forKey:"learny.seenNotifications") ?? [])
+        let current=Set(result.notifications.map{$0.id})
+        if notificationsPermission {
+            for note in result.notifications where !previous.contains(note.id) {
+                let content=UNMutableNotificationContent()
+                content.title=note.title
+                content.body=note.actor_name+" "+note.body
+                content.sound = .default
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:note.id,content:content,trigger:nil))
+            }
+        }
+        UserDefaults.standard.set(Array(current),forKey:"learny.seenNotifications")
+        notifications=result.notifications
+        unreadNotifications=result.unread_count
     }
     private func markNotificationRead(_ note:LearnyNotification) async {
         struct ReadResult:Decodable { let read:Bool }
