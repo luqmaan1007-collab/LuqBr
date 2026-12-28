@@ -123,10 +123,10 @@ struct HomeScreen: View {
                 Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.red)
                 Text("Ready to train, \(store.learner)?").font(.largeTitle.bold())
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
-                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.red); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Color.red.opacity(0.10),lineWidth:1))
+                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:Double(max(TrainingCurriculum.sections.reduce(0){$0+$1.lessons.count},1))).tint(.red); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Color.red.opacity(0.10),lineWidth:1))
                 Text("Continue learning").font(.title2.bold())
                 ForEach(Curriculum.courses.filter { store.selectedCourseIDs.contains($0.id) }.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
-                NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.red)
+                NavigationLink("Explore all courses") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.red)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
     private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:15)).overlay(RoundedRectangle(cornerRadius:15).stroke(Color.red.opacity(0.10),lineWidth:1)) }
@@ -141,7 +141,7 @@ struct LearnScreen: View {
             ZStack { Backdrop(); ScrollView {
                 VStack(alignment:.leading,spacing:14) {
                     HStack { Text("Your courses").font(.largeTitle.bold()); Spacer(); Button("Edit"){editingCourses=true}.font(.subheadline.bold()).foregroundStyle(.red) }
-                    Text("Your selected martial arts. Add or remove courses whenever you want.").foregroundStyle(.secondary)
+                    Text("Your selected courses. Add or remove courses whenever you want.").foregroundStyle(.secondary)
                     if visibleCourses.isEmpty {
                         ContentUnavailableView("No courses selected",systemImage:"figure.martial.arts")
                         Button("Choose courses"){editingCourses=true}.buttonStyle(.borderedProminent).tint(.red)
