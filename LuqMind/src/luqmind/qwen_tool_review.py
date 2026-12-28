@@ -1,5 +1,6 @@
 import base64
 import json
+import mimetypes
 import os
 import shutil
 import subprocess
@@ -72,7 +73,7 @@ def _visual_media_reviews(result):
             try:
                 encoded = base64.b64encode(image_path.read_bytes()).decode("ascii")
                 prompt = "Privately review this generated " + scope + " for visible defects and whether it appears consistent with the structured tool result. Do not infer motion from one frame or audio semantics from a spectrogram. Return concise findings only. Tool result: " + json.dumps(_safe_summary(result), ensure_ascii=False)[:2500]
-                review = qwen_vision(encoded, "image/png", prompt)
+                review = qwen_vision(encoded, mimetypes.guess_type(str(image_path))[0] or "image/png", prompt)
                 reviews.append({"filename": filename, "status": "reviewed", "scope": scope, "reviewer": review.get("model"), "findings": review.get("text", "")[:1800]})
             except Exception as exc:
                 reviews.append({"filename": filename, "status": "unavailable", "scope": scope, "reason": str(exc)[:800]})
