@@ -442,7 +442,7 @@ struct AuthenticationSheet: View {
                 result = try await Auth.auth().signIn(withEmail:email.trimmingCharacters(in:.whitespacesAndNewlines),password:password)
             }
             let displayName = result.user.displayName ?? name
-            try await Firestore.firestore().collection("users").document(result.user.uid).setData([
+            try? await Firestore.firestore().collection("users").document(result.user.uid).setData([
                 "displayName":displayName,
                 "email":result.user.email ?? email,
                 "updatedAt":FieldValue.serverTimestamp()
