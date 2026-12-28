@@ -182,6 +182,18 @@ jobs:
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
+          LUQMIND_IMAGE_URL: ${{ secrets.LUQMIND_IMAGE_URL }}
+          LUQMIND_IMAGE_API_KEY: ${{ secrets.LUQMIND_IMAGE_API_KEY }}
+          LUQMIND_IMAGE_MODEL: ${{ secrets.LUQMIND_IMAGE_MODEL }}
+          LUQMIND_VIDEO_URL: ${{ secrets.LUQMIND_VIDEO_URL }}
+          LUQMIND_VIDEO_API_KEY: ${{ secrets.LUQMIND_VIDEO_API_KEY }}
+          LUQMIND_VIDEO_MODEL: ${{ secrets.LUQMIND_VIDEO_MODEL }}
+          LUQMIND_AUDIO_URL: ${{ secrets.LUQMIND_AUDIO_URL }}
+          LUQMIND_AUDIO_API_KEY: ${{ secrets.LUQMIND_AUDIO_API_KEY }}
+          LUQMIND_AUDIO_MODEL: ${{ secrets.LUQMIND_AUDIO_MODEL }}
+          LUQMIND_THREE_D_URL: ${{ secrets.LUQMIND_THREE_D_URL }}
+          LUQMIND_THREE_D_API_KEY: ${{ secrets.LUQMIND_THREE_D_API_KEY }}
+          LUQMIND_THREE_D_MODEL: ${{ secrets.LUQMIND_THREE_D_MODEL }}
           LUQMIND_BIND_HOST: 127.0.0.1
           LUQMIND_PORT: "8787"
           LUQMIND_MAX_TOKENS: ${{ inputs.max_tokens || '160' }}
