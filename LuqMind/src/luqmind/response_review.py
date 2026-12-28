@@ -88,6 +88,8 @@ def response_issues(user_text, answer):
         issues.append("nonresponsive_single_word")
     if "\ufffd" in answer or "\x00" in answer or re.search(r"[\x01-\x08\x0b\x0c\x0e-\x1f]", answer):
         issues.append("invalid_characters")
+    if answer.count("(") != answer.count(")") or answer.count("[") != answer.count("]") or answer.count("{") != answer.count("}"):
+        issues.append("suspicious_word_fragments")
     if re.search(r"(?:Ã.|Â.|â€™|â€œ|â€|ï¿½)", answer):
         issues.append("mojibake")
     visible = [character for character in answer if not character.isspace()]
