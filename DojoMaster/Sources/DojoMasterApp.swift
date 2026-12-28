@@ -409,7 +409,7 @@ struct AuthenticationSheet: View {
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
     }.navigationTitle("DojoMaster account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
-        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String, let baseURL=URL(string:rawBase), let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Online accounts are temporarily unavailable. You can continue as a guest.";return }
+        guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String, let baseURL=URL(string:rawBase), ["https","http"].contains(baseURL.scheme?.lowercased() ?? ""),baseURL.host != nil, let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Online accounts are temporarily unavailable. You can continue as a guest.";return }
         do {
             var request=URLRequest(url:url);request.httpMethod="POST";request.setValue("application/json",forHTTPHeaderField:"Content-Type")
             request.httpBody=try JSONSerialization.data(withJSONObject:["email":email,"password":password,"name":name])
