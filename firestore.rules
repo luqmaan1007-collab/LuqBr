@@ -139,8 +139,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['senderId','recipientId','status','createdAt','updatedAt'])
         && request.resource.data.senderId == request.auth.uid
-        && requestId == request.resource.data.senderId + "__" + request.resource.data.recipientId
         && request.resource.data.recipientId is string
+        && requestId == request.resource.data.senderId + "__" + request.resource.data.recipientId
         && request.resource.data.recipientId != request.auth.uid
         && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.recipientId))
         && request.resource.data.status == 'pending'
@@ -160,7 +160,8 @@ service cloud.firestore {
     match /friendships/{friendshipId} {
       allow read: if signedIn()
         && (friendshipId.matches('^' + request.auth.uid + '__.*')
-          || friendshipId.matches('^.*__' + request.auth.uid + '
+          || friendshipId.matches('^.*__' + request.auth.uid + '$')
+          || request.auth.uid in [resource.data.userA,resource.data.userB]);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['userA','userB','createdAt'])
         && request.resource.data.userA is string
@@ -185,71 +186,6 @@ service cloud.firestore {
       allow read: if signedIn()
         && (followId.matches('^' + request.auth.uid + '__.*')
           || request.auth.uid in [resource.data.followerId,resource.data.followedId]);
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['followerId','followedId','createdAt'])
-        && request.resource.data.followerId == request.auth.uid
-        && followId == request.resource.data.followerId + "__" + request.resource.data.followedId
-        && request.resource.data.followedId is string
-        && request.resource.data.followedId != request.auth.uid
-        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.followedId))
-        && request.resource.data.createdAt == request.time;
-      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
-      allow update: if false;
-    }
-
-    match /moderationQueue/{reportId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['targetType','targetId','targetName','reason','reporterId','status','createdAt'])
-        && request.resource.data.reporterId == request.auth.uid
-        && request.resource.data.targetType == 'profile'
-        && request.resource.data.targetId is string
-        && request.resource.data.targetId.size() > 0
-        && request.resource.data.targetId != request.auth.uid
-        && request.resource.data.targetName is string
-        && request.resource.data.targetName.size() <= 80
-        && request.resource.data.reason in ['harassment','spam','impersonation','other']
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
-      allow read, update, delete: if false;
-    }
-    match /moderationEvents/{eventId} { allow read, write: if false; }
-    match /chessMatches/{matchId} {
-      allow read: if signedIn() && request.auth.uid in [resource.data.white_id,resource.data.black_id];
-      allow write: if false;
-    }
-    match /chessRatings/{userId} {
-      allow read: if signedIn();
-      allow write: if false;
-    }
-    match /{document=**} { allow read, write: if false; }
-  }
-}
-)
-          || request.auth.uid in [resource.data.userA,resource.data.userB]);
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['userA','userB','createdAt'])
-        && request.resource.data.userA is string
-        && request.resource.data.userB is string
-        && request.resource.data.userA < request.resource.data.userB
-        && friendshipId == request.resource.data.userA + "__" + request.resource.data.userB
-        && request.auth.uid in [request.resource.data.userA,request.resource.data.userB]
-        && (
-          (
-            existsAfter(friendRequestPath(request.resource.data.userA,request.resource.data.userB))
-            && getAfter(friendRequestPath(request.resource.data.userA,request.resource.data.userB)).data.status == 'accepted'
-          )
-          || (
-            existsAfter(friendRequestPath(request.resource.data.userB,request.resource.data.userA))
-            && getAfter(friendRequestPath(request.resource.data.userB,request.resource.data.userA)).data.status == 'accepted'
-          )
-        );
-      allow update, delete: if false;
-    }
-
-    match /follows/{followId} {
-      allow read: if signedIn()
-        && (request.auth.uid in [resource.data.followerId,resource.data.followedId]
-          || followId.matches('^' + request.auth.uid + '__.*'));
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['followerId','followedId','createdAt'])
         && request.resource.data.followerId == request.auth.uid
