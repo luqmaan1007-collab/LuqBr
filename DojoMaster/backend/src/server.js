@@ -50,6 +50,23 @@ app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.qu
 app.put("/videos/favorites/:id",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(180).parse(req.params.id);await pool.query("INSERT INTO saved_videos(user_id,video_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);res.status(204).end();}catch(e){next(e);}});
 app.delete("/videos/favorites/:id",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM saved_videos WHERE user_id=$1 AND video_id=$2",[req.user.sub,req.params.id]);res.status(204).end();}catch(e){next(e);}});
 
+app.get("/wallet",auth,async(req,res,next)=>{try{
+ await pool.query("INSERT INTO jewel_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING",[req.user.sub]);
+ const r=await pool.query("SELECT balance FROM jewel_wallets WHERE user_id=$1",[req.user.sub]);res.json({balance:r.rows[0].balance});
+}catch(e){next(e);}});
+app.post("/wallet/gift",auth,async(req,res,next)=>{const client=await pool.connect();try{
+ const input=z.object({friendId:z.string().uuid(),amount:z.number().int().min(1).max(1000)}).parse(req.body);
+ await client.query("BEGIN");
+ const friend=await client.query("SELECT 1 FROM friend_requests WHERE status='accepted' AND ((sender_id=$1 AND receiver_id=$2) OR (sender_id=$2 AND receiver_id=$1))",[req.user.sub,input.friendId]);
+ if(!friend.rowCount){await client.query("ROLLBACK");return res.status(403).json({error:"Jewels can only be sent to accepted friends"});}
+ await client.query("INSERT INTO jewel_wallets(user_id,balance) VALUES($1,0),($2,0) ON CONFLICT(user_id) DO NOTHING",[req.user.sub,input.friendId]);
+ const debit=await client.query("UPDATE jewel_wallets SET balance=balance-$2,updated_at=now() WHERE user_id=$1 AND balance >= $2 RETURNING balance",[req.user.sub,input.amount]);
+ if(!debit.rowCount){await client.query("ROLLBACK");return res.status(400).json({error:"Not enough jewels"});}
+ const credit=await client.query("UPDATE jewel_wallets SET balance=balance+$2,updated_at=now() WHERE user_id=$1 RETURNING balance",[input.friendId,input.amount]);
+ await client.query("INSERT INTO jewel_transfers(sender_id,recipient_id,amount) VALUES($1,$2,$3)",[req.user.sub,input.friendId,input.amount]);
+ await client.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'jewel_gift','You received jewels',$3,$4)",[input.friendId,req.user.sub,"sent you "+input.amount+" jewels",JSON.stringify({amount:input.amount})]);
+ await client.query("COMMIT");res.json({sent:input.amount,senderBalance:debit.rows[0].balance,recipientBalance:credit.rows[0].balance});
+}catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 app.get("/friends",auth,async(req,res,next)=>{try{
  const r=await pool.query("SELECT u.id,u.name,u.email,fr.created_at FROM friend_requests fr JOIN users u ON u.id=CASE WHEN fr.sender_id=$1 THEN fr.receiver_id ELSE fr.sender_id END WHERE (fr.sender_id=$1 OR fr.receiver_id=$1) AND fr.status='accepted' ORDER BY u.name",[req.user.sub]);
  res.json({friends:r.rows});
