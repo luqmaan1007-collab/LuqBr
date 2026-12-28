@@ -25,13 +25,15 @@ if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){
  firebaseMessaging=getMessaging();
 }
 async function sendPush(userId,title,body,data={}){
- if(!firebaseMessaging)return;
- const found=await pool.query("SELECT token FROM device_push_tokens WHERE user_id=$1",[userId]);
- const tokens=found.rows.map(row=>row.token);
- if(!tokens.length)return;
- const response=await firebaseMessaging.sendEachForMulticast({tokens,notification:{title,body},data:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v)]))});
- const invalid=response.responses.map((item,index)=>({item,token:tokens[index]})).filter(x=>x.item.error&&["messaging/invalid-registration-token","messaging/registration-token-not-registered"].includes(x.item.error.code)).map(x=>x.token);
- if(invalid.length)await pool.query("DELETE FROM device_push_tokens WHERE token=ANY($1::text[])",[invalid]);
+ try {
+  if(!firebaseMessaging)return;
+  const found=await pool.query("SELECT token FROM device_push_tokens WHERE user_id=$1",[userId]);
+  const tokens=found.rows.map(row=>row.token);
+  if(!tokens.length)return;
+  const response=await firebaseMessaging.sendEachForMulticast({tokens,notification:{title,body},data:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v)]))});
+  const invalid=response.responses.map((item,index)=>({item,token:tokens[index]})).filter(x=>x.item.error&&["messaging/invalid-registration-token","messaging/registration-token-not-registered"].includes(x.item.error.code)).map(x=>x.token);
+  if(invalid.length)await pool.query("DELETE FROM device_push_tokens WHERE token=ANY($1::text[])",[invalid]);
+ } catch(error) { console.error("FCM push delivery failed:",error.message); }
 }
 
 function broadcastMatch(matchId,payload,players){for(const id of players){for(const socket of realtimeClients.get(id)||[]){if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"match.updated",matchId,...payload}));}}}
