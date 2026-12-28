@@ -1,4 +1,4 @@
-name: DojoMaster
+name: Learny
 options:
   bundleIdPrefix: com.luqbr
   deploymentTarget:
@@ -7,7 +7,7 @@ settings:
   base:
     SWIFT_VERSION: 5.9
 targets:
-  DojoMaster:
+  Learny:
     type: application
     platform: iOS
     sources:
@@ -16,8 +16,8 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.dojomaster
-        INFOPLIST_KEY_CFBundleDisplayName: DojoMaster
+        PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.learny
+        INFOPLIST_KEY_CFBundleDisplayName: Learny
         INFOPLIST_KEY_DOJOMASTER_API_URL: $(DOJOMASTER_API_URL)
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2"
