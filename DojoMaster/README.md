@@ -1,6 +1,6 @@
 # DojoMaster
 ## Curriculum
-Resources/Curriculum.json contains exactly 500 sections and 2,500 lessons, five lessons per section. The seven martial-arts paths are Kickboxing, Boxing, Brazilian Jiu-Jitsu, Muay Thai, Taekwondo, Karate, and Martial Arts Fundamentals. The app also includes a Chess Academy starter course and beginner courses in Spanish, French, German, Japanese, Arabic, and Swedish. Lessons include guidance, knowledge checks, answer choices, and topic-specific video searches.
+Resources/Curriculum.json contains 500 sections and 2,500 lesson records across the seven martial-arts paths. Football Academy, Chess Academy, and beginner language courses are additional starter paths. Each expanded lesson now presents a 17-question mastery check. This is 500 sections total in the bundled martial-arts file, not 500 sections for every individual course. Lessons include guidance, knowledge checks, answer choices, and topic-specific video searches.
 Video links open current YouTube search results rather than fabricated individual URLs. Review instructor qualifications and practise contact techniques only under qualified supervision.
 Validate with: python3 scripts/validate_curriculum.py
 ## iOS build
@@ -18,7 +18,7 @@ Curriculum and local lesson completion are bundled. Backend account/progress end
 
 The Video Training tab searches Wikimedia Commons using its public MediaWiki Action API. It does not require an API key. Results are filtered to video media with recognised CC BY, CC BY-SA, CC0 or public-domain licensing metadata. Each result links to its Commons file page and licence details; check the source page for the full attribution terms before reuse. This is a search-and-watch link to Commons, not a hosted DojoMaster video mirror.
 
-The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a red-and-white palette with SwiftUI material cards, progress, XP, streaks and lesson hearts.
+The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a glossy red-and-white SwiftUI material design with a selectable dark appearance, progress, XP, streaks, energy and jewel rewards.
 \n\n## Current feature notes\n\nThe first-launch screen offers login/register and offline guest entry. JWT login uses the existing backend only when an `API_BASE_URL` build setting points to a deployed HTTPS API; no public backend host is currently configured in this repository. Chess and language starter lessons share the lesson progress and XP system. Online chess matchmaking, friend requests, follower relationships, searchable learner profiles, chess invitations, notifications and friend streak syncing are integrated with the Node/PostgreSQL backend. They require the shared public backend to be deployed and `DOJOMASTER_API_URL` configured.\n
 
 ## Chess Arena and social learning
@@ -111,3 +111,35 @@ Every course tile, onboarding card, course detail header, course-selection row, 
 ## First-run account flow
 
 A new installation starts at the Learny login/register screen. After successful Firebase email/password authentication, the user is taken to course onboarding and must select at least one course before entering the main app. Returning signed-in users go straight to their academy; Firebase keeps the login session. Guest entry is no longer offered.
+
+
+## Football, quizzes, rewards and video progress
+
+Football Academy is included in onboarding and course exploration with its own stickman artwork, football skill lessons and football-specific Wikimedia video searches. Every course tile and onboarding course card uses the same course-specific stickman illustration system.
+
+Each expanded lesson has a 17-question mastery check. Wrong answers consume one of the learner's 25 starting energy points; completing a lesson awards 25 XP and 10 jewels and restores one energy point. Jewels can be spent on energy refills, a 30-minute double-XP potion and missed-streak restoration, or gifted to accepted friends. A free streak-recovery path is available after completing three lessons. These wallet actions use the PostgreSQL wallet endpoints when the shared backend is deployed.
+
+The in-app Wikimedia player is an HTML5 video element hosted inside an iframe in WKWebView. A video is marked watched only after playback reaches 90%; skipping is optional and is labelled as not watched.
+
+A local reminder is scheduled for 9 PM (three hours before midnight) to help protect the daily streak. It requires notification permission.
+
+## Remote push notifications (APNs through Firebase Cloud Messaging)
+
+The iOS target now includes Firebase Messaging and the APNs entitlement. To enable actual remote push delivery:
+
+1. In Apple Developer, enable the Push Notifications capability for bundle ID `com.luqbr.learny`.
+2. Create an APNs authentication key (.p8) and note its Key ID and Apple Team ID.
+3. In Firebase Console → Project settings → Cloud Messaging, upload that APNs key for the Learny iOS app.
+4. Regenerate the Ad Hoc provisioning profile so it includes the Push Notifications entitlement, then update the existing GitHub signing secrets.
+5. On the backend host, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase service-account JSON for project `studio-1878630589-818dd`. Keep it private; do not commit it.
+6. Deploy the backend. The API stores FCM registration tokens and sends remote alerts for new followers, friend requests, chess invitations and jewel gifts.
+
+Local streak reminders do not require APNs. Remote delivery remains inactive until the Apple APNs key is uploaded to Firebase and the backend service-account secret is configured.
+
+## Backend deployment
+
+A Render blueprint is provided at `DojoMaster/backend/render.yaml`. Create the service from that blueprint, set the Firebase service-account secret, and add the resulting HTTPS API URL as the GitHub Actions secret `DOJOMASTER_API_URL`. The backend redeploy workflow uses the secret `RENDER_DEPLOY_HOOK`; without a configured Render service and deploy hook, a real redeploy cannot be initiated from this repository.
+
+## Advertising
+
+Ads are not enabled in this build. A real AdMob app ID and platform-specific ad-unit IDs, SDK integration, consent/privacy disclosures and App Store privacy details are required; placeholder IDs would not serve ads safely or reliably.
