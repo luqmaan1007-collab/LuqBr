@@ -91,14 +91,17 @@ app.post("/chess/queue",auth,async(req,res,next)=>{const client=await pool.conne
  const waiting=await client.query("SELECT GREATEST(0,EXTRACT(EPOCH FROM (now()-queued_at))::int) AS wait_seconds FROM chess_queue WHERE user_id=$1",[req.user.sub]);
  const waitSeconds=waiting.rows[0]?.wait_seconds ?? 0;
  const searchRange=Math.min(300,100+Math.floor(waitSeconds/10)*50);
- const opponent=await client.query("SELECT q.user_id,q.rating FROM chess_queue q WHERE q.user_id<>$1 AND q.queued_at>now()-interval '3 minutes' AND abs(q.rating-$2)<=$3 ORDER BY abs(q.rating-$2),q.queued_at LIMIT 1 FOR UPDATE SKIP LOCKED",[req.user.sub,rating,searchRange]);
+ const opponent=await client.query(
+  "SELECT q.user_id,q.rating,GREATEST(0,EXTRACT(EPOCH FROM (now()-q.queued_at))::int) AS opponent_wait_seconds FROM chess_queue q WHERE q.user_id<>$1 AND q.queued_at>now()-interval '3 minutes' AND abs(q.rating-$2)<=GREATEST($3,LEAST(300,100+FLOOR(EXTRACT(EPOCH FROM (now()-q.queued_at))/10)*50)) ORDER BY abs(q.rating-$2),q.queued_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+  [req.user.sub,rating,searchRange]
+ );
  if(!opponent.rowCount){await client.query("COMMIT");return res.status(202).json({status:"queued",rating,searchRange,waitSeconds});}
  const other=opponent.rows[0].user_id,opponentRating=opponent.rows[0].rating;
  const white=Math.random()<0.5?req.user.sub:other,black=white===req.user.sub?other:req.user.sub;
  const match=await client.query("INSERT INTO chess_matches(white_id,black_id) VALUES($1,$2) RETURNING id,white_id,black_id,status,current_fen,moves,created_at",[white,black]);
  await client.query("DELETE FROM chess_queue WHERE user_id IN ($1,$2)",[req.user.sub,other]);
  await client.query("COMMIT");
- return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black",rating,opponentRating,ratingDifference:Math.abs(rating-opponentRating)});
+ return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black",rating,opponentRating,ratingDifference:Math.abs(rating-opponentRating),searchRange,waitSeconds,opponentWaitSeconds:Number(opponent.rows[0].opponent_wait_seconds)||0});
 }catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 app.delete("/chess/queue",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM chess_queue WHERE user_id=$1",[req.user.sub]);res.json({status:"cancelled"});}catch(e){next(e);}});
 app.get("/chess/matches/:id",auth,async(req,res,next)=>{try{
