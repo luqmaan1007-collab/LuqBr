@@ -55,14 +55,14 @@ def _extract_excel(data):
 def save_upload(filename, mime_type, encoded, root, identity):
     if not isinstance(filename, str) or not filename.strip() or len(filename) > 180:
         raise ValueError("A valid filename is required")
-    if not isinstance(encoded, str) or len(encoded) > 12_000_000:
-        raise ValueError("Upload exceeds the 8 MB limit")
+    if not isinstance(encoded, str) or len(encoded) > 34_000_000:
+        raise ValueError("Upload exceeds the 24 MB limit")
     try:
         data = base64.b64decode(encoded, validate=True)
     except Exception as exc:
         raise ValueError("Upload must use valid base64 data") from exc
-    if not data or len(data) > 8_000_000:
-        raise ValueError("Upload must be between 1 byte and 8 MB")
+    if not data or len(data) > 24_000_000:
+        raise ValueError("Upload must be between 1 byte and 24 MB")
     safe_name = Path(filename).name
     ext = Path(safe_name).suffix.lower()
     detected = mime_type or mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
