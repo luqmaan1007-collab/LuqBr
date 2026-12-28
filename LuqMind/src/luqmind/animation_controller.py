@@ -104,7 +104,7 @@ def generate_animation(prompt, scene_script, duration=5.0, fps=24, name="luqmind
                 raise ValueError("Animation artifact failed structural review: " + filename + " " + json.dumps(review.get("issues", [])))
             artifact_id = secrets.token_hex(16)
             (asset_root / (artifact_id + Path(filename).suffix)).write_bytes(raw)
-            artifacts.append({"filename": safe_name + Path(filename).suffix, "download": "/v1/artifacts/" + artifact_id + "/" + str(name or "luqmind-animation") + Path(filename).suffix, "format": Path(filename).suffix[1:].upper(), "bytes": len(raw), "review": review})
+            artifacts.append({"filename": safe_name + Path(filename).suffix, "download": "/v1/artifacts/" + artifact_id + "/" + safe_name + Path(filename).suffix, "format": Path(filename).suffix[1:].upper(), "bytes": len(raw), "review": review})
             reviews.append(review)
         preview = (root / "preview.png").read_bytes()
         visual_prompt = "Privately review this animation preview frame against the requested animation. Return JSON only with passed boolean, match_score integer 0-100, matches array, missing array, quality_issues array, and summary string. Do not claim motion is visible from a single frame; assess visual subject and composition only. User request: " + prompt[:1800]
