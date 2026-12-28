@@ -118,7 +118,7 @@ struct ChessSocialScreen:View {
                         }
                         ForEach(searchResults){user in
                             HStack { Group { if let raw=user.avatar_url,let url=URL(string:raw) { AsyncImage(url:url){ image in image.resizable().scaledToFill() } placeholder:{ Image(systemName:"person.crop.circle.fill").resizable().foregroundStyle(.red) }.frame(width:48,height:48).clipShape(Circle()) } else { Image(systemName:"person.crop.circle.fill").resizable().frame(width:44,height:44).foregroundStyle(.red) } }
-                                VStack(alignment:.leading,spacing:3) { Text(user.name).font(.subheadline.bold());Text("\(user.course_ids?.map{ $0.replacingOccurrences(of:"-",with:" ").capitalized }.joined(separator:" · ") ?? "Learner")").font(.caption).foregroundStyle(.secondary).lineLimit(1);Text("\(user.followers_count ?? 0) followers · \(user.friends_count ?? 0) friends").font(.caption2).foregroundStyle(.secondary) }
+                                VStack(alignment:.leading,spacing:3) { Text(user.name).font(.subheadline.bold());Text(courseNames(user.course_ids)).font(.caption).foregroundStyle(.secondary).lineLimit(1);Text("\(user.followers_count ?? 0) followers · \(user.friends_count ?? 0) friends").font(.caption2).foregroundStyle(.secondary) }
                                 Spacer()
                                 if user.is_friend != true && user.friend_request_sent != true { Button(localized("Add friend","Lägg till vän")){Task{await addFriend(user)}}.buttonStyle(.bordered).tint(.red) }
                                 Button(user.is_following == true ? localized("Following","Följer"):localized("Follow","Följ")) { Task { await toggleFollow(user) } }
@@ -162,6 +162,7 @@ struct ChessSocialScreen:View {
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
+    private func courseNames(_ ids:[String]?)->String { guard let ids,!ids.isEmpty else{return localized("Learner","Elev")}; return ids.map { id in Curriculum.courses.first(where:{$0.id==id})?.title ?? id.replacingOccurrences(of:"-",with:" ").capitalized }.joined(separator:" · ") }
     private func metric(_ label:String,_ value:String)->some View { VStack(alignment:.leading,spacing:4){Text(label).font(.caption2.bold()).foregroundStyle(.secondary);Text(value).font(.title2.bold().monospacedDigit())}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.7),in:RoundedRectangle(cornerRadius:12)) }
     private func loadData() async {
         rating=await DojoAPI.request("/chess/rating")
