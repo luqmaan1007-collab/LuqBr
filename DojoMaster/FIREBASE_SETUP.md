@@ -11,7 +11,7 @@ Keep the Firebase project on the Spark plan. This repository does not deploy Fir
 2. Create the Firestore database.
 3. Keep the project on Spark; do not enable billing for this setup.
 4. Project settings → Cloud Messaging → upload the APNs authentication key (.p8), Key ID and Apple Team ID for the iOS app.
-5. For automated moderator triage, create a dedicated Google service account with Firestore data read/write access. Store its JSON as the GitHub Actions secret FIREBASE_SERVICE_ACCOUNT. Never paste the key into chat or commit it.
+5. For automated moderator triage and Firestore deployment, create a dedicated Google service account. For a straightforward setup, grant Firebase Admin and Cloud Datastore Index Admin for rule/index deployment, plus Cloud Datastore User for the moderation worker. Store its JSON as the GitHub Actions secret FIREBASE_SERVICE_ACCOUNT. Never paste the key into chat or commit it. Use a narrower custom role when you are ready to tune least-privilege permissions.
 
 ## Deploy Spark-compatible Firestore configuration
 
@@ -34,9 +34,22 @@ They label reports for human review and write a bot decision/priority. They do n
 
 The iOS social user search includes a report-profile action. Firestore rules allow authenticated users to create constrained reports but prevent clients from reading, editing or deleting the moderation queue.
 
-## Important backend limitation
+## Spark migration status
 
-The existing Learny social, wallet, progress and chess REST client still calls the previous Cloud Functions API. Removing Functions deployment does not automatically replace those API endpoints. A complete Spark-only migration of those features requires rewriting their operations to use Firestore client APIs and strict rules, or using a separately hosted backend. This commit makes Firebase deployment Spark-compatible and adds the moderator triage path; it does not claim that every existing REST feature has already been migrated.
+Migrated to direct Firestore client operations:
+- Profile read/update and public username profiles
+- Lesson completion, progress history and one-time jewel rewards
+- Wallet balance, fixed-price spending and friend-to-friend jewel transfers
+- Friend requests, friend lists, followers/following and username search
+- Chess rating and leaderboard reads, plus read-only access to existing matches
+
+Not available on Spark-only:
+- Global matchmaking and chess invitations
+- Chess move submission and trusted check/checkmate validation
+- Secure server-side Elo settlement
+- Server-generated notifications and FCM push sending
+
+Those features need trusted server-side code. They are intentionally paused rather than implemented with client-side writes that players could forge.
 
 
 ## Spark-native iOS migration (current branch)
