@@ -133,7 +133,7 @@ jobs:
           TUNNEL_PID=$!
           GATEWAY_URL=""
           for attempt in $(seq 1 120); do
-            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
+            GATEWAY_URL=$(grep -Eo 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/luqmind-tunnel.log | head -n 1 || true)
             if [ -n "$GATEWAY_URL" ]; then
               echo "url=$GATEWAY_URL" >> "$GITHUB_OUTPUT"
               echo "PUBLIC_LUQMIND_API_URL=$GATEWAY_URL"
