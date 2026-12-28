@@ -283,7 +283,7 @@ struct CommonsVideoPlayer:View {
     var body:some View {
         ZStack { Backdrop(); VStack(alignment:.leading,spacing:14) {
             Text(video.title).font(.title2.bold())
-            CommonsIframeView(url:video.videoURL,onWatched:{didWatch=true;onWatched?()}).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
+            CommonsIframeView(url:video.pageURL,onWatched:{didWatch=true;onWatched?()}).aspectRatio(16/9,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color.red.opacity(0.25),lineWidth:1))
             Text("Creator: "+video.creator).font(.footnote).foregroundStyle(.secondary)
             Text("Licence: "+video.licenseName).font(.footnote.bold()).foregroundStyle(.red)
             Text("Learny marks this as watched after 90% playback. Skipping remains optional.").font(.caption).foregroundStyle(.secondary)
@@ -298,7 +298,9 @@ struct CommonsVideoPlayer:View {
 private struct CommonsIframeView:UIViewRepresentable {
     let url:URL
     var onWatched:(()->Void)? = nil
+
     func makeCoordinator()->Coordinator { Coordinator(onWatched:onWatched) }
+
     final class Coordinator:NSObject,WKScriptMessageHandler {
         let onWatched:(()->Void)?
         var sent=false
@@ -309,25 +311,43 @@ private struct CommonsIframeView:UIViewRepresentable {
             DispatchQueue.main.async { self.onWatched?() }
         }
     }
+
     func makeUIView(context:Context)->WKWebView {
         let config=WKWebViewConfiguration()
+        let script="""
+        (() => {
+          const attach = (video) => {
+            if (video.dataset.learnyProgressAttached === '1') return;
+            video.dataset.learnyProgressAttached = '1';
+            video.addEventListener('timeupdate', () => {
+              if (!video.duration || !Number.isFinite(video.duration)) return;
+              const ratio = video.currentTime / video.duration;
+              if (ratio >= 0.9) {
+                try { window.webkit.messageHandlers.videoProgress.postMessage(ratio); } catch (_) {}
+              }
+            });
+          };
+          const scan = () => document.querySelectorAll('video').forEach(attach);
+          scan();
+          new MutationObserver(scan).observe(document.documentElement, {childList:true,subtree:true});
+        })();
+        """
+        config.userContentController.addUserScript(WKUserScript(source:script,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
         config.userContentController.add(context.coordinator,name:"videoProgress")
         config.allowsInlineMediaPlayback=true
         config.mediaTypesRequiringUserActionForPlayback=[]
         let view=WKWebView(frame:.zero,configuration:config)
-        view.scrollView.isScrollEnabled=false
+        view.scrollView.isScrollEnabled=true
         view.isOpaque=false
         view.backgroundColor = .black
-        let source=url.absoluteString
-            .replacingOccurrences(of:"&",with:"&amp;")
-            .replacingOccurrences(of:"\\",with:"&#92;")
-            .replacingOccurrences(of:"\"",with:"&quot;")
-            .replacingOccurrences(of:"<",with:"%3C")
-            .replacingOccurrences(of:">",with:"%3E")
-        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain;background:#000}</style></head><body><video id='lessonVideo' controls playsinline webkit-playsinline preload='metadata' src=\""+source+"\"></video><script>const v=document.getElementById('lessonVideo');let sent=false;v.addEventListener('timeupdate',()=>{if(!sent&&v.duration>0&&v.currentTime/v.duration>=0.9){sent=true;try{window.webkit.messageHandlers.videoProgress.postMessage(v.currentTime/v.duration)}catch(e){}}});</script></body></html>"
-        view.loadHTMLString(html,baseURL:URL(string:"https://upload.wikimedia.org"))
+        view.scrollView.backgroundColor = .black
+        view.load(URLRequest(url:url))
         return view
     }
+
     func updateUIView(_ uiView:WKWebView,context:Context) {}
-    static func dismantleUIView(_ uiView:WKWebView,coordinator:Coordinator) { uiView.configuration.userContentController.removeScriptMessageHandler(forName:"videoProgress") }
+
+    static func dismantleUIView(_ uiView:WKWebView,coordinator:Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName:"videoProgress")
+    }
 }
