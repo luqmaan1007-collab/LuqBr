@@ -71,7 +71,16 @@ enum SparkBackend {
                 var data: [String: Any] = ["email": Auth.auth().currentUser?.email ?? "", "updatedAt": FieldValue.serverTimestamp()]
                 if let ids = body?["courseIds"] as? [String] { data["courseIds"] = ids }
                 if let avatar = body?["avatarUrl"] { data["avatarUrl"] = avatar }
+                let name = Auth.auth().currentUser?.displayName ?? "Learny member"
+                data["displayName"] = name
+                data["nameLower"] = name.lowercased()
                 try await db.collection("users").document(uid).setData(data, merge: true)
+                try await db.collection("publicProfiles").document(uid).setData([
+                    "displayName": name,
+                    "nameLower": name.lowercased(),
+                    "avatarUrl": body?["avatarUrl"] ?? NSNull(),
+                    "courseIds": body?["courseIds"] ?? []
+                ], merge: true)
                 value = ["id": uid]
             case ("GET", "/friends"):
                 let a = try await db.collection("friendships").whereField("userA", isEqualTo: uid).getDocuments()
@@ -84,7 +93,7 @@ enum SparkBackend {
                 let requests = await withTaskGroup(of: [String: Any].self) { group in
                     for doc in snap.documents {
                         let sender = doc.data()["senderId"] as? String ?? ""
-                        group.addTask { let user = try? await db.collection("users").document(sender).getDocument(); return ["id": doc.documentID, "sender_id": sender, "name": user?.data()?["displayName"] as? String ?? "Learny member", "email": user?.data()?["email"] as? String ?? ""] }
+                        group.addTask { let user = try? await db.collection("publicProfiles").document(sender).getDocument(); return ["id": doc.documentID, "sender_id": sender, "name": user?.data()?["displayName"] as? String ?? "Learny member", "email": user?.data()?["email"] as? String ?? ""] }
                     }
                     var result: [[String: Any]] = []; for await item in group { result.append(item) }; return result
                 }
@@ -155,7 +164,7 @@ enum SparkBackend {
             case ("GET", "/users/search"):
                 let term = (query["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard term.count >= 2 else { value = ["users": []]; break }
-                let snap = try await db.collection("users").order(by: "nameLower").start(at: [term]).end(at: [term + "\u{f8ff}"]).limit(to: 25).getDocuments()
+                let snap = try await db.collection("publicProfiles").order(by: "nameLower").start(at: [term]).end(at: [term + "\u{f8ff}"]).limit(to: 25).getDocuments()
                 var users: [[String: Any]] = []
                 for doc in snap.documents where doc.documentID != uid {
                     let follow = try await db.collection("follows").document(uid + "__" + doc.documentID).getDocument()
@@ -203,7 +212,7 @@ enum SparkBackend {
                 let snap = try await db.collection("chessRatings").order(by: "rating", descending: true).limit(to: 50).getDocuments()
                 var players: [[String: Any]] = []
                 for doc in snap.documents {
-                    let user = try await db.collection("users").document(doc.documentID).getDocument()
+                    let user = try await db.collection("publicProfiles").document(doc.documentID).getDocument()
                     players.append(["id": doc.documentID, "name": user.data()?["displayName"] as? String ?? "Learny member",
                                     "rating": doc.data()["rating"] as? Int ?? 1000, "games": doc.data()["games"] as? Int ?? 0, "wins": doc.data()["wins"] as? Int ?? 0])
                 }
@@ -222,7 +231,7 @@ enum SparkBackend {
     private static func userSummaries(_ ids: [String]) async -> [[String: Any]] {
         var result: [[String: Any]] = []
         for id in ids {
-            let snap = try? await db.collection("users").document(id).getDocument()
+            let snap = try? await db.collection("publicProfiles").document(id).getDocument()
             result.append(["id": id, "name": snap?.data()?["displayName"] as? String ?? "Learny member",
                            "email": snap?.data()?["email"] as? String ?? ""])
         }
