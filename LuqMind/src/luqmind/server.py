@@ -579,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
                 if folder.is_dir():
                     for model_file in sorted(folder.glob("*.onnx")):
                         installed.append({"kind": kind, "filename": model_file.name, "size_bytes": model_file.stat().st_size, "path": str(model_file)})
-            self._json(200, {"data": installed, "runtime_note": "Files are stored locally. A compatible ONNX model runtime and model-specific adapter are still required to run them."})
+            self._json(200, {"data": installed, "runtime_note": "The local 3D adapter auto-discovers ONNX files in the 3d model folder and supports byte-token OBJ transformers, text-to-OBJ outputs, and Nx3 point-cloud outputs. Other model contracts are reported as unsupported without falling back to an external API."})
             return
         if path == "/v1/plugins":
             if not self._authorized():
@@ -787,7 +787,7 @@ class Handler(BaseHTTPRequestHandler):
                 os.replace(temporary, target)
                 metadata = {"kind": kind, "filename": filename, "size_bytes": received, "stored_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
                 (folder / (filename + ".json")).write_text(json.dumps(metadata), encoding="utf-8")
-                self._json(201, {"model": metadata, "stored": True, "runnable": False, "message": "Model stored. Running it offline requires a compatible ONNX runtime and an adapter for this model's architecture."})
+                self._json(201, {"model": metadata, "stored": True, "runnable": False, "message": "Model stored in the local model library. The 3D generator will discover it automatically and inspect its ONNX input/output contract on first use. Unsupported contracts are reported explicitly; no external 3D API fallback is used."})
             except Exception as exc:
                 temporary.unlink(missing_ok=True)
                 self._json(400, {"error": {"message": str(exc), "type": "model_upload_error"}})
