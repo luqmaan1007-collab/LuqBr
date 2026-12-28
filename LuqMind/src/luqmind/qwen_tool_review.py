@@ -105,8 +105,16 @@ def _artifact_text_context(result):
 def _visual_media_reviews(result):
     reviews = []
     ffmpeg = shutil.which("ffmpeg")
+    existing_3d = result.get("qwen_reviews", []) if isinstance(result, dict) else []
+    animation_review = result.get("qwen_review", {}) if isinstance(result, dict) else {}
     for filename, path in _artifact_paths(result):
         ext = path.suffix.lower()
+        if ext in {".obj", ".glb"} and existing_3d:
+            reviews.append({"filename": filename, "status": "already_reviewed", "scope": "Qwen 3D review attached by the generation tool"})
+            continue
+        if ext in {".png", ".mp4", ".mov"} and isinstance(animation_review, dict) and animation_review.get("status") in {"passed", "failed"}:
+            reviews.append({"filename": filename, "status": animation_review.get("status"), "scope": "representative animation frame reviewed by Qwen; motion continuity is not inferred", "findings": animation_review.get("summary", "")})
+            continue
         image_path = path if ext in {".png", ".jpg", ".jpeg", ".webp"} else None
         temp = None
         scope = "image"
