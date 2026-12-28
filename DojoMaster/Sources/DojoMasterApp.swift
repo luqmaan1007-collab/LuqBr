@@ -41,7 +41,7 @@ enum Curriculum {
     @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
     @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
     @Published var accountStatus = "Guest mode"
-    @Published var appLanguage = UserDefaults.standard.string(forKey: "learny.appLanguage") ?? "en"
+    @Published var appLanguage = UserDefaults.standard.string(forKey: "learny.appLanguage") ?? (Locale.preferredLanguages.first?.hasPrefix("sv") == true ? "sv" : "en")
     @Published var selectedCourseIDs = Set(UserDefaults.standard.stringArray(forKey:"dojo.selectedCourses") ?? [])
     @Published var hasCompletedOnboarding = UserDefaults.standard.bool(forKey:"dojo.onboardingComplete")
     @Published var hasEnteredApp = UserDefaults.standard.bool(forKey:"dojo.enteredApp")
