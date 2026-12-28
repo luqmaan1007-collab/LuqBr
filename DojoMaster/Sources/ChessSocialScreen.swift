@@ -195,7 +195,7 @@ struct ChessSocialScreen:View {
                 content.title=note.title
                 content.body=note.actor_name+" "+note.body
                 content.sound = .default
-                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:note.id,content:content,trigger:nil))
+                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:note.id,content:content,trigger:nil))
             }
         }
         UserDefaults.standard.set(Array(current),forKey:"learny.seenNotifications")
