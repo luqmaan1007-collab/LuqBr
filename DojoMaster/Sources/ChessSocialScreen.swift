@@ -116,10 +116,10 @@ struct ChessSocialScreen:View {
                         if !followers.isEmpty { Text("Recent followers").font(.headline);ForEach(followers.prefix(8)){u in Text(u.name).font(.subheadline)} }
                         if !following.isEmpty { Text("Following").font(.headline);ForEach(following.prefix(8)){u in Text(u.name).font(.subheadline)} }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
-                    if !invitations.filter({$0.recipient_id == Keychain.read("userID") || $0.recipient_id != $0.sender_id}).isEmpty {
+                    if !invitations.isEmpty {
                         VStack(alignment:.leading,spacing:10) {
                             Text("Chess invitations").font(.title2.bold())
-                            ForEach(invitations.filter{$0.status == "pending" && $0.sender_id != ""}){invite in
+                            ForEach(invitations.filter{$0.status == "pending"}){invite in
                                 HStack {
                                     VStack(alignment:.leading,spacing:3) {
                                         Text(invite.sender_name == "" ? "Chess challenge":invite.sender_name+" challenged you").font(.subheadline.bold())
