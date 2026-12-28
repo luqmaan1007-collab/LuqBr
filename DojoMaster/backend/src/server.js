@@ -5,6 +5,7 @@ import cors from "cors";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
+import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { Chess } from "chess.js";
 import { createServer } from "node:http";
@@ -131,6 +132,7 @@ app.post("/chess/matches/:id/move",auth,async(req,res,next)=>{const client=await
 }catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 
 app.use((e,_q,r,_n)=>{console.error(e);if(e instanceof z.ZodError)return r.status(400).json({error:"Invalid request",details:e.issues});r.status(500).json({error:"Internal server error"});});
+await pool.query(await readFile(new URL("../schema.sql",import.meta.url),"utf8"));
 const httpServer=createServer(app);
 const sockets=new WebSocketServer({noServer:true});
 httpServer.on("upgrade",(request,socket,head)=>{
