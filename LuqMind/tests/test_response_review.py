@@ -33,6 +33,10 @@ class ResponseReviewTests(unittest.TestCase):
         prompt = "HI"
         answer = "Subtracks for wain independent usit ested services. The dis a varialion fonter controllers programp, a short metative a plightly large, and from meshis pregeneraterate fastic ontrosmal using inputs. Use more not fixe a bike the base the sevent steps the calls."
         self.assertIn("suspicious_word_fragments", response_issues(prompt, answer))
+    def test_flags_one_word_nonanswers_to_real_requests(self):
+        self.assertIn("nonresponsive_single_word", response_issues("make me a little app", "Estagur"))
+        self.assertEqual(response_issues("Can you help me?", "Yes"), [])
+
     def test_accepts_matching_language(self):
         self.assertEqual(response_issues("Can you help me with this code?", "Yes, I can help you with the code and explain each step."), [])
 
