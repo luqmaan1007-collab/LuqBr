@@ -19,6 +19,22 @@ final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelega
     }
 }
 
+final class LearnyAppDelegate:NSObject,UIApplicationDelegate,MessagingDelegate {
+    func application(_ application:UIApplication,didFinishLaunchingWithOptions launchOptions:[UIApplication.LaunchOptionsKey:Any]? = nil)->Bool {
+        Messaging.messaging().delegate=self
+        UNUserNotificationCenter.current().delegate=LearnyNotificationDelegate.shared
+        return true
+    }
+    func application(_ application:UIApplication,didRegisterForRemoteNotificationsWithDeviceToken deviceToken:Data) {
+        Messaging.messaging().apnsToken=deviceToken
+    }
+    func messaging(_ messaging:Messaging,didReceiveRegistrationToken fcmToken:String?) {
+        guard let token=fcmToken,!token.isEmpty else{return}
+        UserDefaults.standard.set(token,forKey:"learny.fcmToken")
+        Task { let _:PushTokenResponse? = await DojoAPI.request("/devices/fcm",method:"POST",body:["token":token]) }
+    }
+}
+
 @main
 struct LearnyApp: App {
     @UIApplicationDelegateAdaptor(LearnyAppDelegate.self) private var appDelegate
