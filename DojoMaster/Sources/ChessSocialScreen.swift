@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import UserNotifications
 
 enum DojoAPI {
     static var base:URL? {
@@ -42,7 +43,12 @@ private struct FriendStreak:Decodable,Identifiable { let id:String;let name:Stri
 private struct FriendData:Decodable,Identifiable { let id:String;let name:String;let email:String }
 private struct FriendRequestsResponse:Decodable { let requests:[FriendRequestData] }
 private struct SocialUsersResponse:Decodable { let users:[SocialUserData] }
-private struct SocialUserData:Decodable,Identifiable { let id:String;let name:String;var is_following:Bool? }
+private struct SocialUserData:Decodable,Identifiable {
+ let id:String;let name:String;let avatar_url:String?;let course_ids:[String]?
+ let followers_count:Int?;let friends_count:Int?;var is_following:Bool?;var is_friend:Bool?;var friend_request_sent:Bool?
+}
+private struct NotificationsResponse:Decodable { let notifications:[LearnyNotification];let unread_count:Int }
+private struct LearnyNotification:Decodable,Identifiable { let id:String;let kind:String;let title:String;let body:String;let actor_name:String;let actor_avatar:String?;let read_at:String? }
 private struct ChessInvitationsResponse:Decodable { let invitations:[ChessInvitationData] }
 private struct ChessInvitationData:Decodable,Identifiable { let id:String;let sender_id:String;let recipient_id:String;let status:String;let match_id:String?;let sender_name:String;let recipient_name:String }
 private struct FriendRequestData:Decodable,Identifiable { let id:String;let sender_id:String;let name:String;let email:String }
@@ -60,6 +66,14 @@ struct ChessSocialScreen:View {
     @State private var status="Sign in to play rated global chess and add friends."
     @State private var searching=false
     @State private var activeMatch:ChessMatchData?
+    @State private var followQuery=""
+    @State private var searchResults:[SocialUserData]=[]
+    @State private var followers:[SocialUserData]=[]
+    @State private var following:[SocialUserData]=[]
+    @State private var invitations:[ChessInvitationData]=[]
+    @State private var notifications:[LearnyNotification]=[]
+    @State private var unreadNotifications=0
+    @State private var notificationsPermission=false
     @AppStorage("learny.chess.rating") private var adaptiveRating=1000
     var body:some View {
         NavigationStack {
@@ -103,7 +117,10 @@ struct ChessSocialScreen:View {
                                 .onChange(of:followQuery) { _, value in Task { await searchUsers(value) } }
                         }
                         ForEach(searchResults){user in
-                            HStack { Image(systemName:"person.crop.circle").foregroundStyle(.red);Text(user.name);Spacer()
+                            HStack { Group { if let raw=user.avatar_url,let url=URL(string:raw) { AsyncImage(url:url){ image in image.resizable().scaledToFill() } placeholder:{ Image(systemName:"person.crop.circle.fill").resizable().foregroundStyle(.red) }.frame(width:48,height:48).clipShape(Circle()) } else { Image(systemName:"person.crop.circle.fill").resizable().frame(width:44,height:44).foregroundStyle(.red) } }
+                                VStack(alignment:.leading,spacing:3) { Text(user.name).font(.subheadline.bold());Text("\(user.course_ids?.map{ $0.replacingOccurrences(of:"-",with:" ").capitalized }.joined(separator:" · ") ?? "Learner")").font(.caption).foregroundStyle(.secondary).lineLimit(1);Text("\(user.followers_count ?? 0) followers · \(user.friends_count ?? 0) friends").font(.caption2).foregroundStyle(.secondary) }
+                                Spacer()
+                                if user.is_friend != true && user.friend_request_sent != true { Button(localized("Add friend","Lägg till vän")){Task{await addFriend(user)}}.buttonStyle(.bordered).tint(.red) }
                                 Button(user.is_following == true ? localized("Following","Följer"):localized("Follow","Följ")) { Task { await toggleFollow(user) } }
                                     .buttonStyle(.borderedProminent).tint(user.is_following == true ? .gray:.red)
                             }
@@ -118,7 +135,10 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     if !invitations.isEmpty {
                         VStack(alignment:.leading,spacing:10) {
-                            Text(localized("Chess invitations","Schackinbjudningar")).font(.title2.bold())
+                            Text(localized("Notifications","Aviseringar") + (unreadNotifications > 0 ? " · \(unreadNotifications)" : "")).font(.title2.bold())
+                            ForEach(notifications){note in HStack(alignment:.top,spacing:10){if let raw=note.actor_avatar,let url=URL(string:raw){AsyncImage(url:url){$0.resizable().scaledToFill()}placeholder:{Image(systemName:"person.circle.fill")}.frame(width:36,height:36).clipShape(Circle())}else{Image(systemName:"bell.badge.fill").foregroundStyle(.red)};VStack(alignment:.leading,spacing:3){Text(note.title).font(.subheadline.bold());Text(note.actor_name+" "+note.body).font(.caption).foregroundStyle(.secondary)};Spacer();if note.read_at == nil { Circle().fill(.red).frame(width:7,height:7) }}.contentShape(Rectangle()).onTapGesture{Task{await markNotificationRead(note)}} }
+                            Divider()
+                            Text(localized("Chess invitations","Schackinbjudningar")).font(.headline)
                             ForEach(invitations.filter{$0.status == "pending"}){invite in
                                 HStack {
                                     VStack(alignment:.leading,spacing:3) {
@@ -138,7 +158,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }.padding()
             }}
-        }.task { await loadData(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(12)); if !Task.isCancelled { await refreshInvitations() } } }
+        }.task { await requestNotificationPermission(); await loadData(); await refreshInvitations(); await refreshNotifications(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(15)); if !Task.isCancelled { await refreshInvitations(); await refreshNotifications() } } }
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
@@ -149,7 +169,33 @@ struct ChessSocialScreen:View {
         friends=(await DojoAPI.request("/friends") as FriendsResponse?)?.friends ?? []
         requests=(await DojoAPI.request("/friends/requests") as FriendRequestsResponse?)?.requests ?? []
         friendStreaks=(await DojoAPI.request("/friends/streaks") as FriendStreaksResponse?)?.streaks ?? []
+        followers=(await DojoAPI.request("/social/followers") as SocialUsersResponse?)?.users ?? []
+        following=(await DojoAPI.request("/social/following") as SocialUsersResponse?)?.users ?? []
+        invitations=(await DojoAPI.request("/chess/invitations") as ChessInvitationsResponse?)?.invitations ?? []
+        await refreshNotifications()
         leaderboard=(await DojoAPI.request("/chess/leaderboard") as LeaderboardResponse?)?.players ?? []
+    }
+    private func requestNotificationPermission() async {
+        let settings=await UNUserNotificationCenter.current().notificationSettings()
+        if settings.authorizationStatus == .notDetermined {
+            let granted=(try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.badge,.sound])) ?? false
+            notificationsPermission=granted
+        } else { notificationsPermission=settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional }
+    }
+    private func refreshNotifications() async {
+        guard let result:NotificationsResponse=await DojoAPI.request("/notifications") else{return}
+        notifications=result.notifications;unreadNotifications=result.unread_count
+    }
+    private func markNotificationRead(_ note:LearnyNotification) async {
+        struct ReadResult:Decodable { let read:Bool }
+        let _:ReadResult?=await DojoAPI.request("/notifications/\(note.id)/read",method:"POST",body:[:])
+        await refreshNotifications()
+    }
+    private func addFriend(_ user:SocialUserData) async {
+        struct Result:Decodable { let id:String;let status:String }
+        let result:Result?=await DojoAPI.request("/friends/request",method:"POST",body:["userId":user.id])
+        status=result == nil ? localized("Could not send friend request.","Kunde inte skicka vänförfrågan.") : localized("Friend request sent.","Vänförfrågan skickad.")
+        await loadData();await searchUsers(followQuery)
     }
     private func addFriend() async {
         guard !friendEmail.isEmpty else{return}
@@ -172,7 +218,7 @@ struct ChessSocialScreen:View {
     private func toggleFollow(_ user:SocialUserData) async {
         let followingNow=user.is_following == true
         struct FollowResult:Decodable { let following:Bool }
-        let result:FollowResult?=await DojoAPI.request("/users/\\(user.id)/follow",method:followingNow ? "DELETE":"POST",body:[:])
+        let result:FollowResult?=await DojoAPI.request("/users/\(user.id)/follow",method:followingNow ? "DELETE":"POST",body:[:])
         if result != nil {
             if let index=searchResults.firstIndex(where:{$0.id==user.id}) { searchResults[index].is_following = !followingNow }
             followers=(await DojoAPI.request("/social/followers") as SocialUsersResponse?)?.users ?? []
@@ -186,14 +232,14 @@ struct ChessSocialScreen:View {
         invitations=(await DojoAPI.request("/chess/invitations") as ChessInvitationsResponse?)?.invitations ?? []
     }
     private func acceptInvite(_ invite:ChessInvitationData) async {
-        let result:ChessQueueResponse?=await DojoAPI.request("/chess/invitations/\\(invite.id)/accept",method:"POST",body:[:])
+        let result:ChessQueueResponse?=await DojoAPI.request("/chess/invitations/\(invite.id)/accept",method:"POST",body:[:])
         if let match=result?.match { activeMatch=match;status=localized("Chess invitation accepted. Game started!","Schackinbjudan accepterad. Spelet har startat!") }
         else { status=localized("Could not accept this invitation.","Kunde inte acceptera inbjudan.") }
         await loadData()
     }
     private func declineInvite(_ invite:ChessInvitationData) async {
         struct DeclineResult:Decodable { let declined:Bool }
-        let _:DeclineResult?=await DojoAPI.request("/chess/invitations/\\(invite.id)/decline",method:"POST",body:[:])
+        let _:DeclineResult?=await DojoAPI.request("/chess/invitations/\(invite.id)/decline",method:"POST",body:[:])
         await loadData()
     }
     private func findMatch() async {
