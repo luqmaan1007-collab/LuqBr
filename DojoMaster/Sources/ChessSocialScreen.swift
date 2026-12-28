@@ -7,34 +7,11 @@ import FirebaseAuth
 import FirebaseFirestore
 
 enum DojoAPI {
-    static var base:URL? {
-        guard let raw=Bundle.main.object(forInfoDictionaryKey:"LEARNY_API_BASE_URL") as? String,
-              !raw.isEmpty,
-              let url=URL(string:raw),
-              url.scheme=="https",
-              url.host != nil else{return nil}
-        return url
-    }
     static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil) async -> T? {
-        guard let base,let user=Auth.auth().currentUser else{return nil}
-        let clean=path.trimmingCharacters(in:CharacterSet(charactersIn:"/"))
-        let url=base.appendingPathComponent(clean)
-        func makeRequest(_ token:String)->URLRequest {
-            var req=URLRequest(url:url)
-            req.httpMethod=method
-            req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
-            if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
-            return req
-        }
-        guard let token=try? await user.getIDToken() else{return nil}
-        var result=try? await URLSession.shared.data(for:makeRequest(token))
-        if let http=result?.1 as? HTTPURLResponse,http.statusCode==401,let fresh=try? await user.getIDToken(forcingRefresh:true) {
-            result=try? await URLSession.shared.data(for:makeRequest(fresh))
-        }
-        guard let (data,response)=result,let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{return nil}
-        return try? JSONDecoder().decode(T.self,from:data)
+        await SparkBackend.request(path,method:method,body:body)
     }
 }
+
 struct ProgressSyncResult:Decodable { let completed:Bool;let lesson:ProgressLesson?;let walletBalance:Int? }
 struct ProgressLesson:Decodable { let lesson_id:String;let completed_at:String;let xp:Int }
 private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
