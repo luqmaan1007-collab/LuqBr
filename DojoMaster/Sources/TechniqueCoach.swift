@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import Vision
 import ARKit
+import UIKit
 
 @MainActor
 final class TechniqueCoachModel: ObservableObject {
@@ -137,7 +138,7 @@ struct TechniqueCoachScreen: View {
                         Label(coach.personVisible ? "Body detected" : coach.poseQuality, systemImage: coach.personVisible ? "figure.stand" : "viewfinder")
                             .font(.headline)
                         Text(coach.instruction).font(.body)
-                        Label(coach.lidarAvailable ? "LiDAR depth sensor available" : "Using camera + Vision pose tracking", systemImage: "sensor")
+                        Label(coach.lidarAvailable ? "LiDAR hardware detected · Vision tracking active" : "Camera + Vision pose tracking", systemImage: "sensor")
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -146,7 +147,7 @@ struct TechniqueCoachScreen: View {
                         else { started = true; Task { await coach.start() } }
                     }
                     .buttonStyle(.borderedProminent).tint(.red).frame(maxWidth: .infinity)
-                    Text("Works with the standard iPhone camera using Apple Vision body-pose detection. LiDAR is detected when available; devices without LiDAR use Vision only.")
+                    Text("Works with the standard iPhone camera using Apple Vision body-pose detection. LiDAR availability is detected; pose analysis currently uses Vision on all supported devices.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding()
             }
