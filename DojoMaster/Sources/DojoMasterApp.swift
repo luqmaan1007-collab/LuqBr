@@ -86,18 +86,18 @@ struct HomeScreen: View {
                 Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.orange)
                 Text("Ready to train, \(store.learner)?").font(.largeTitle.bold())
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
-                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:105).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
+                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
                 Text("Continue learning").font(.title2.bold())
                 ForEach(Curriculum.courses.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
                 NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
     private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:15)) }
-    private func progress(_ c:Course)->Double { Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count) }
+    private func progress(_ c:Course)->Double { store.progress(for:c.id) }
 }
 struct LearnScreen: View {
     @EnvironmentObject var store:AcademyStore
-    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
+    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:store.progress(for:c.id)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
 }
 struct LegacyCourseScreen: View {
     @EnvironmentObject var store:AcademyStore
@@ -161,7 +161,7 @@ struct StatsScreen: View {
         Text("Your progress").font(.largeTitle.bold())
         HStack { stat("XP","\(store.xp)","bolt.fill"); stat("Lessons","\(store.completed.count)","checkmark.seal.fill"); stat("Streak","\(store.streak)","flame.fill") }
         Text("Course mastery").font(.title2.bold())
-        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/5").foregroundStyle(.secondary)}; ProgressView(value:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count),total:5).tint(c.tint) }.padding(13).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
+        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(store.completedLessonCount(for:c.id))/\(store.lessonCount(for:c.id))").foregroundStyle(.secondary)}; ProgressView(value:store.progress(for:c.id)).tint(c.tint) }.padding(13).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
         Text("Achievements").font(.title2.bold())
         Label("First steps — complete a lesson",systemImage:store.completed.isEmpty ? "lock.fill":"rosette").foregroundStyle(store.completed.isEmpty ? .secondary:.yellow)
         Label("Century — earn 100 XP",systemImage:store.xp < 100 ? "lock.fill":"rosette").foregroundStyle(store.xp < 100 ? .secondary:.yellow)
