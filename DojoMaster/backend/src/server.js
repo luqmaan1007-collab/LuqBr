@@ -73,6 +73,70 @@ app.get("/friends/streaks",auth,async(req,res,next)=>{try{
  FROM friend_ids f JOIN users u ON u.id=f.user_id LEFT JOIN streaks s ON s.user_id=f.user_id ORDER BY streak DESC,u.name`,[req.user.sub]);
  res.json({streaks:r.rows});
 }catch(e){next(e);}});
+
+app.get("/users/search",auth,async(req,res,next)=>{try{
+ const q=z.string().trim().min(2).max(80).parse(String(req.query.q||""));
+ const r=await pool.query(`SELECT u.id,u.name,EXISTS(SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM friend_requests fr WHERE ((fr.sender_id=$1 AND fr.receiver_id=u.id) OR (fr.sender_id=u.id AND fr.receiver_id=$1)) AND fr.status='accepted') AS is_friend FROM users u WHERE u.id<>$1 AND (u.name ILIKE $2 OR u.email ILIKE $2) ORDER BY u.name LIMIT 30`,[req.user.sub,"%"+q+"%"]);
+ res.json({users:r.rows});
+}catch(e){next(e);}});
+app.get("/social/followers",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT u.id,u.name,f.created_at FROM user_follows f JOIN users u ON u.id=f.follower_id WHERE f.followed_id=$1 ORDER BY f.created_at DESC LIMIT 200",[req.user.sub]);
+ res.json({users:r.rows});
+}catch(e){next(e);}});
+app.get("/social/following",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT u.id,u.name,f.created_at FROM user_follows f JOIN users u ON u.id=f.followed_id WHERE f.follower_id=$1 ORDER BY f.created_at DESC LIMIT 200",[req.user.sub]);
+ res.json({users:r.rows});
+}catch(e){next(e);}});
+app.post("/users/:id/follow",auth,async(req,res,next)=>{try{
+ const id=z.string().uuid().parse(req.params.id);
+ if(id===req.user.sub)return res.status(400).json({error:"You cannot follow yourself"});
+ const found=await pool.query("SELECT id FROM users WHERE id=$1",[id]);
+ if(!found.rowCount)return res.status(404).json({error:"User not found"});
+ await pool.query("INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);
+ res.status(201).json({following:true});
+}catch(e){next(e);}});
+app.delete("/users/:id/follow",auth,async(req,res,next)=>{try{
+ const id=z.string().uuid().parse(req.params.id);
+ await pool.query("DELETE FROM user_follows WHERE follower_id=$1 AND followed_id=$2",[req.user.sub,id]);
+ res.json({following:false});
+}catch(e){next(e);}});
+
+app.get("/chess/invitations",auth,async(req,res,next)=>{try{
+ const r=await pool.query(`SELECT i.id,i.sender_id,i.recipient_id,i.status,i.match_id,i.created_at,s.name AS sender_name,t.name AS recipient_name
+ FROM chess_invitations i JOIN users s ON s.id=i.sender_id JOIN users t ON t.id=i.recipient_id
+ WHERE (i.recipient_id=$1 AND i.status='pending') OR (i.sender_id=$1 AND i.status='pending')
+ ORDER BY i.created_at DESC LIMIT 100`,[req.user.sub]);
+ res.json({invitations:r.rows});
+}catch(e){next(e);}});
+app.post("/chess/invitations",auth,async(req,res,next)=>{try{
+ const friendId=z.string().uuid().parse(req.body.friendId);
+ if(friendId===req.user.sub)return res.status(400).json({error:"You cannot invite yourself"});
+ const friend=await pool.query(`SELECT 1 FROM friend_requests WHERE status='accepted' AND ((sender_id=$1 AND receiver_id=$2) OR (sender_id=$2 AND receiver_id=$1))`,[req.user.sub,friendId]);
+ if(!friend.rowCount)return res.status(403).json({error:"Chess invitations can only be sent to accepted friends"});
+ const active=await pool.query("SELECT id FROM chess_invitations WHERE sender_id=$1 AND recipient_id=$2 AND status='pending' AND created_at>now()-interval '10 minutes' LIMIT 1",[req.user.sub,friendId]);
+ if(active.rowCount)return res.status(409).json({error:"An invitation is already pending"});
+ const r=await pool.query("INSERT INTO chess_invitations(sender_id,recipient_id) VALUES($1,$2) RETURNING id,status,created_at",[req.user.sub,friendId]);
+ res.status(201).json(r.rows[0]);
+}catch(e){next(e);}});
+app.post("/chess/invitations/:id/accept",auth,async(req,res,next)=>{const client=await pool.connect();try{
+ const id=z.string().uuid().parse(req.params.id);
+ await client.query("BEGIN");
+ const found=await client.query("SELECT * FROM chess_invitations WHERE id=$1 AND recipient_id=$2 AND status='pending' FOR UPDATE",[id,req.user.sub]);
+ if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Invitation not found or no longer pending"});}
+ const invite=found.rows[0];
+ const white=Math.random()<0.5?invite.sender_id:invite.recipient_id,black=white===invite.sender_id?invite.recipient_id:invite.sender_id;
+ const match=await client.query("INSERT INTO chess_matches(white_id,black_id) VALUES($1,$2) RETURNING id,white_id,black_id,status,current_fen,moves,created_at",[white,black]);
+ await client.query("UPDATE chess_invitations SET status='accepted',match_id=$1,updated_at=now() WHERE id=$2",[match.rows[0].id,id]);
+ await client.query("UPDATE chess_invitations SET status='expired',updated_at=now() WHERE id<>$1 AND status='pending' AND ((sender_id=$2 AND recipient_id=$3) OR (sender_id=$3 AND recipient_id=$2))",[id,invite.sender_id,invite.recipient_id]);
+ await client.query("COMMIT");
+ return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black"});
+}catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
+app.post("/chess/invitations/:id/decline",auth,async(req,res,next)=>{try{
+ const r=await pool.query("UPDATE chess_invitations SET status='declined',updated_at=now() WHERE id=$1 AND recipient_id=$2 AND status='pending' RETURNING id",[z.string().uuid().parse(req.params.id),req.user.sub]);
+ if(!r.rowCount)return res.status(404).json({error:"Invitation not found or no longer pending"});
+ res.json({declined:true});
+}catch(e){next(e);}});
+
 app.get("/chess/leaderboard",async(_req,res,next)=>{try{
  const r=await pool.query("SELECT u.id,u.name,COALESCE(cr.rating,1000) AS rating,COALESCE(cr.games,0) AS games,COALESCE(cr.wins,0) AS wins FROM users u LEFT JOIN chess_ratings cr ON cr.user_id=u.id ORDER BY rating DESC,games DESC LIMIT 100");
  res.json({players:r.rows});
