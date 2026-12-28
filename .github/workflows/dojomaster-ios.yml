@@ -1,0 +1,61 @@
+name: DojoMaster iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/dojomaster-ios]
+    paths:
+      - "DojoMaster/**"
+      - ".github/workflows/dojomaster-ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+          xcode-select -p
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: DojoMaster
+        run: xcodegen generate
+      - name: Build simulator app
+        working-directory: DojoMaster
+        run: |
+          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned device app
+        working-directory: DojoMaster
+        run: |
+          xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster \
+            -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+      - name: Package unsigned IPA
+        working-directory: DojoMaster
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/DojoMaster.app"
+          test -d "$APP_PATH" || { echo "::error::DojoMaster.app was not produced"; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload DojoMaster-unsigned.ipa
+          test -s DojoMaster-unsigned.ipa
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DojoMaster-unsigned-IPA
+          path: DojoMaster/DojoMaster-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

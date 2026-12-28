@@ -1,0 +1,33 @@
+import "dotenv/config";
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import crypto from "node:crypto";
+import pg from "pg";
+import { z } from "zod";
+
+for (const key of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"]) if (!process.env[key]) throw new Error("Missing environment variable: "+key);
+if (process.env.JWT_ACCESS_SECRET.length<32 || process.env.JWT_REFRESH_SECRET.length<32) throw new Error("JWT secrets must be at least 32 characters.");
+const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSL==="false"?false:{rejectUnauthorized:true}});
+const app=express(); app.use(helmet()); app.use(cors({origin:(process.env.CORS_ORIGIN||"").split(",").filter(Boolean)})); app.use(express.json({limit:"32kb"}));
+const credentials=z.object({email:z.string().email().max(254),password:z.string().min(8).max(128)});
+const digest=s=>crypto.createHash("sha256").update(s).digest("hex");
+const access=user=>jwt.sign({sub:user.id,email:user.email},process.env.JWT_ACCESS_SECRET,{expiresIn:"15m",issuer:"dojomaster",audience:"dojomaster-api"});
+const refresh=user=>jwt.sign({sub:user.id,jti:crypto.randomUUID()},process.env.JWT_REFRESH_SECRET,{expiresIn:"30d",issuer:"dojomaster",audience:"dojomaster-refresh"});
+async function session(user,res,status=200){const token=refresh(user),claims=jwt.decode(token);await pool.query("INSERT INTO refresh_tokens(user_id,token_hash,expires_at) VALUES($1,$2,to_timestamp($3))",[user.id,digest(token),claims.exp]);return res.status(status).json({accessToken:access(user),refreshToken:token,expiresIn:900,user:{id:user.id,name:user.name,email:user.email}});}
+function auth(req,res,next){const value=req.headers.authorization||"";if(!value.startsWith("Bearer "))return res.status(401).json({error:"Bearer token required"});try{req.user=jwt.verify(value.slice(7),process.env.JWT_ACCESS_SECRET,{issuer:"dojomaster",audience:"dojomaster-api"});next();}catch{return res.status(401).json({error:"Invalid or expired access token"});}}
+app.get("/health",(_q,r)=>r.json({status:"ok"}));
+app.post("/auth/register",async(req,res,next)=>{try{const input=credentials.extend({name:z.string().trim().min(1).max(80)}).parse(req.body);const pass=await bcrypt.hash(input.password,12);const result=await pool.query("INSERT INTO users(name,email,password_hash) VALUES($1,lower($2),$3) RETURNING id,name,email",[input.name,input.email,pass]);return session(result.rows[0],res,201);}catch(e){if(e.code==="23505")return res.status(409).json({error:"Email already registered"});next(e);}});
+app.post("/auth/login",async(req,res,next)=>{try{const input=credentials.parse(req.body);const result=await pool.query("SELECT id,name,email,password_hash FROM users WHERE email=lower($1)",[input.email]);const user=result.rows[0];if(!user||!(await bcrypt.compare(input.password,user.password_hash)))return res.status(401).json({error:"Email or password is incorrect"});delete user.password_hash;return session(user,res);}catch(e){next(e);}});
+app.post("/auth/refresh",async(req,res,next)=>{const client=await pool.connect();try{const token=z.object({refreshToken:z.string().min(20)}).parse(req.body).refreshToken;const claims=jwt.verify(token,process.env.JWT_REFRESH_SECRET,{issuer:"dojomaster",audience:"dojomaster-refresh"});await client.query("BEGIN");const old=await client.query("SELECT id FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[digest(token),claims.sub]);if(!old.rowCount){await client.query("ROLLBACK");return res.status(401).json({error:"Refresh token expired or revoked"});}await client.query("UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1",[old.rows[0].id]);const found=await client.query("SELECT id,name,email FROM users WHERE id=$1",[claims.sub]);const user=found.rows[0];const nextToken=refresh(user),nextClaims=jwt.decode(nextToken);await client.query("INSERT INTO refresh_tokens(user_id,token_hash,expires_at) VALUES($1,$2,to_timestamp($3))",[user.id,digest(nextToken),nextClaims.exp]);await client.query("COMMIT");return res.json({accessToken:access(user),refreshToken:nextToken,expiresIn:900});}catch(e){await client.query("ROLLBACK");if(e.name==="JsonWebTokenError"||e.name==="TokenExpiredError")return res.status(401).json({error:"Invalid refresh token"});next(e);}finally{client.release();}});
+app.post("/auth/logout",async(req,res,next)=>{try{const token=req.body?.refreshToken;if(typeof token==="string")await pool.query("UPDATE refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL",[digest(token)]);res.status(204).end();}catch(e){next(e);}});
+app.get("/me",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT id,name,email,created_at FROM users WHERE id=$1",[req.user.sub]);res.json(r.rows[0]||null);}catch(e){next(e);}});
+app.get("/progress",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT lesson_id,completed_at,xp FROM learning_progress WHERE user_id=$1 ORDER BY completed_at DESC",[req.user.sub]);res.json({lessons:r.rows,totalXP:r.rows.reduce((n,x)=>n+x.xp,0)});}catch(e){next(e);}});
+app.post("/progress/complete",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(160).parse(req.body.lessonId);const r=await pool.query("INSERT INTO learning_progress(user_id,lesson_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING lesson_id,completed_at,xp",[req.user.sub,id]);res.status(r.rowCount?201:200).json({completed:!!r.rowCount,lesson:r.rows[0]||null});}catch(e){next(e);}});
+app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT video_id,saved_at FROM saved_videos WHERE user_id=$1 ORDER BY saved_at DESC",[req.user.sub]);res.json(r.rows);}catch(e){next(e);}});
+app.put("/videos/favorites/:id",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(180).parse(req.params.id);await pool.query("INSERT INTO saved_videos(user_id,video_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);res.status(204).end();}catch(e){next(e);}});
+app.delete("/videos/favorites/:id",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM saved_videos WHERE user_id=$1 AND video_id=$2",[req.user.sub,req.params.id]);res.status(204).end();}catch(e){next(e);}});
+app.use((e,_q,r,_n)=>{console.error(e);if(e instanceof z.ZodError)return r.status(400).json({error:"Invalid request",details:e.issues});r.status(500).json({error:"Internal server error"});});
+app.listen(Number(process.env.PORT||8788),()=>console.log("DojoMaster API ready"));

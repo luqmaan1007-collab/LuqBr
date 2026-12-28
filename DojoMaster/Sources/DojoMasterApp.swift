@@ -1,0 +1,217 @@
+import SwiftUI
+import Security
+
+@main
+struct DojoMasterApp: App {
+    @StateObject private var academy = AcademyStore()
+    var body: some Scene {
+        WindowGroup { AcademyTabs().environmentObject(academy).preferredColorScheme(.dark) }
+    }
+}
+
+struct Course: Identifiable {
+    let id, title, icon, summary: String
+    let chapters: [String]
+    let tint: Color
+}
+enum Curriculum {
+    static let courses: [Course] = [
+        .init(id:"kickboxing",title:"Kickboxing",icon:"figure.kickboxing",summary:"Punches, kicks, combinations and ring movement.",chapters:["Stance & Guard","Footwork","Straight Punches","Roundhouse Kicks","Combinations"],tint:.orange),
+        .init(id:"boxing",title:"Boxing",icon:"figure.boxing",summary:"Sharp hands, defense and movement.",chapters:["Boxing Stance","Jab & Cross","Hooks & Uppercuts","Slips & Blocks","Ring Footwork"],tint:.red),
+        .init(id:"bjj",title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",summary:"Positions, escapes, control and submission safety.",chapters:["Positions","Guard Basics","Escapes","Sweeps","Submission Safety"],tint:.purple),
+        .init(id:"muaythai",title:"Muay Thai",icon:"figure.martial.arts",summary:"Hands, feet, knees, elbows and clinch fundamentals.",chapters:["Stance & Guard","Teep","Round Kicks","Knees","Clinch Basics"],tint:.pink),
+        .init(id:"taekwondo",title:"Taekwondo",icon:"figure.taekwondo",summary:"Dynamic kicking, balance and discipline.",chapters:["Ready Stance","Front Kick","Roundhouse Kick","Side Kick","Forms & Balance"],tint:.cyan),
+        .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Dojo Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.yellow),
+        .init(id:"fundamentals",title:"Martial Arts Fundamentals",icon:"figure.mixed.cardio",summary:"Safety, conditioning, mobility and training habits.",chapters:["Training Safety","Warm-up","Balance","Distance & Timing","Recovery"],tint:.green)
+    ]
+}
+@MainActor final class AcademyStore: ObservableObject {
+    @Published var xp = UserDefaults.standard.integer(forKey:"dojo.xp")
+    @Published var completed = Set(UserDefaults.standard.stringArray(forKey:"dojo.completed") ?? [])
+    @Published var favorites = Set(UserDefaults.standard.stringArray(forKey:"dojo.favorites") ?? [])
+    @Published var streak = UserDefaults.standard.integer(forKey:"dojo.streak")
+    @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
+    @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
+    @Published var accountStatus = "Guest mode"
+    func complete(_ id:String) {
+        guard completed.insert(id).inserted else { return }
+        xp += 25; streak = max(streak,1)
+        UserDefaults.standard.set(xp,forKey:"dojo.xp")
+        UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
+        UserDefaults.standard.set(streak,forKey:"dojo.streak")
+    }
+    func favorite(_ id:String) {
+        if favorites.contains(id) { favorites.remove(id) } else { favorites.insert(id) }
+        UserDefaults.standard.set(Array(favorites),forKey:"dojo.favorites")
+    }
+    func setAccount(name:String,email:String) {
+        learner = name.isEmpty ? email.components(separatedBy:"@").first ?? "Athlete" : name
+        self.email = email
+        UserDefaults.standard.set(learner,forKey:"dojo.name")
+        UserDefaults.standard.set(email,forKey:"dojo.email")
+    }
+}
+struct Backdrop: View {
+    var body: some View { LinearGradient(colors:[Color(red:0.04,green:0.06,blue:0.10),Color(red:0.10,green:0.12,blue:0.18)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea() }
+}
+struct AcademyTabs: View {
+    var body: some View {
+        TabView {
+            HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
+            LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
+            VideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
+            StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
+            ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
+        }.tint(.orange)
+    }
+}
+struct CourseTile: View {
+    let course:Course
+    let progress:Double
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack { Image(systemName:course.icon).font(.system(size:26,weight:.bold)).foregroundStyle(course.tint).frame(width:52,height:52).background(course.tint.opacity(0.15),in:RoundedRectangle(cornerRadius:15)); Spacer(); Text("\(Int(progress*100))%").font(.caption.bold()).foregroundStyle(.secondary) }
+            Text(course.title).font(.headline)
+            Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            ProgressView(value:progress).tint(course.tint)
+            Text("Beginner · Intermediate · Advanced").font(.caption2).foregroundStyle(.secondary)
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:20))
+    }
+}
+struct HomeScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    var body: some View {
+        NavigationStack { ZStack { Backdrop(); ScrollView {
+            VStack(alignment:.leading,spacing:20) {
+                Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.orange)
+                Text("Ready to train, \(store.learner)?").font(.largeTitle.bold())
+                HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
+                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:105).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
+                Text("Continue learning").font(.title2.bold())
+                ForEach(Curriculum.courses.prefix(3)) { c in NavigationLink { CourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
+                NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
+            }.padding()
+        } } }.toolbar(.hidden,for:.navigationBar) }
+    private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:15)) }
+    private func progress(_ c:Course)->Double { Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count) }
+}
+struct LearnScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { CourseScreen(course:c) } label: { CourseTile(course:c,progress:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
+}
+struct CourseScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    let course:Course
+    var body: some View { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) {
+        Image(systemName:course.icon).font(.system(size:54)).foregroundStyle(course.tint).frame(maxWidth:.infinity).padding(24).background(course.tint.opacity(0.12),in:RoundedRectangle(cornerRadius:22))
+        Text(course.title).font(.largeTitle.bold()); Text(course.summary).foregroundStyle(.secondary)
+        ForEach(Array(course.chapters.enumerated()),id:\.offset) { index,chapter in
+            let key=course.id+"."+chapter
+            NavigationLink { LessonScreen(course:course,chapter:chapter,level:index < 2 ? "Beginner" : (index < 4 ? "Intermediate" : "Advanced")) } label: {
+                HStack { Image(systemName:store.completed.contains(key) ? "checkmark.circle.fill":"circle.dashed").foregroundStyle(course.tint); VStack(alignment:.leading){Text("Chapter \(index+1): \(chapter)").font(.headline);Text(index < 2 ? "Beginner" : (index < 4 ? "Intermediate" : "Advanced")).font(.caption).foregroundStyle(.secondary)}; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }.padding(15).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:15))
+            }.buttonStyle(.plain)
+        }
+        Text("Practise contact techniques only under qualified supervision and with appropriate protective equipment.").font(.footnote).foregroundStyle(.secondary).padding()
+    }.padding() } }.navigationTitle(course.title).navigationBarTitleDisplayMode(.inline) }
+}
+struct LessonScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    @Environment(\.dismiss) var dismiss
+    let course:Course
+    let chapter:String
+    let level:String
+    @State private var step=0
+    @State private var answer=""
+    @State private var hearts=3
+    @State private var done=false
+    private let prompts=["What should you establish before a technique?","Which habit supports safe improvement?","What should you do if a partner signals discomfort?"]
+    private let options=[["A stable stance and guard","Maximum power","Close your eyes"],["Practise slowly with control","Skip warm-ups","Ignore feedback"],["Stop immediately and check in","Continue the drill","Increase intensity"]]
+    private let correct=["A stable stance and guard","Practise slowly with control","Stop immediately and check in"]
+    var body: some View { ZStack { Backdrop(); VStack(alignment:.leading,spacing:18) {
+        HStack { Button { dismiss() } label:{Image(systemName:"xmark.circle.fill").font(.title2)}; Spacer(); Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink); Text("+25 XP").foregroundStyle(.orange).bold() }
+        ProgressView(value:Double(step),total:3).tint(.orange)
+        Text(level.uppercased()).font(.caption.bold()).tracking(2).foregroundStyle(.orange)
+        Text(chapter).font(.largeTitle.bold())
+        if done { Spacer(); Image(systemName:"trophy.fill").font(.system(size:70)).foregroundStyle(.yellow).frame(maxWidth:.infinity); Text("Lesson complete!").font(.largeTitle.bold()).frame(maxWidth:.infinity); Text("You earned 25 XP.").foregroundStyle(.secondary).frame(maxWidth:.infinity); Button("Continue"){dismiss()}.buttonStyle(.borderedProminent).tint(.orange); Spacer() }
+        else {
+            Text("STEP \(step+1) OF 3").font(.caption.bold()).foregroundStyle(.secondary)
+            Text(prompts[step]).font(.title2.bold())
+            ForEach(options[step],id:\.self) { item in Button { answer=item } label:{ HStack { Text(item); Spacer(); if answer==item { Image(systemName:"checkmark.circle.fill") } }.padding(15).frame(maxWidth:.infinity,alignment:.leading).background(answer==item ? Color.orange.opacity(0.2):Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }.buttonStyle(.plain) }
+            Spacer()
+            Button(step==2 ? "Finish lesson":"Check answer") {
+                guard !answer.isEmpty else { return }
+                if answer==correct[step] { if step==2 { store.complete(course.id+"."+chapter); withAnimation(.spring()){done=true} } else { step += 1; answer="" } }
+                else { hearts -= 1; answer="" }
+            }.buttonStyle(.borderedProminent).tint(.orange).disabled(answer.isEmpty || hearts==0)
+            if hearts==0 { Text("Out of hearts. Review and try again.").foregroundStyle(.pink) }
+        }
+    }.padding() } }.navigationBarBackButtonHidden() }
+}
+struct VideoScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    private let topics=["Boxing stance and guard","Jab and cross fundamentals","Kickboxing footwork drills","Muay Thai round kick","Taekwondo front kick","Karate basic blocks","Brazilian Jiu-Jitsu positional safety","Beginner mobility warm-up"]
+    var body: some View { NavigationStack { ZStack { Backdrop(); List {
+        Section { Text("These searches open YouTube results instead of fabricated video IDs. Check instructor credentials and safety before practising.").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
+        Section("Technique library") { ForEach(topics,id:\.self) { topic in HStack { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.orange); Text(topic); Spacer(); Button { store.favorite(topic) } label:{Image(systemName:store.favorites.contains(topic) ? "bookmark.fill":"bookmark").foregroundStyle(.orange)}; Link(destination:URL(string:"https://www.youtube.com/results?search_query="+(topic.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""))!){Image(systemName:"arrow.up.right.square")} }.listRowBackground(.white.opacity(0.05)) } }
+    }.scrollContentBackground(.hidden) } }.navigationTitle("Video dojo") }
+}
+struct StatsScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:16) {
+        Text("Your progress").font(.largeTitle.bold())
+        HStack { stat("XP","\(store.xp)","bolt.fill"); stat("Lessons","\(store.completed.count)","checkmark.seal.fill"); stat("Streak","\(store.streak)","flame.fill") }
+        Text("Course mastery").font(.title2.bold())
+        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/5").foregroundStyle(.secondary)}; ProgressView(value:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count),total:5).tint(c.tint) }.padding(13).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
+        Text("Achievements").font(.title2.bold())
+        Label("First steps — complete a lesson",systemImage:store.completed.isEmpty ? "lock.fill":"rosette").foregroundStyle(store.completed.isEmpty ? .secondary:.yellow)
+        Label("Century — earn 100 XP",systemImage:store.xp < 100 ? "lock.fill":"rosette").foregroundStyle(store.xp < 100 ? .secondary:.yellow)
+    }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
+    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.orange);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
+}
+struct ProfileScreen: View {
+    @EnvironmentObject var store:AcademyStore
+    @State private var showingAuth=false
+    var body: some View { NavigationStack { ZStack { Backdrop(); Form {
+        Section { Label(store.learner,systemImage:"person.crop.circle.fill").font(.title2); Text(store.email.isEmpty ? "Local learner profile":store.email).font(.caption).foregroundStyle(.secondary) }
+        Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.orange) }
+        Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
+        Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
+    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").sheet(isPresented:$showingAuth){AuthenticationSheet()} }
+}
+struct AuthenticationSheet: View {
+    @EnvironmentObject var store:AcademyStore
+    @Environment(\.dismiss) var dismiss
+    @State private var name=""
+    @State private var email=""
+    @State private var password=""
+    @State private var message="Set API_BASE_URL in the app Info.plist to connect the backend."
+    @State private var registering=false
+    var body: some View { NavigationStack { Form {
+        Picker("Account",selection:$registering){Text("Login").tag(false);Text("Register").tag(true)}.pickerStyle(.segmented)
+        if registering { TextField("Display name",text:$name) }
+        TextField("Email",text:$email).textInputAutocapitalization(.never).keyboardType(.emailAddress).autocorrectionDisabled()
+        SecureField("Password",text:$password)
+        Text(message).font(.footnote).foregroundStyle(.secondary)
+        Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
+    }.navigationTitle("DojoMaster account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
+    private func submit() async {
+        guard let base=Bundle.main.object(forInfoDictionaryKey:"API_BASE_URL") as? String,let url=URL(string:base+"/auth/"+(registering ? "register":"login")) else { message="API_BASE_URL is missing.";return }
+        do {
+            var request=URLRequest(url:url);request.httpMethod="POST";request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+            request.httpBody=try JSONSerialization.data(withJSONObject:["email":email,"password":password,"name":name])
+            let (data,response)=try await URLSession.shared.data(for:request)
+            guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let result=try JSONSerialization.jsonObject(with:data) as? [String:Any],let token=result["accessToken"] as? String else { message="Authentication failed. Check your credentials and API.";return }
+            Keychain.store(token)
+            await MainActor.run { store.setAccount(name:name,email:email);store.accountStatus="JWT access token saved";dismiss() }
+        } catch { message="Network error: \(error.localizedDescription)" }
+    }
+}
+enum Keychain {
+    static func store(_ token:String) {
+        let data=Data(token.utf8)
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:"access"]
+        SecItemDelete(query as CFDictionary)
+        var item=query;item[kSecValueData as String]=data
+        SecItemAdd(item as CFDictionary,nil)
+    }
+}
