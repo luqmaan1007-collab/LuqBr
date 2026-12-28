@@ -49,7 +49,7 @@ def run_browser_test(root, target="index.html", timeout=120):
         command = [
             docker, "run", "--rm", "--network", "none", "--memory", "1g", "--cpus", "2",
             "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=128m",
-            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()) + ":" + str(os.getgid()),
             "-v", str(root) + ":/workspace:ro", "-v", str(output) + ":/output:rw",
             image, "python", "/output/browser_test.py", relative.as_posix()
         ]
