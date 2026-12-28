@@ -27,7 +27,7 @@ from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure, greeting_response
 from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
-from .qwen_partner import qwen_chat, qwen_status
+from .qwen_partner import qwen_chat, qwen_status, qwen_vision
 
 MAX_BODY = 36_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -926,7 +926,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/v1/vision/analyze":
             try:
-                result = analyze_image(payload.get("image_base64", ""), payload.get("mime_type", "image/png"), payload.get("prompt", "Describe this image accurately."))
+                image_base64 = payload.get("image_base64", "")
+                mime_type = payload.get("mime_type", "image/png")
+                prompt = payload.get("prompt", "Describe this image accurately.")
+                try:
+                    result = analyze_image(image_base64, mime_type, prompt)
+                except Exception as provider_error:
+                    try:
+                        result = qwen_vision(image_base64, mime_type, prompt)
+                    except Exception as local_error:
+                        raise RuntimeError("Configured vision provider failed: " + str(provider_error) + ". Local Qwen vision fallback failed: " + str(local_error)) from local_error
                 self._json(200, result)
             except Exception as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "vision_error"}})
