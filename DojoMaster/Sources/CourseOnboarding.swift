@@ -64,14 +64,14 @@ struct CourseSelectionSheet:View {
                         } label:{
                             HStack(spacing:13) {
                                 Image(systemName:course.icon).font(.title2).foregroundStyle(course.tint).frame(width:38)
-                                VStack(alignment:.leading,spacing:3){Text(course.title).font(.headline).foregroundStyle(.white);Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)}
+                                VStack(alignment:.leading,spacing:3){Text(course.title).font(.headline).foregroundStyle(Color.primary);Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)}
                                 Spacer()
-                                Image(systemName:selected.contains(course.id) ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(selected.contains(course.id) ? .orange:.secondary)
+                                Image(systemName:selected.contains(course.id) ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(selected.contains(course.id) ? .red:.secondary)
                             }.padding(13).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14))
                         }.buttonStyle(.plain)
                     }
                     Button("Save courses"){store.saveCourses(selected);dismiss()}
-                        .buttonStyle(.borderedProminent).tint(.orange).disabled(selected.isEmpty)
+                        .buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty)
                         .frame(maxWidth:.infinity).padding(.top,8)
                 }.padding()
             } }

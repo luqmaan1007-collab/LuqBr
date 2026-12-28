@@ -102,7 +102,7 @@ struct HomeScreen: View {
                 VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.red); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Color.red.opacity(0.10),lineWidth:1))
                 Text("Continue learning").font(.title2.bold())
                 ForEach(Curriculum.courses.filter { store.selectedCourseIDs.contains($0.id) }.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
-                NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
+                NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.red)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
     private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:15)).overlay(RoundedRectangle(cornerRadius:15).stroke(Color.red.opacity(0.10),lineWidth:1)) }
@@ -116,11 +116,11 @@ struct LearnScreen: View {
         NavigationStack {
             ZStack { Backdrop(); ScrollView {
                 VStack(alignment:.leading,spacing:14) {
-                    HStack { Text("Your courses").font(.largeTitle.bold()); Spacer(); Button("Edit"){editingCourses=true}.font(.subheadline.bold()).foregroundStyle(.orange) }
+                    HStack { Text("Your courses").font(.largeTitle.bold()); Spacer(); Button("Edit"){editingCourses=true}.font(.subheadline.bold()).foregroundStyle(.red) }
                     Text("Your selected martial arts. Add or remove courses whenever you want.").foregroundStyle(.secondary)
                     if visibleCourses.isEmpty {
                         ContentUnavailableView("No courses selected",systemImage:"figure.martial.arts")
-                        Button("Choose courses"){editingCourses=true}.buttonStyle(.borderedProminent).tint(.orange)
+                        Button("Choose courses"){editingCourses=true}.buttonStyle(.borderedProminent).tint(.red)
                     } else {
                         ForEach(visibleCourses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:store.progress(for:c.id)) }.buttonStyle(.plain) }
                     }
@@ -168,11 +168,11 @@ struct LessonScreen: View {
     private let options=[["A stable stance and guard","Maximum power","Close your eyes"],["Practise slowly with control","Skip warm-ups","Ignore feedback"],["Stop immediately and check in","Continue the drill","Increase intensity"]]
     private let correct=["A stable stance and guard","Practise slowly with control","Stop immediately and check in"]
     var body: some View { ZStack { Backdrop(); VStack(alignment:.leading,spacing:18) {
-        HStack { Button { dismiss() } label:{Image(systemName:"xmark.circle.fill").font(.title2)}; Spacer(); Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink); Text("+25 XP").foregroundStyle(.orange).bold() }
-        ProgressView(value:Double(step),total:3).tint(.orange)
-        Text(level.uppercased()).font(.caption.bold()).tracking(2).foregroundStyle(.orange)
+        HStack { Button { dismiss() } label:{Image(systemName:"xmark.circle.fill").font(.title2)}; Spacer(); Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink); Text("+25 XP").foregroundStyle(.red).bold() }
+        ProgressView(value:Double(step),total:3).tint(.red)
+        Text(level.uppercased()).font(.caption.bold()).tracking(2).foregroundStyle(.red)
         Text(chapter).font(.largeTitle.bold())
-        if done { Spacer(); Image(systemName:"trophy.fill").font(.system(size:70)).foregroundStyle(.yellow).frame(maxWidth:.infinity); Text("Lesson complete!").font(.largeTitle.bold()).frame(maxWidth:.infinity); Text("You earned 25 XP.").foregroundStyle(.secondary).frame(maxWidth:.infinity); Button("Continue"){dismiss()}.buttonStyle(.borderedProminent).tint(.orange); Spacer() }
+        if done { Spacer(); Image(systemName:"trophy.fill").font(.system(size:70)).foregroundStyle(.yellow).frame(maxWidth:.infinity); Text("Lesson complete!").font(.largeTitle.bold()).frame(maxWidth:.infinity); Text("You earned 25 XP.").foregroundStyle(.secondary).frame(maxWidth:.infinity); Button("Continue"){dismiss()}.buttonStyle(.borderedProminent).tint(.red); Spacer() }
         else {
             Text("STEP \(step+1) OF 3").font(.caption.bold()).foregroundStyle(.secondary)
             Text(prompts[step]).font(.title2.bold())
@@ -182,7 +182,7 @@ struct LessonScreen: View {
                 guard !answer.isEmpty else { return }
                 if answer==correct[step] { if step==2 { store.complete(course.id+"."+chapter); withAnimation(.spring()){done=true} } else { step += 1; answer="" } }
                 else { hearts -= 1; answer="" }
-            }.buttonStyle(.borderedProminent).tint(.orange).disabled(answer.isEmpty || hearts==0)
+            }.buttonStyle(.borderedProminent).tint(.red).disabled(answer.isEmpty || hearts==0)
             if hearts==0 { Text("Out of hearts. Review and try again.").foregroundStyle(.pink) }
         }
     }.padding() }.navigationBarBackButtonHidden() }
@@ -192,7 +192,7 @@ struct VideoScreen: View {
     private let topics=["Boxing stance and guard","Jab and cross fundamentals","Kickboxing footwork drills","Muay Thai round kick","Taekwondo front kick","Karate basic blocks","Brazilian Jiu-Jitsu positional safety","Beginner mobility warm-up"]
     var body: some View { NavigationStack { ZStack { Backdrop(); List {
         Section { Text("These searches open YouTube results instead of fabricated video IDs. Check instructor credentials and safety before practising.").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
-        Section("Technique library") { ForEach(topics,id:\.self) { topic in HStack { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.orange); Text(topic); Spacer(); Button { store.favorite(topic) } label:{Image(systemName:store.favorites.contains(topic) ? "bookmark.fill":"bookmark").foregroundStyle(.orange)}; Link(destination:URL(string:"https://www.youtube.com/results?search_query="+(topic.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""))!){Image(systemName:"arrow.up.right.square")} }.listRowBackground(.white.opacity(0.05)) } }
+        Section("Technique library") { ForEach(topics,id:\.self) { topic in HStack { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.red); Text(topic); Spacer(); Button { store.favorite(topic) } label:{Image(systemName:store.favorites.contains(topic) ? "bookmark.fill":"bookmark").foregroundStyle(.red)}; Link(destination:URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+(topic.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""))!){Image(systemName:"arrow.up.right.square")} }.listRowBackground(.white.opacity(0.05)) } }
     }.scrollContentBackground(.hidden) } }.navigationTitle("Video dojo") }
 }
 struct StatsScreen: View {
@@ -206,7 +206,7 @@ struct StatsScreen: View {
         Label("First steps — complete a lesson",systemImage:store.completed.isEmpty ? "lock.fill":"rosette").foregroundStyle(store.completed.isEmpty ? .secondary:.yellow)
         Label("Century — earn 100 XP",systemImage:store.xp < 100 ? "lock.fill":"rosette").foregroundStyle(store.xp < 100 ? .secondary:.yellow)
     }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
-    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.orange);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14)) }
+    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.red);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14)) }
 }
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore
@@ -214,10 +214,10 @@ struct ProfileScreen: View {
     @State private var editingCourses=false
     var body: some View { NavigationStack { ZStack { Backdrop(); Form {
         Section { Label(store.learner,systemImage:"person.crop.circle.fill").font(.title2); Text(store.email.isEmpty ? "Local learner profile":store.email).font(.caption).foregroundStyle(.secondary) }
-        Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.orange) }
+        Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.red) }
         Section("My courses") {
             ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in Label(course.title,systemImage:course.icon)}
-            Button("Change my courses"){editingCourses=true}.foregroundStyle(.orange)
+            Button("Change my courses"){editingCourses=true}.foregroundStyle(.red)
         }
         Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
