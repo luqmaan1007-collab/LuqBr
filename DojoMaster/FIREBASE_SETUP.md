@@ -15,17 +15,24 @@ Keep the Firebase project on the Spark plan. This repository does not deploy Fir
 
 ## Owner email for human review
 
-New profile reports are stored in the private Firestore moderation queue. On the scheduled worker run, SafetyBot and SpamBot classify the report, email the report details to luqmaan1007@hotmail.com, and only then mark it triaged. The bots do not ban users or take enforcement action. If SMTP is not configured, reports stay pending and are not marked as reviewed.
+SafetyBot and SpamBot run together on the scheduled worker. When either bot flags a report for review, the worker sends one combined human-review email to luqmaan1007@hotmail.com. SafetyBot prioritizes harassment and threats; SpamBot checks spam, scams and impersonation. The email may recommend that the owner consider a restriction or ban after checking the evidence. Neither bot can ban, suspend, delete or otherwise punish an account. The owner makes that decision manually.
 
-Add these GitHub Actions repository secrets:
-- SMTP_HOST: your email provider's SMTP hostname.
-- SMTP_PORT: usually 587 for STARTTLS or 465 for implicit TLS.
-- SMTP_USER: SMTP login.
-- SMTP_PASS: SMTP password or provider app-password.
-- SMTP_FROM: verified sender address (optional; defaults to SMTP_USER).
-- FIREBASE_SERVICE_ACCOUNT: service-account JSON used to read/update the private moderation queue.
+Create exactly two GitHub Actions repository secrets:
 
-The destination is fixed in the workflow to luqmaan1007@hotmail.com. Do not put SMTP credentials or service-account JSON in source code. The workflow runs on its 15-minute schedule or when manually dispatched. A report email is sent when the bot worker processes a pending report.
+1. FIREBASE_SERVICE_ACCOUNT — the Google service-account JSON used to read and update the private Firestore moderation queue.
+2. SMTP_CREDENTIALS — a JSON object containing the SMTP account details used by both bots, for example:
+
+```json
+{
+  "host": "smtp.example.com",
+  "port": 587,
+  "user": "moderation@example.com",
+  "pass": "YOUR_EMAIL_APP_PASSWORD",
+  "from": "moderation@example.com"
+}
+```
+
+Replace the example SMTP values with details from your email provider. Do not paste credentials in chat or commit them to the repository. Both bots share these two secrets; separate API keys are not needed because the bots use deterministic rules and do not call an AI provider. If either secret is missing, reports remain pending and are not marked as emailed. The owner destination is fixed in the workflow.
 
 ## Deploy Spark-compatible Firestore configuration
 
