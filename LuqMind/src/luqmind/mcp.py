@@ -117,6 +117,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = validate_project(root)
     elif name == "project_test":
         result = run_project_tests(root)
+    elif name == "project_browser_test":
+        result = run_browser_test(root, arguments.get("path", "index.html"))
     elif name == "roblox_permission_status":
         result = permission_status()
     elif name == "roblox_execute_luau":
@@ -202,7 +204,12 @@ def call_tool(name, arguments, identity="mcp-default"):
             else:
                 continue
             if not review["passed"]:
-                raise ValueError("3D model review rejected " + filename + ": " + json.dumps(review["issues"], ensure_ascii=False))
+                raise ValueError("3D model structural review rejected " + filename + ": " + json.dumps(review["issues"], ensure_ascii=False))
+            if extension in {".obj", ".glb"}:
+                semantic = review_3d_with_qwen(prompt, filename, obj_text=raw.decode("utf-8") if extension == ".obj" else None, glb_bytes=raw if extension == ".glb" else None)
+                review["qwen_semantic_review"] = semantic
+                if not semantic.get("passed"):
+                    raise ValueError("Qwen 3D review did not approve " + filename + ": " + json.dumps(semantic, ensure_ascii=False))
             if not raw or len(raw) > 8_000_000:
                 raise ValueError("Generated 3D asset is empty or exceeds the 8 MB output limit.")
             artifact_id = secrets.token_hex(16)
