@@ -61,13 +61,17 @@ const query = {
   structuredQuery: {
     from: [{ collectionId: "moderationQueue" }],
     where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "pending" } } },
-    orderBy: [{ field: { fieldPath: "createdAt" }, direction: "ASCENDING" }],
     limit: 50
   }
 };
 const response = await fetch(`${base}:runQuery`, { method: "POST", headers, body: JSON.stringify(query) });
 if (!response.ok) throw new Error(`Firestore query failed: ${response.status} ${await response.text()}`);
 const rows = await response.json();
+rows.sort((a, b) => {
+  const aTime = Date.parse(a.document?.fields?.createdAt?.timestampValue || "") || 0;
+  const bTime = Date.parse(b.document?.fields?.createdAt?.timestampValue || "") || 0;
+  return aTime - bTime;
+});
 let processed = 0;
 let waitingForEmail = 0;
 
