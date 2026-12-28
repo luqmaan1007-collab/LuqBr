@@ -479,8 +479,9 @@ struct AuthenticationSheet: View {
                 "updatedAt":FieldValue.serverTimestamp()
             ],merge:true)
             if legacySessionReady {
-                let avatarValue: Any = result.user.photoURL?.absoluteString ?? NSNull() as Any
-                let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["name":displayName,"courseIds":Array(store.selectedCourseIDs),"avatarUrl":avatarValue])
+                var profileBody:[String:Any] = ["name":displayName,"courseIds":Array(store.selectedCourseIDs)]
+                if let avatar = result.user.photoURL?.absoluteString { profileBody["avatarUrl"] = avatar }
+                let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:profileBody)
             }
             await MainActor.run {
                 store.setAccount(name:displayName,email:result.user.email ?? email)
