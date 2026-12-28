@@ -64,6 +64,7 @@ enum Curriculum {
         UserDefaults.standard.set(Array(ids),forKey:"dojo.selectedCourses")
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true,forKey:"dojo.onboardingComplete")
+        UserDefaults.standard.set(true,forKey:"dojo.authOnboardingComplete")
         Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
     }
     func complete(_ id:String) {
@@ -113,6 +114,12 @@ struct AcademyTabs: View {
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
                     ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
                 }.tint(.red)
+            }
+        }
+        .onAppear {
+            if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
+                store.hasCompletedOnboarding=false
+                UserDefaults.standard.set(false,forKey:"dojo.onboardingComplete")
             }
         }
     }
