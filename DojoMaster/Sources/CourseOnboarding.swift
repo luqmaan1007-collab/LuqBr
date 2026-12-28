@@ -7,9 +7,9 @@ struct CourseOnboardingScreen:View {
     var body:some View {
         ZStack { Backdrop(); ScrollView {
             VStack(alignment:.leading,spacing:22) {
-                HStack { Spacer(); Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.red); Spacer() }.padding(.top,24)
+                HStack { Spacer(); Text("LEARNY").font(.caption.bold()).tracking(2).foregroundStyle(.red); Spacer() }.padding(.top,24)
                 VStack(alignment:.leading,spacing:8) {
-                    Text("Build your dojo").font(.system(size:36,weight:.bold,design:.rounded))
+                    Text("Start learning").font(.system(size:36,weight:.bold,design:.rounded))
                     Text("What do you want to learn?").font(.title3.bold())
                     Text("Choose martial arts, chess, and languages. You can change your courses anytime.").foregroundStyle(.secondary)
                 }
