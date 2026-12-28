@@ -100,3 +100,14 @@ The backend schema is applied at server startup and adds the profile fields and 
 The Coach tab requests camera permission and uses Apple Vision body-pose detection to give basic stance and guard feedback. It checks whether LiDAR-capable hardware is present, but the current pose analysis uses Vision on all supported iPhones; LiDAR depth fusion is not implemented. Camera analysis is a basic training aid and cannot reliably judge every technique, strike, joint angle or safety issue.
 
 Wikimedia Commons results open in an in-app WKWebView HTML5 video player. The app uses the direct media URL returned by Commons; this avoids trying to load a raw MP4/WebM file as an iframe document.
+
+
+## Football Academy and consistent course artwork
+
+Football Academy is available in course onboarding and course management. Its starter curriculum includes first touch, passing, dribbling, changing direction, shooting, defending, pressing, scanning, communication, warm-ups and fair play. Each lesson can search Wikimedia Commons for reusable video demonstrations and open playable results inside the app's embedded WKWebView video player.
+
+Every course tile, onboarding card, course detail header, course-selection row, and progress row uses the shared StickmanCourseArt illustration. The pose changes for football, boxing, kicking arts and grappling, with a small course-specific badge for other subjects.
+
+## First-run account flow
+
+A new installation starts at the Learny login/register screen. After successful Firebase email/password authentication, the user is taken to course onboarding and must select at least one course before entering the main app. Returning signed-in users go straight to their academy; Firebase keeps the login session. Guest entry is no longer offered.
