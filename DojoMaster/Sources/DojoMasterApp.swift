@@ -46,6 +46,7 @@ enum Curriculum {
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
         xp += 25; streak = max(streak,1)
+        Task { let _:ProgressSyncResult? = await DojoAPI.request("/progress/complete",method:"POST",body:["lessonId":id]) }
         UserDefaults.standard.set(xp,forKey:"dojo.xp")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
         UserDefaults.standard.set(streak,forKey:"dojo.streak")
