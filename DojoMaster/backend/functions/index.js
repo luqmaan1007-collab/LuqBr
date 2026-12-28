@@ -124,7 +124,35 @@ app.post("/chess/queue",async(q,r)=>{
 });
 app.delete("/chess/queue",async(q,r)=>{const ref=db.collection("chessQueue").doc("global"),rr=db.collection("chessQueueResults").doc(q.user.uid);await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.exists){const p=s.get("players")||{};delete p[q.user.uid];tx.set(ref,{players:p,updatedAt:FV.serverTimestamp()});}tx.delete(rr);});r.json({status:"cancelled"});});
 app.get("/chess/matches/:id",async(q,r)=>{const s=await db.collection("chessMatches").doc(q.params.id).get();if(!s.exists||![s.get("white_id"),s.get("black_id")].includes(q.user.uid))return fail(r,404,"Match not found");r.json({id:s.id,...s.data()});});
-app.post("/chess/matches/:id/move",async(q,r)=>{const ref=db.collection("chessMatches").doc(q.params.id);let result=null,error=null;await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists||![s.get("white_id"),s.get("black_id")].includes(q.user.uid)){error="Match not found";return;}const d=s.data();if(d.status!=="active"){error="Match is not active";return;}const game=new Chess(d.current_fen),turn=game.turn()==="w"?d.white_id:d.black_id;if(turn!==q.user.uid){error="It is not your turn";return;}try{const m=game.move({from:q.body.from,to:q.body.to,promotion:q.body.promotion||"q"}),moves=[...(d.moves||[]),{from:m.from,to:m.to,san:m.san,fen:game.fen(),by:q.user.uid,at:new Date().toISOString()}],status=game.isGameOver()?"finished":"active",outcome=game.isDraw()?"draw":game.isCheckmate()?(game.turn()==="w"?"black_win":"white_win"):null;tx.update(ref,{current_fen:game.fen(),moves,status,result:outcome,updatedAt:FV.serverTimestamp()});result={id:s.id,...d,current_fen:game.fen(),moves,status,result:outcome};}catch(_){error="Illegal chess move";}});if(error)return fail(r,400,error);r.json(result);});
+app.post("/chess/matches/:id/move",async(q,r)=>{
+ const ref=db.collection("chessMatches").doc(q.params.id);let result=null,error=null;
+ await db.runTransaction(async tx=>{
+  const s=await tx.get(ref);
+  if(!s.exists||![s.get("white_id"),s.get("black_id")].includes(q.user.uid)){error="Match not found";return;}
+  const d=s.data();if(d.status!=="active"){error="Match is not active";return;}
+  const game=new Chess(d.current_fen),turn=game.turn()==="w"?d.white_id:d.black_id;
+  if(turn!==q.user.uid){error="It is not your turn";return;}
+  try{
+   const m=game.move({from:q.body.from,to:q.body.to,promotion:q.body.promotion||"q"});
+   const moves=[...(d.moves||[]),{from:m.from,to:m.to,san:m.san,fen:game.fen(),by:q.user.uid,at:new Date().toISOString()}];
+   const status=game.isGameOver()?"finished":"active";
+   const outcome=game.isDraw()?"draw":game.isCheckmate()?(game.turn()==="w"?"black":"white"):null;
+   if(status==="finished"){
+    const whiteRef=db.collection("chessRatings").doc(d.white_id),blackRef=db.collection("chessRatings").doc(d.black_id);
+    const [whiteSnap,blackSnap]=await Promise.all([tx.get(whiteRef),tx.get(blackRef)]);
+    const wd=whiteSnap.exists?whiteSnap.data():{},bd=blackSnap.exists?blackSnap.data():{};
+    const wr=wd.rating||1000,br=bd.rating||1000,expected=1/(1+Math.pow(10,(br-wr)/400));
+    const score=outcome==="draw"?0.5:outcome==="white"?1:0;
+    const nextW=Math.round(wr+32*(score-expected)),nextB=Math.round(br+32*((1-score)-(1-expected)));
+    tx.set(whiteRef,{rating:nextW,games:(wd.games||0)+1,wins:(wd.wins||0)+(outcome==="white"?1:0),losses:(wd.losses||0)+(outcome==="black"?1:0),draws:(wd.draws||0)+(outcome==="draw"?1:0)},{merge:true});
+    tx.set(blackRef,{rating:nextB,games:(bd.games||0)+1,wins:(bd.wins||0)+(outcome==="black"?1:0),losses:(bd.losses||0)+(outcome==="white"?1:0),draws:(bd.draws||0)+(outcome==="draw"?1:0)},{merge:true});
+   }
+   tx.update(ref,{current_fen:game.fen(),moves,status,result:outcome,updatedAt:FV.serverTimestamp()});
+   result={matchId:s.id,fen:game.fen(),result:outcome,check:game.isCheck(),checkmate:game.isCheckmate()};
+  }catch(_){error="Illegal chess move";}
+ });
+ if(error)return fail(r,400,error);r.json(result);
+});
 app.post("/chess/invitations",async(q,r)=>{const id=q.body.friendId;if(typeof id!=="string"||id===q.user.uid)return fail(r,400,"Invalid friend");const f=await db.collection("friendships").doc(friendship(q.user.uid,id)).get();if(!f.exists)return fail(r,403,"Chess invitations are limited to accepted friends");const ref=await db.collection("chessInvitations").add({senderId:q.user.uid,recipientId:id,status:"pending",createdAt:FV.serverTimestamp(),matchId:null});await push(id,q.user.uid,"chess_invitation","Chess challenge","A friend invited you to chess",{invitationId:ref.id});r.status(201).json({id:ref.id,status:"pending"});});
 app.get("/chess/invitations",async(q,r)=>{const s=await db.collection("chessInvitations").where("recipientId","==",q.user.uid).where("status","==","pending").orderBy("createdAt","desc").get(),invitations=await Promise.all(s.docs.map(async d=>{const u=await user(d.get("senderId")).get();return{id:d.id,sender_id:d.get("senderId"),recipient_id:q.user.uid,status:d.get("status"),match_id:d.get("matchId"),sender_name:u.exists?display(u.data()):"Learny member",recipient_name:display(q.user)};}));r.json({invitations});});
 app.post("/chess/invitations/:id/accept",async(q,r)=>{const ref=db.collection("chessInvitations").doc(q.params.id),mr=db.collection("chessMatches").doc();let match=null;await db.runTransaction(async tx=>{const s=await tx.get(ref);if(!s.exists||s.get("recipientId")!==q.user.uid||s.get("status")!=="pending")return;const sender=s.get("senderId"),white=Math.random()<.5?q.user.uid:sender,black=white===q.user.uid?sender:q.user.uid,d={white_id:white,black_id:black,status:"active",result:null,current_fen:new Chess().fen(),moves:[],created_at:new Date().toISOString()};tx.set(mr,{...d,updatedAt:FV.serverTimestamp()});tx.update(ref,{status:"accepted",matchId:mr.id});match={id:mr.id,...d};});if(!match)return fail(r,404,"Invitation not found");r.json({accepted:true,match});});
