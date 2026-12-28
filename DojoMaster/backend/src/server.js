@@ -6,6 +6,9 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import pg from "pg";
+import { Chess } from "chess.js";
+import { createServer } from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
 import { z } from "zod";
 
 for (const key of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"]) if (!process.env[key]) throw new Error("Missing environment variable: "+key);
@@ -29,5 +32,84 @@ app.post("/progress/complete",auth,async(req,res,next)=>{try{const id=z.string()
 app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT video_id,saved_at FROM saved_videos WHERE user_id=$1 ORDER BY saved_at DESC",[req.user.sub]);res.json(r.rows);}catch(e){next(e);}});
 app.put("/videos/favorites/:id",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(180).parse(req.params.id);await pool.query("INSERT INTO saved_videos(user_id,video_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);res.status(204).end();}catch(e){next(e);}});
 app.delete("/videos/favorites/:id",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM saved_videos WHERE user_id=$1 AND video_id=$2",[req.user.sub,req.params.id]);res.status(204).end();}catch(e){next(e);}});
+
+app.get("/friends",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT u.id,u.name,u.email,fr.created_at FROM friend_requests fr JOIN users u ON u.id=CASE WHEN fr.sender_id=$1 THEN fr.receiver_id ELSE fr.sender_id END WHERE (fr.sender_id=$1 OR fr.receiver_id=$1) AND fr.status='accepted' ORDER BY u.name",[req.user.sub]);
+ res.json({friends:r.rows});
+}catch(e){next(e);}});
+app.get("/friends/requests",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT fr.id,fr.sender_id,u.name,u.email,fr.created_at FROM friend_requests fr JOIN users u ON u.id=fr.sender_id WHERE fr.receiver_id=$1 AND fr.status='pending' ORDER BY fr.created_at DESC",[req.user.sub]);
+ res.json({requests:r.rows});
+}catch(e){next(e);}});
+app.post("/friends/request",auth,async(req,res,next)=>{try{
+ const email=z.string().email().max(254).parse(req.body.email).toLowerCase();
+ const found=await pool.query("SELECT id FROM users WHERE email=$1",[email]);
+ if(!found.rowCount)return res.status(404).json({error:"No account found for that email"});
+ if(found.rows[0].id===req.user.sub)return res.status(400).json({error:"You cannot add yourself"});
+ const r=await pool.query("INSERT INTO friend_requests(sender_id,receiver_id) VALUES($1,$2) ON CONFLICT(sender_id,receiver_id) DO UPDATE SET status='pending',updated_at=now() RETURNING id,status",[req.user.sub,found.rows[0].id]);
+ res.status(201).json(r.rows[0]);
+}catch(e){next(e);}});
+app.post("/friends/requests/:id/accept",auth,async(req,res,next)=>{try{
+ const r=await pool.query("UPDATE friend_requests SET status='accepted',updated_at=now() WHERE id=$1 AND receiver_id=$2 AND status='pending' RETURNING id",[z.string().uuid().parse(req.params.id),req.user.sub]);
+ if(!r.rowCount)return res.status(404).json({error:"Friend request not found"});
+ res.json({accepted:true});
+}catch(e){next(e);}});
+app.get("/chess/leaderboard",async(_req,res,next)=>{try{
+ const r=await pool.query("SELECT u.id,u.name,COALESCE(cr.rating,1000) AS rating,COALESCE(cr.games,0) AS games,COALESCE(cr.wins,0) AS wins FROM users u LEFT JOIN chess_ratings cr ON cr.user_id=u.id ORDER BY rating DESC,games DESC LIMIT 100");
+ res.json({players:r.rows});
+}catch(e){next(e);}});
+app.get("/chess/rating",auth,async(req,res,next)=>{try{
+ const r=await pool.query("INSERT INTO chess_ratings(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING rating,games,wins,losses,draws",[req.user.sub]);
+ res.json(r.rows[0]);
+}catch(e){next(e);}});
+app.post("/chess/queue",auth,async(req,res,next)=>{const client=await pool.connect();try{
+ await client.query("BEGIN");
+ await client.query("SELECT pg_advisory_xact_lock(882711)");
+ const me=await client.query("INSERT INTO chess_ratings(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING rating",[req.user.sub]);
+ const rating=me.rows[0].rating;
+ await client.query("INSERT INTO chess_queue(user_id,rating) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET rating=EXCLUDED.rating,queued_at=now()",[req.user.sub,rating]);
+ const opponent=await client.query("SELECT q.user_id,q.rating FROM chess_queue q WHERE q.user_id<>$1 AND abs(q.rating-$2)<=GREATEST(100,LEAST(600,100+EXTRACT(EPOCH FROM (now()-q.queued_at))::int*5)) ORDER BY abs(q.rating-$2),q.queued_at FOR UPDATE SKIP LOCKED LIMIT 1",[req.user.sub,rating]);
+ if(!opponent.rowCount){await client.query("COMMIT");return res.status(202).json({status:"queued",rating});}
+ const other=opponent.rows[0].user_id;
+ const white=Math.random()<0.5?req.user.sub:other,black=white===req.user.sub?other:req.user.sub;
+ const match=await client.query("INSERT INTO chess_matches(white_id,black_id) VALUES($1,$2) RETURNING id,white_id,black_id,status,current_fen,moves,created_at",[white,black]);
+ await client.query("DELETE FROM chess_queue WHERE user_id IN ($1,$2)",[req.user.sub,other]);
+ await client.query("COMMIT");
+ return res.status(201).json({status:"matched",match:match.rows[0],yourColor:white===req.user.sub?"white":"black"});
+}catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
+app.delete("/chess/queue",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM chess_queue WHERE user_id=$1",[req.user.sub]);res.json({status:"cancelled"});}catch(e){next(e);}});
+app.get("/chess/matches/:id",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT id,white_id,black_id,status,result,current_fen,moves,created_at,finished_at FROM chess_matches WHERE id=$1 AND (white_id=$2 OR black_id=$2)",[z.string().uuid().parse(req.params.id),req.user.sub]);
+ if(!r.rowCount)return res.status(404).json({error:"Match not found"});
+ res.json(r.rows[0]);
+}catch(e){next(e);}});
+app.post("/chess/matches/:id/move",auth,async(req,res,next)=>{const client=await pool.connect();try{
+ const id=z.string().uuid().parse(req.params.id),input=z.object({from:z.string().regex(/^[a-h][1-8]$/),to:z.string().regex(/^[a-h][1-8]$/),promotion:z.enum(["q","r","b","n"]).optional()}).parse(req.body);
+ await client.query("BEGIN");
+ const found=await client.query("SELECT * FROM chess_matches WHERE id=$1 AND status='active' AND (white_id=$2 OR black_id=$2) FOR UPDATE",[id,req.user.sub]);
+ if(!found.rowCount){await client.query("ROLLBACK");return res.status(404).json({error:"Active match not found"});}
+ const match=found.rows[0],isWhite=match.white_id===req.user.sub;
+ const game=new Chess(match.current_fen);
+ if((game.turn()==="w")!==isWhite){await client.query("ROLLBACK");return res.status(409).json({error:"It is not your turn"});}
+ let move;try{move=game.move(input);}catch{move=null;}
+ if(!move){await client.query("ROLLBACK");return res.status(400).json({error:"Illegal chess move"});}
+ const moves=[...(match.moves||[]),{from:move.from,to:move.to,san:move.san,fen:game.fen(),by:req.user.sub,at:new Date().toISOString()}];
+ let result=null;
+ if(game.isCheckmate())result=isWhite?"white":"black";else if(game.isDraw())result="draw";
+ await client.query("UPDATE chess_matches SET current_fen=$1,moves=$2::jsonb,status=$3,result=$4,finished_at=CASE WHEN $3='finished' THEN now() ELSE NULL END WHERE id=$5",[game.fen(),JSON.stringify(moves),result?"finished":"active",result,id]);
+ if(result){
+  const whiteId=match.white_id,blackId=match.black_id;
+  const ratings=await client.query("INSERT INTO chess_ratings(user_id) VALUES($1),($2) ON CONFLICT(user_id) DO NOTHING",[whiteId,blackId]);
+  const pair=await client.query("SELECT user_id,rating FROM chess_ratings WHERE user_id IN ($1,$2) FOR UPDATE",[whiteId,blackId]);
+  const rw=pair.rows.find(x=>x.user_id===whiteId).rating,rb=pair.rows.find(x=>x.user_id===blackId).rating;
+  const expectedW=1/(1+Math.pow(10,(rb-rw)/400)),scoreW=result==="white"?1:result==="black"?0:0.5;
+  const nextW=Math.max(100,Math.round(rw+24*(scoreW-expectedW))),nextB=Math.max(100,Math.round(rb+24*((1-scoreW)-(1-expectedW))));
+  await client.query("UPDATE chess_ratings SET rating=$1,games=games+1,wins=wins+$2,losses=losses+$3,draws=draws+$4,updated_at=now() WHERE user_id=$5",[nextW,result==="white"?1:0,result==="black"?1:0,result==="draw"?1:0,whiteId]);
+  await client.query("UPDATE chess_ratings SET rating=$1,games=games+1,wins=wins+$2,losses=losses+$3,draws=draws+$4,updated_at=now() WHERE user_id=$5",[nextB,result==="black"?1:0,result==="white"?1:0,result==="draw"?1:0,blackId]);
+ }
+ await client.query("COMMIT");
+ res.json({matchId:id,fen:game.fen(),moves,result,check:game.isCheck(),checkmate:game.isCheckmate()});
+}catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
+
 app.use((e,_q,r,_n)=>{console.error(e);if(e instanceof z.ZodError)return r.status(400).json({error:"Invalid request",details:e.issues});r.status(500).json({error:"Internal server error"});});
 app.listen(Number(process.env.PORT||8788),()=>console.log("DojoMaster API ready"));
