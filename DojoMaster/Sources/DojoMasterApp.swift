@@ -21,7 +21,7 @@ enum Curriculum {
         .init(id:"bjj",title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",summary:"Positions, escapes, control and submission safety.",chapters:["Positions","Guard Basics","Escapes","Sweeps","Submission Safety"],tint:.red),
         .init(id:"muaythai",title:"Muay Thai",icon:"figure.martial.arts",summary:"Hands, feet, knees, elbows and clinch fundamentals.",chapters:["Stance & Guard","Teep","Round Kicks","Knees","Clinch Basics"],tint:.red),
         .init(id:"taekwondo",title:"Taekwondo",icon:"figure.taekwondo",summary:"Dynamic kicking, balance and discipline.",chapters:["Ready Stance","Front Kick","Roundhouse Kick","Side Kick","Forms & Balance"],tint:.red),
-        .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Dojo Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.red),
+        .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Karate Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.red),
         .init(id:"fundamentals",title:"Martial Arts Fundamentals",icon:"figure.mixed.cardio",summary:"Safety, conditioning, mobility and training habits.",chapters:["Training Safety","Warm-up","Balance","Distance & Timing","Recovery"],tint:.red)
     ] + AdditionalCourses.courses
 }
@@ -242,7 +242,7 @@ struct VideoScreen: View {
             }
             .scrollContentBackground(.hidden)
             .background(Backdrop())
-            .navigationTitle("Video dojo")
+            .navigationTitle("Learny videos")
         }
     }
 }
