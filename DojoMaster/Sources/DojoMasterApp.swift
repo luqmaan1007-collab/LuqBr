@@ -5,7 +5,7 @@ import Security
 struct DojoMasterApp: App {
     @StateObject private var academy = AcademyStore()
     var body: some Scene {
-        WindowGroup { AcademyTabs().environmentObject(academy).preferredColorScheme(.dark) }
+        WindowGroup { AcademyTabs().environmentObject(academy).preferredColorScheme(.light) }
     }
 }
 
@@ -16,13 +16,13 @@ struct Course: Identifiable {
 }
 enum Curriculum {
     static let courses: [Course] = [
-        .init(id:"kickboxing",title:"Kickboxing",icon:"figure.kickboxing",summary:"Punches, kicks, combinations and ring movement.",chapters:["Stance & Guard","Footwork","Straight Punches","Roundhouse Kicks","Combinations"],tint:.orange),
+        .init(id:"kickboxing",title:"Kickboxing",icon:"figure.kickboxing",summary:"Punches, kicks, combinations and ring movement.",chapters:["Stance & Guard","Footwork","Straight Punches","Roundhouse Kicks","Combinations"],tint:.red),
         .init(id:"boxing",title:"Boxing",icon:"figure.boxing",summary:"Sharp hands, defense and movement.",chapters:["Boxing Stance","Jab & Cross","Hooks & Uppercuts","Slips & Blocks","Ring Footwork"],tint:.red),
-        .init(id:"bjj",title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",summary:"Positions, escapes, control and submission safety.",chapters:["Positions","Guard Basics","Escapes","Sweeps","Submission Safety"],tint:.purple),
-        .init(id:"muaythai",title:"Muay Thai",icon:"figure.martial.arts",summary:"Hands, feet, knees, elbows and clinch fundamentals.",chapters:["Stance & Guard","Teep","Round Kicks","Knees","Clinch Basics"],tint:.pink),
-        .init(id:"taekwondo",title:"Taekwondo",icon:"figure.taekwondo",summary:"Dynamic kicking, balance and discipline.",chapters:["Ready Stance","Front Kick","Roundhouse Kick","Side Kick","Forms & Balance"],tint:.cyan),
-        .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Dojo Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.yellow),
-        .init(id:"fundamentals",title:"Martial Arts Fundamentals",icon:"figure.mixed.cardio",summary:"Safety, conditioning, mobility and training habits.",chapters:["Training Safety","Warm-up","Balance","Distance & Timing","Recovery"],tint:.green)
+        .init(id:"bjj",title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",summary:"Positions, escapes, control and submission safety.",chapters:["Positions","Guard Basics","Escapes","Sweeps","Submission Safety"],tint:.red),
+        .init(id:"muaythai",title:"Muay Thai",icon:"figure.martial.arts",summary:"Hands, feet, knees, elbows and clinch fundamentals.",chapters:["Stance & Guard","Teep","Round Kicks","Knees","Clinch Basics"],tint:.red),
+        .init(id:"taekwondo",title:"Taekwondo",icon:"figure.taekwondo",summary:"Dynamic kicking, balance and discipline.",chapters:["Ready Stance","Front Kick","Roundhouse Kick","Side Kick","Forms & Balance"],tint:.red),
+        .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Dojo Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.red),
+        .init(id:"fundamentals",title:"Martial Arts Fundamentals",icon:"figure.mixed.cardio",summary:"Safety, conditioning, mobility and training habits.",chapters:["Training Safety","Warm-up","Balance","Distance & Timing","Recovery"],tint:.red)
     ]
 }
 @MainActor final class AcademyStore: ObservableObject {
@@ -60,7 +60,7 @@ enum Curriculum {
     }
 }
 struct Backdrop: View {
-    var body: some View { LinearGradient(colors:[Color(red:0.04,green:0.06,blue:0.10),Color(red:0.10,green:0.12,blue:0.18)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea() }
+    var body: some View { LinearGradient(colors:[Color(red:1.0,green:0.99,blue:0.99),Color(red:1.0,green:0.92,blue:0.94)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea() }
 }
 struct AcademyTabs: View {
     @EnvironmentObject private var store:AcademyStore
@@ -73,7 +73,7 @@ struct AcademyTabs: View {
                     ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
                     ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
-                }.tint(.orange)
+                }.tint(.red)
             } else { CourseOnboardingScreen() }
         }
     }
@@ -88,7 +88,7 @@ struct CourseTile: View {
             Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             ProgressView(value:progress).tint(course.tint)
             Text("Beginner · Intermediate · Advanced").font(.caption2).foregroundStyle(.secondary)
-        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:20))
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(Color.red.opacity(0.10),lineWidth:1)).shadow(color:.red.opacity(0.06),radius:14,y:7)
     }
 }
 struct HomeScreen: View {
@@ -96,16 +96,16 @@ struct HomeScreen: View {
     var body: some View {
         NavigationStack { ZStack { Backdrop(); ScrollView {
             VStack(alignment:.leading,spacing:20) {
-                Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.orange)
+                Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.red)
                 Text("Ready to train, \(store.learner)?").font(.largeTitle.bold())
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
-                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
+                VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.red); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Color.red.opacity(0.10),lineWidth:1))
                 Text("Continue learning").font(.title2.bold())
                 ForEach(Curriculum.courses.filter { store.selectedCourseIDs.contains($0.id) }.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
                 NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
-    private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:15)) }
+    private func metric(_ icon:String,_ value:String,_ title:String)->some View { VStack { Text(icon); Text(value).font(.title2.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth:.infinity).padding(12).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:15)).overlay(RoundedRectangle(cornerRadius:15).stroke(Color.red.opacity(0.10),lineWidth:1)) }
     private func progress(_ c:Course)->Double { store.progress(for:c.id) }
 }
 struct LearnScreen: View {
@@ -148,7 +148,7 @@ struct LegacyCourseScreen: View {
         ForEach(Array(course.chapters.enumerated()),id:\.offset) { index,chapter in
             let key=course.id+"."+chapter
             NavigationLink { LessonScreen(course:course,chapter:chapter,level:index < 2 ? "Beginner" : (index < 4 ? "Intermediate" : "Advanced")) } label: {
-                HStack { Image(systemName:store.completed.contains(key) ? "checkmark.circle.fill":"circle.dashed").foregroundStyle(course.tint); VStack(alignment:.leading){Text("Chapter \(index+1): \(chapter)").font(.headline);Text(index < 2 ? "Beginner" : (index < 4 ? "Intermediate" : "Advanced")).font(.caption).foregroundStyle(.secondary)}; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }.padding(15).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:15))
+                HStack { Image(systemName:store.completed.contains(key) ? "checkmark.circle.fill":"circle.dashed").foregroundStyle(course.tint); VStack(alignment:.leading){Text("Chapter \(index+1): \(chapter)").font(.headline);Text(index < 2 ? "Beginner" : (index < 4 ? "Intermediate" : "Advanced")).font(.caption).foregroundStyle(.secondary)}; Spacer(); Image(systemName:"chevron.right").foregroundStyle(.secondary) }.padding(15).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:15))
             }.buttonStyle(.plain)
         }
         Text("Practise contact techniques only under qualified supervision and with appropriate protective equipment.").font(.footnote).foregroundStyle(.secondary).padding()
@@ -176,7 +176,7 @@ struct LessonScreen: View {
         else {
             Text("STEP \(step+1) OF 3").font(.caption.bold()).foregroundStyle(.secondary)
             Text(prompts[step]).font(.title2.bold())
-            ForEach(options[step],id:\.self) { item in Button { answer=item } label:{ HStack { Text(item); Spacer(); if answer==item { Image(systemName:"checkmark.circle.fill") } }.padding(15).frame(maxWidth:.infinity,alignment:.leading).background(answer==item ? Color.orange.opacity(0.2):Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }.buttonStyle(.plain) }
+            ForEach(options[step],id:\.self) { item in Button { answer=item } label:{ HStack { Text(item); Spacer(); if answer==item { Image(systemName:"checkmark.circle.fill") } }.padding(15).frame(maxWidth:.infinity,alignment:.leading).background(answer==item ? Color.red.opacity(0.2):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14)) }.buttonStyle(.plain) }
             Spacer()
             Button(step==2 ? "Finish lesson":"Check answer") {
                 guard !answer.isEmpty else { return }
@@ -201,12 +201,12 @@ struct StatsScreen: View {
         Text("Your progress").font(.largeTitle.bold())
         HStack { stat("XP","\(store.xp)","bolt.fill"); stat("Lessons","\(store.completed.count)","checkmark.seal.fill"); stat("Streak","\(store.streak)","flame.fill") }
         Text("Course mastery").font(.title2.bold())
-        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(store.completedLessonCount(for:c.id))/\(store.lessonCount(for:c.id))").foregroundStyle(.secondary)}; ProgressView(value:store.progress(for:c.id)).tint(c.tint) }.padding(13).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
+        ForEach(Curriculum.courses) { c in VStack(alignment:.leading,spacing:7) { HStack{Text(c.title).bold();Spacer();Text("\(store.completedLessonCount(for:c.id))/\(store.lessonCount(for:c.id))").foregroundStyle(.secondary)}; ProgressView(value:store.progress(for:c.id)).tint(c.tint) }.padding(13).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).stroke(Color.red.opacity(0.10),lineWidth:1)) }
         Text("Achievements").font(.title2.bold())
         Label("First steps — complete a lesson",systemImage:store.completed.isEmpty ? "lock.fill":"rosette").foregroundStyle(store.completed.isEmpty ? .secondary:.yellow)
         Label("Century — earn 100 XP",systemImage:store.xp < 100 ? "lock.fill":"rosette").foregroundStyle(store.xp < 100 ? .secondary:.yellow)
     }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
-    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.orange);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:14)) }
+    private func stat(_ label:String,_ value:String,_ icon:String)->some View { VStack(alignment:.leading){Image(systemName:icon).foregroundStyle(.orange);Text(value).font(.title2.bold());Text(label).font(.caption).foregroundStyle(.secondary)}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14)) }
 }
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore

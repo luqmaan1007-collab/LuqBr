@@ -56,16 +56,16 @@ struct ExpandedLessonScreen:View {
  var body:some View {
   ZStack{Backdrop();ScrollView{
    VStack(alignment:.leading,spacing:18){
-    HStack{Label(section.level,systemImage:"figure.martial.arts").foregroundStyle(course.tint);Spacer();Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink);Text("+25 XP").bold().foregroundStyle(.orange)}.font(.caption)
+    HStack{Label(section.level,systemImage:"figure.martial.arts").foregroundStyle(course.tint);Spacer();Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink);Text("+25 XP").bold().foregroundStyle(.red)}.font(.caption)
     ProgressView(value:Double(section.lessons.firstIndex(where:{$0.id==lesson.id}) ?? 0)+1,total:5).tint(course.tint)
     Text(section.title).font(.caption).foregroundStyle(.secondary);Text(lesson.title).font(.largeTitle.bold());Text(lesson.description).lineSpacing(5)
-    Button{let q=lesson.videoQuery.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://www.youtube.com/results?search_query="+q){openURL(u)}}label:{Label("Watch technique training",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.orange.opacity(0.16),in:RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).foregroundStyle(.orange)
+    Button{let q=lesson.videoQuery.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+q){openURL(u)}}label:{Label("Watch technique training",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).foregroundStyle(.orange)
     VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(lesson.question).font(.headline)
      ForEach(lesson.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):.white.opacity(0.055),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:.clear,lineWidth:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id))}
     }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:17))
     if !feedback.isEmpty{Text(feedback).font(.subheadline).foregroundStyle(feedback.hasPrefix("Correct") ? .green:.pink)}
     if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green)}
-    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. Review before trying again.":"Not quite. Review and try again."}}.buttonStyle(.borderedProminent).tint(.orange).disabled(selected.isEmpty || hearts==0)}
+    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. Review before trying again.":"Not quite. Review and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
   }}.navigationBarTitleDisplayMode(.inline)
@@ -91,45 +91,126 @@ extension AcademyStore {
  }
 }
 struct ExpandedVideoScreen:View {
- @EnvironmentObject private var store:AcademyStore
- @Environment(\.openURL) private var openURL
- private let groups:[VideoGroup]=[
-  VideoGroup(title:"Kickboxing",icon:"figure.kickboxing",topics:["Stance and guard","Footwork and angles","Jab cross combinations","Roundhouse kick","Defensive cover","Pad-work session"]),
-  VideoGroup(title:"Boxing",icon:"figure.boxing",topics:["Stance and guard","Jab and cross","Hooks and uppercuts","Slips and rolls","Footwork drills","Beginner bag workout"]),
-  VideoGroup(title:"Brazilian Jiu-Jitsu",icon:"figure.grappling",topics:["Positional hierarchy","Guard fundamentals","Safe escapes","Technical stand-up","Tap etiquette and safety","Beginner movement drills"]),
-  VideoGroup(title:"Muay Thai",icon:"figure.martial.arts",topics:["Thai stance","Teep fundamentals","Round kick mechanics","Knee technique","Clinch posture","Beginner pad session"]),
-  VideoGroup(title:"Taekwondo",icon:"figure.martial.arts",topics:["Ready stance","Front kick","Roundhouse kick","Side kick","Balance drills","Poomsae fundamentals"]),
-  VideoGroup(title:"Karate",icon:"figure.martial.arts",topics:["Dojo etiquette","Basic stances","Blocks","Straight punch","Front kick","Kata fundamentals"]),
-  VideoGroup(title:"General fundamentals",icon:"figure.mixed.cardio",topics:["Warm-up and mobility","Balance and posture","Distance awareness","Conditioning basics","Partner communication","Recovery routine"])
- ]
- var body:some View {
-  NavigationStack {
-   ZStack {
-    Backdrop()
-    List {
-     Section { Text("Open current YouTube search results for each topic. Video IDs are not fabricated. Check instructor qualifications and practise safely.")
-       .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear) }
-     ForEach(groups) { group in
-      Section {
-       ForEach(group.topics,id:\.self) { topic in
-        let key=group.title+" · "+topic
-        HStack {
-         Image(systemName:"play.rectangle.fill").foregroundStyle(.orange)
-         Text(topic).font(.subheadline)
-         Spacer()
-         Button { store.favorite(key) } label: {
-          Image(systemName:store.favorites.contains(key) ? "bookmark.fill":"bookmark").foregroundStyle(.orange)
-         }.buttonStyle(.plain)
-         Button {
-          let query=(group.title+" "+topic+" martial arts tutorial").addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? ""
-          if let url=URL(string:"https://www.youtube.com/results?search_query="+query) { openURL(url) }
-         } label: { Image(systemName:"arrow.up.right.square").foregroundStyle(.secondary) }.buttonStyle(.plain)
-        }.listRowBackground(.white.opacity(0.045))
-       }
-      } header: { Label(group.title,systemImage:group.icon).foregroundStyle(.orange) }
-     }
-    }.scrollContentBackground(.hidden)
-   }
-  }.navigationTitle("Video training")
- }
+    @EnvironmentObject private var store:AcademyStore
+    @StateObject private var library=OpenLicensedVideoLibrary()
+    @State private var searchText="boxing"
+    private let suggestions=["Kickboxing","Boxing","Brazilian Jiu-Jitsu","Muay Thai","Taekwondo","Karate","Warm-up"]
+    
+    var body:some View {
+        NavigationStack {
+            ZStack {
+                Backdrop()
+                ScrollView {
+                    VStack(alignment:.leading,spacing:18) {
+                        intro
+                        searchPanel
+                        resultPanel
+                        safetyNote
+                    }.padding()
+                }
+            }
+        }
+        .navigationTitle("Video dojo")
+        .task { if library.videos.isEmpty { await library.search(topic:"boxing") } }
+    }
+    
+    private var intro:some View {
+        VStack(alignment:.leading,spacing:7) {
+            Text("TRAIN WITH OPEN MEDIA").font(.caption.bold()).tracking(1.5).foregroundStyle(.red)
+            Text("Watch. Learn. Repeat.").font(.largeTitle.bold())
+            Text("Find martial arts demonstrations from Wikimedia Commons. No API key or account required.")
+                .foregroundStyle(.secondary)
+        }
+    }
+    
+    private var searchPanel:some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack(spacing:9) {
+                Image(systemName:"magnifyingglass").foregroundStyle(.red)
+                TextField("Search a technique",text:$searchText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .onSubmit { Task { await library.search(topic:searchText) } }
+            }
+            .padding(13)
+            .background(.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14))
+            Button { Task { await library.search(topic:searchText) } } label: {
+                HStack { if library.isLoading { ProgressView().tint(.white) }; Text(library.isLoading ? "Searching…":"Find free-to-use videos"); Spacer(); Image(systemName:"arrow.right") }
+                    .font(.headline).foregroundStyle(.white).padding(14).frame(maxWidth:.infinity)
+                    .background(.red,in:RoundedRectangle(cornerRadius:14))
+            }.disabled(library.isLoading || searchText.trimmingCharacters(in:.whitespaces).isEmpty)
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack(spacing:8) {
+                    ForEach(suggestions,id:\.self) { item in
+                        Button(item) { searchText=item;Task { await library.search(topic:item) } }
+                            .font(.caption.bold()).foregroundStyle(.red)
+                            .padding(.horizontal,12).padding(.vertical,8)
+                            .background(.red.opacity(0.08),in:Capsule())
+                    }
+                }
+            }
+        }
+        .padding(15)
+        .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+        .overlay(RoundedRectangle(cornerRadius:20).stroke(.red.opacity(0.12),lineWidth:1))
+    }
+    
+    @ViewBuilder private var resultPanel:some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text("Licensed video results").font(.title2.bold())
+                Spacer()
+                Text("\(library.videos.count)").font(.caption.bold()).foregroundStyle(.secondary)
+            }
+            if library.isLoading && library.videos.isEmpty {
+                ProgressView("Searching Wikimedia Commons…").tint(.red).padding()
+            } else if let message=library.errorMessage,library.videos.isEmpty {
+                Text(message).font(.subheadline).foregroundStyle(.secondary).padding(14)
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14))
+            } else {
+                ForEach(library.videos) { video in
+                    LicensedVideoCard(video:video,isSaved:store.favorites.contains(video.id),toggleSave:{store.favorite(video.id)})
+                }
+            }
+        }
+    }
+    
+    private var safetyNote:some View {
+        Label("Check the creator and licence on the source page. Practise contact techniques only with qualified supervision and protective equipment.",systemImage:"info.circle")
+            .font(.footnote).foregroundStyle(.secondary).padding(.vertical,8)
+    }
+}
+
+private struct LicensedVideoCard:View {
+    let video:OpenLicensedVideo
+    let isSaved:Bool
+    let toggleSave:()->Void
+    var body:some View {
+        VStack(alignment:.leading,spacing:9) {
+            HStack(alignment:.top,spacing:10) {
+                Image(systemName:"play.rectangle.fill").font(.title).foregroundStyle(.red)
+                VStack(alignment:.leading,spacing:4) {
+                    Text(video.title).font(.headline).foregroundStyle(.primary)
+                    Text(video.licenseName).font(.caption.bold()).foregroundStyle(.red)
+                    Text("By: "+video.creator).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer(minLength:0)
+                Button(action:toggleSave){Image(systemName:isSaved ? "bookmark.fill":"bookmark").foregroundStyle(.red)}
+                    .buttonStyle(.plain)
+            }
+            HStack {
+                Link(destination:video.pageURL){Label("Watch on Commons",systemImage:"play.fill").font(.subheadline.bold()).foregroundStyle(.red)}
+                Spacer()
+                if let licenseURL=video.licenseURL {
+                    Link("Licence details",destination:licenseURL).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(14)
+        .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:17))
+        .overlay(RoundedRectangle(cornerRadius:17).stroke(.red.opacity(0.12),lineWidth:1))
+        .shadow(color:.red.opacity(0.05),radius:10,y:5)
+    }
 }
