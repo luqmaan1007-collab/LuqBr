@@ -3,13 +3,22 @@ import Security
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
+import UserNotifications
 
 private struct LearnyProfileSync: Decodable { let id: String }
+
+final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = LearnyNotificationDelegate()
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner,.sound,.badge])
+    }
+}
 
 @main
 struct LearnyApp: App {
     @StateObject private var academy = AcademyStore()
     init() {
+        UNUserNotificationCenter.current().delegate = LearnyNotificationDelegate.shared
         if FirebaseApp.app() == nil, Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil {
             FirebaseApp.configure()
         }
