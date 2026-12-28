@@ -407,9 +407,25 @@ class Handler(BaseHTTPRequestHandler):
                     continue
             if name == "sound_effect_generate" and not re.search(r"\b(sound|audio|music|ljud|ljudeffekt|musik|ljudklipp)\b", latest_prompt, re.IGNORECASE):
                 history.append({"role": "user", "content": "The user did not request sound or audio. Do not generate a sound effect. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
+                try:
+                    hint = qwen_chat([
+                        {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
+                        {"role": "user", "content": latest_prompt[-3000:]}
+                    ], 256)
+                    history.append({"role": "system", "content": "Private Qwen planning hint. You must choose the next action yourself: " + hint[:1500]})
+                except Exception:
+                    pass
                 continue
             if name == "three_d_generate" and not re.search(r"\b(3d|three[- ]dimensional|mesh|obj|glb|3d[- ]model|3d[- ]modell)\b", latest_prompt, re.IGNORECASE):
                 history.append({"role": "user", "content": "The user did not request a 3D asset. Do not generate a 3D model. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
+                try:
+                    hint = qwen_chat([
+                        {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
+                        {"role": "user", "content": latest_prompt[-3000:]}
+                    ], 256)
+                    history.append({"role": "system", "content": "Private Qwen planning hint. You must choose the next action yourself: " + hint[:1500]})
+                except Exception:
+                    pass
                 continue
             signature = name + ":" + json.dumps(arguments, sort_keys=True, ensure_ascii=False)
             if signature in executed_signatures:
