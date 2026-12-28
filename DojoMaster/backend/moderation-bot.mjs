@@ -12,13 +12,15 @@ const token = typeof tokenResult === "string" ? tokenResult : tokenResult.token;
 if (!token) throw new Error("Could not obtain Google access token");
 const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
 const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-const smtpHost = process.env.SMTP_HOST;
-const smtpUser = process.env.SMTP_USER;
-const smtpPass = process.env.SMTP_PASS;
-const smtpPort = Number(process.env.SMTP_PORT || 587);
+const mailConfig = process.env.SMTP_CREDENTIALS ? JSON.parse(process.env.SMTP_CREDENTIALS) : null;
 const ownerEmail = process.env.OWNER_REVIEW_EMAIL || "luqmaan1007@hotmail.com";
-const mailer = smtpHost && smtpUser && smtpPass
-  ? nodemailer.createTransport({ host: smtpHost, port: smtpPort, secure: smtpPort === 465, auth: { user: smtpUser, pass: smtpPass } })
+const mailer = mailConfig?.host && mailConfig?.user && mailConfig?.pass
+  ? nodemailer.createTransport({
+      host: mailConfig.host,
+      port: Number(mailConfig.port || 587),
+      secure: Number(mailConfig.port || 587) === 465,
+      auth: { user: mailConfig.user, pass: mailConfig.pass }
+    })
   : null;
 
 function field(value) {
@@ -28,14 +30,33 @@ function field(value) {
   return { nullValue: null };
 }
 function readString(fields, key) { return fields?.[key]?.stringValue || ""; }
-function classify(text) {
-  const value = text.toLowerCase();
-  const urgent = /\\b(threat|kill|hurt|violence|harass|hate|slur|doxx|stalk)\\b/;
-  const spam = /\\b(spam|scam|crypto giveaway|free money|impersonat|phishing)\\b/;
-  if (urgent.test(value)) return { bot: "SafetyBot", priority: "high", decision: "urgent_human_review" };
-  if (spam.test(value)) return { bot: "SpamBot", priority: "medium", decision: "human_review" };
-  return { bot: "SafetyBot+SpamBot", priority: "normal", decision: "human_review" };
+
+function runSafetyBot(reason, targetName) {
+  const text = `${reason} ${targetName}`.toLowerCase();
+  const urgent = /\b(threat|kill|hurt|violence|harass|hate|slur|doxx|stalk)\b/.test(text);
+  return {
+    bot: "SafetyBot",
+    priority: urgent || reason === "harassment" ? "high" : "normal",
+    decision: urgent || reason === "harassment" ? "urgent_human_review" : "human_review",
+    recommendation: urgent || reason === "harassment"
+      ? "Owner should assess whether a temporary account restriction or ban is justified after reviewing evidence."
+      : "No enforcement recommendation; review the report and context."
+  };
 }
+
+function runSpamBot(reason, targetName) {
+  const text = `${reason} ${targetName}`.toLowerCase();
+  const spam = /\b(spam|scam|crypto giveaway|free money|impersonat|phishing)\b/.test(text);
+  return {
+    bot: "SpamBot",
+    priority: spam || reason === "spam" || reason === "impersonation" ? "medium" : "normal",
+    decision: spam || reason === "spam" || reason === "impersonation" ? "human_review" : "no_spam_signal",
+    recommendation: spam || reason === "spam" || reason === "impersonation"
+      ? "Owner should verify whether the account is spamming, scamming or impersonating someone before deciding on action."
+      : "No spam enforcement recommendation."
+  };
+}
+
 const query = {
   structuredQuery: {
     from: [{ collectionId: "moderationQueue" }],
@@ -49,6 +70,7 @@ if (!response.ok) throw new Error(`Firestore query failed: ${response.status} ${
 const rows = await response.json();
 let processed = 0;
 let waitingForEmail = 0;
+
 for (const row of rows) {
   const doc = row.document;
   if (!doc?.name) continue;
@@ -57,44 +79,62 @@ for (const row of rows) {
   const targetId = readString(f, "targetId");
   const reporterId = readString(f, "reporterId");
   const reason = readString(f, "reason");
-  const result = classify(`${reason} ${targetName}`);
+  const safety = runSafetyBot(reason, targetName);
+  const spam = runSpamBot(reason, targetName);
+  const priority = safety.priority === "high" ? "high" : spam.priority === "medium" ? "medium" : "normal";
+  const recommendations = [safety.recommendation, spam.recommendation];
+
   if (!mailer) {
     waitingForEmail++;
-    console.warn("SMTP_HOST, SMTP_USER and SMTP_PASS are required; leaving this report pending for human review.");
+    console.warn("SMTP_CREDENTIALS is missing; leaving this report pending for owner review.");
     continue;
   }
+
   await mailer.sendMail({
-    from: process.env.SMTP_FROM || smtpUser,
+    from: mailConfig.from || mailConfig.user,
     to: ownerEmail,
-    subject: `Learny report requires human review: ${result.priority}`,
+    subject: `Learny report requires human review: ${priority}`,
     text: [
-      "A Learny user report requires human review.",
-      `Priority: ${result.priority}`,
+      "A Learny user report requires your human review.",
+      `Priority: ${priority}`,
       `Category: ${reason}`,
       `Reported profile: ${targetName}`,
       `Target user ID: ${targetId}`,
       `Reporter user ID: ${reporterId}`,
       `Report document: ${doc.name}`,
-      "The automated bots only triage reports. No account action has been taken."
-    ].join("\\n")
+      "",
+      "SafetyBot assessment:",
+      `Priority: ${safety.priority}`,
+      `Assessment: ${safety.decision}`,
+      safety.recommendation,
+      "",
+      "SpamBot assessment:",
+      `Priority: ${spam.priority}`,
+      `Assessment: ${spam.decision}`,
+      spam.recommendation,
+      "",
+      "No ban, suspension, deletion or other enforcement action has been taken. Only the owner can decide after reviewing the evidence."
+    ].join("\n")
   });
+
   const patch = {
     fields: {
       status: field("triaged"),
-      triageBot: field(result.bot),
-      botPriority: field(result.priority),
-      botDecision: field(result.decision),
+      triageBot: field("SafetyBot+SpamBot"),
+      botPriority: field(priority),
+      safetyBotDecision: field(safety.decision),
+      spamBotDecision: field(spam.decision),
       humanReviewEmail: field(ownerEmail),
       humanReviewEmailSent: field(true),
       botReviewedAt: { timestampValue: new Date().toISOString() }
     }
   };
   const url = new URL(doc.name, "https://firestore.googleapis.com/");
-  for (const name of ["status", "triageBot", "botPriority", "botDecision", "humanReviewEmail", "humanReviewEmailSent", "botReviewedAt"]) {
+  for (const name of ["status", "triageBot", "botPriority", "safetyBotDecision", "spamBotDecision", "humanReviewEmail", "humanReviewEmailSent", "botReviewedAt"]) {
     url.searchParams.append("updateMask.fieldPaths", name);
   }
   const update = await fetch(url, { method: "PATCH", headers, body: JSON.stringify(patch) });
   if (!update.ok) throw new Error(`Failed to triage report: ${update.status} ${await update.text()}`);
   processed++;
 }
-console.log(`Moderator bots emailed the owner about and triaged ${processed} report(s); ${waitingForEmail} report(s) remain pending until SMTP is configured.`);
+console.log(`SafetyBot and SpamBot emailed the owner about ${processed} report(s); ${waitingForEmail} report(s) remain pending until SMTP is configured.`);
