@@ -49,3 +49,26 @@ CREATE TABLE IF NOT EXISTS daily_activity(
  xp_earned INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(user_id,activity_date)
 );
+
+
+CREATE TABLE IF NOT EXISTS user_follows(
+ follower_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ followed_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(follower_id,followed_id),
+ CHECK(follower_id<>followed_id)
+);
+CREATE INDEX IF NOT EXISTS user_follows_followed ON user_follows(followed_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS chess_invitations(
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','declined','expired')),
+ match_id UUID REFERENCES chess_matches(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ CHECK(sender_id<>recipient_id)
+);
+CREATE INDEX IF NOT EXISTS chess_invitations_recipient ON chess_invitations(recipient_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS chess_invitations_sender ON chess_invitations(sender_id,status,created_at DESC);
