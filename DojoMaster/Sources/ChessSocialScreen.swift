@@ -257,7 +257,7 @@ struct ChessSocialScreen:View {
     }
     private func acceptInvite(_ invite:ChessInvitationData) async {
         let result:ChessQueueResponse?=await DojoAPI.request("/chess/invitations/\(invite.id)/accept",method:"POST",body:[:])
-        if let match=result?.match { activeMatch=match;connectRealtime();status=localized("Chess invitation accepted. Game started!","Schackinbjudan accepterad. Spelet har startat!") }
+        if let match=result?.match { activeMatch=match;status=localized("Chess invitation accepted. Game started!","Schackinbjudan accepterad. Spelet har startat!") }
         else { status=localized("Could not accept this invitation.","Kunde inte acceptera inbjudan.") }
         await loadData()
     }
@@ -275,7 +275,6 @@ struct ChessSocialScreen:View {
                 let gap=result.ratingDifference ?? 0
                 let rival=result.opponentRating.map(String.init) ?? "?"
                 activeMatch=match
-                connectRealtime()
                 status=store.appLanguage == "sv" ? "Matchad! Motståndare: \(rival) ELO · skillnad: \(gap). Lycka till!" : "Matched! Opponent: \(rival) ELO · rating difference: \(gap). Good luck!"
                 searching=false
                 await loadData()
@@ -369,7 +368,7 @@ struct ChessMatchScreen:View {
         if match?.status=="finished" { message=match?.result=="draw" ? "The game ended in a draw.":"The game has ended." }
     }
     private func connectRealtime() {
-        guard let matchID=activeMatch?.id else{return}
+        let matchID=self.matchID
         matchListener?.remove()
         matchListener=Firestore.firestore().collection("chessMatches").document(matchID).addSnapshotListener { snapshot,error in
             guard error == nil,let data=snapshot?.data(),
@@ -381,8 +380,8 @@ struct ChessMatchScreen:View {
                       let by=item["by"] as? String,let at=item["at"] as? String else{return nil}
                 return ChessMove(from:from,to:to,san:san,fen:moveFen,by:by,at:at)
             }
-            let match=ChessMatchData(id:matchID,white_id:white,black_id:black,status:status,result:data["result"] as? String,current_fen:fen,moves:moves,created_at:data["created_at"] as? String)
-            DispatchQueue.main.async { activeMatch=match }
+            let updated=ChessMatchResponse(id:matchID,white_id:white,black_id:black,status:status,result:data["result"] as? String,current_fen:fen,moves:moves)
+            DispatchQueue.main.async { match=updated }
         }
     }
 }
