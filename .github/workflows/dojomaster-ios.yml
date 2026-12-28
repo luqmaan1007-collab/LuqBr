@@ -11,10 +11,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      IOS_CERTIFICATE_BASE64: \${{ secrets.IOS_CERTIFICATE_BASE64 }}
-      IOS_CERTIFICATE_PASSWORD: \${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-      IOS_PROVISIONING_PROFILE_BASE64: \${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
-      IOS_TEAM_ID: \${{ secrets.IOS_TEAM_ID }}
+      IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+      IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate curriculum counts
@@ -37,7 +37,7 @@ jobs:
         run: |
           xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
       - name: Package unsigned IPA
-        if: \${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
         working-directory: DojoMaster
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/DojoMaster.app"
@@ -47,7 +47,7 @@ jobs:
           test -s DojoMaster-unsigned.ipa
           echo "::notice::Missing Apple signing secrets: this IPA is unsigned and cannot be installed on a physical iPhone."
       - name: Upload unsigned IPA
-        if: \${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 == '' || env.IOS_CERTIFICATE_PASSWORD == '' || env.IOS_PROVISIONING_PROFILE_BASE64 == '' || env.IOS_TEAM_ID == '' }}
         uses: actions/upload-artifact@v4
         with:
           name: DojoMaster-unsigned-IPA
@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Import Apple signing certificate and profile
-        if: \${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         run: |
           set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/dojomaster-signing.keychain-db"
@@ -75,12 +75,12 @@ jobs:
           echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$KEYCHAIN"
       - name: Archive signed app
-        if: \${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         working-directory: DojoMaster
         run: |
           xcodebuild -project DojoMaster.xcodeproj -scheme DojoMaster -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/DojoMaster.xcarchive" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$IOS_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" archive
       - name: Export signed IPA
-        if: \${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         working-directory: DojoMaster
         run: |
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
@@ -95,10 +95,10 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/DojoMaster.xcarchive" -exportPath "$RUNNER_TEMP/DojoMaster-signed-export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
           test -s "$RUNNER_TEMP/DojoMaster-signed-export/DojoMaster.ipa"
       - name: Upload signed IPA
-        if: \${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
+        if: ${{ env.IOS_CERTIFICATE_BASE64 != '' && env.IOS_CERTIFICATE_PASSWORD != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' && env.IOS_TEAM_ID != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: DojoMaster-signed-IPA
-          path: \${{ runner.temp }}/DojoMaster-signed-export/DojoMaster.ipa
+          path: ${{ runner.temp }}/DojoMaster-signed-export/DojoMaster.ipa
           if-no-files-found: error
           retention-days: 14
