@@ -169,6 +169,7 @@ def call_tool(name, arguments, identity="mcp-default"):
         artifacts = []
         package_files = {}
         geometry_count = 0
+        qwen_reviews = []
         normalized_files = {Path(name).name: raw for name, raw in files.items()}
         available_names = {name.casefold() for name in normalized_files}
         for filename, raw in normalized_files.items():
@@ -206,10 +207,12 @@ def call_tool(name, arguments, identity="mcp-default"):
             if not review["passed"]:
                 raise ValueError("3D model structural review rejected " + filename + ": " + json.dumps(review["issues"], ensure_ascii=False))
             if extension in {".obj", ".glb"}:
-                semantic = review_3d_with_qwen(prompt, filename, obj_text=raw.decode("utf-8") if extension == ".obj" else None, glb_bytes=raw if extension == ".glb" else None)
+                try:
+                    semantic = review_3d_with_qwen(prompt, filename, obj_text=raw.decode("utf-8") if extension == ".obj" else None, glb_bytes=raw if extension == ".glb" else None)
+                except Exception as exc:
+                    semantic = {"reviewer": "qwen2.5vl:3b", "status": "unavailable", "passed": False, "reason": str(exc)[:1500]}
                 review["qwen_semantic_review"] = semantic
-                if not semantic.get("passed"):
-                    raise ValueError("Qwen 3D review did not approve " + filename + ": " + json.dumps(semantic, ensure_ascii=False))
+                qwen_reviews.append(semantic)
             if not raw or len(raw) > 8_000_000:
                 raise ValueError("Generated 3D asset is empty or exceeds the 8 MB output limit.")
             artifact_id = secrets.token_hex(16)
@@ -231,7 +234,7 @@ def call_tool(name, arguments, identity="mcp-default"):
             package_path.unlink(missing_ok=True)
             raise ValueError("Generated 3D asset package failed file review: " + json.dumps(zip_review["issues"]))
         artifacts.append({"filename": str(arguments.get("name") or "luqbot-model") + ".zip", "name": str(arguments.get("name") or "luqbot-model") + ".zip", "download": "/v1/files/" + package_id, "format": "ZIP", "review": zip_review})
-        result = {"provider": generated.get("model") or generated.get("provider") or "configured_3d_provider", "prompt": prompt, "reviewed": True, "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Provider-generated geometry was reviewed before delivery. No procedural substitute was used."}
+        result = {"provider": generated.get("model") or generated.get("provider") or "configured_3d_provider", "prompt": prompt, "reviewed": bool(qwen_reviews) and all(item.get("passed") is True for item in qwen_reviews), "qwen_reviews": qwen_reviews, "approval_status": "approved" if qwen_reviews and all(item.get("passed") is True for item in qwen_reviews) else "needs_review_or_revision", "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Provider-generated geometry passed structural checks. Qwen visual review status is included for every model. Only an approved status means the model matched the request. No procedural substitute was used."}
     elif name == "artifact_create_binary_file":
         filename = str(arguments.get("filename", "")).strip()
         if not filename or Path(filename).name != filename:
