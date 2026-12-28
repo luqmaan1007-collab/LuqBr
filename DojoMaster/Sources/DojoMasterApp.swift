@@ -54,6 +54,7 @@ enum Curriculum {
     @Published var lastStudyDate = UserDefaults.standard.string(forKey:"learny.lastStudyDate") ?? ""
     @Published var completed = Set(UserDefaults.standard.stringArray(forKey:"dojo.completed") ?? [])
     @Published var favorites = Set(UserDefaults.standard.stringArray(forKey:"dojo.favorites") ?? [])
+    @Published var watchedVideos = Set(UserDefaults.standard.stringArray(forKey:"learny.watchedVideos") ?? [])
     @Published var streak = UserDefaults.standard.integer(forKey:"dojo.streak")
     @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
     @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
@@ -126,6 +127,7 @@ enum Curriculum {
             Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
         }
     }
+    func markVideoWatched(_ id:String) { watchedVideos.insert(id); UserDefaults.standard.set(Array(watchedVideos),forKey:"learny.watchedVideos") }
     func favorite(_ id:String) {
         if favorites.contains(id) { favorites.remove(id) } else { favorites.insert(id) }
         UserDefaults.standard.set(Array(favorites),forKey:"dojo.favorites")
