@@ -1,12 +1,18 @@
 import unittest
 
-from luqmind.response_review import detect_language, response_issues, safe_failure
+from luqmind.response_review import detect_language, response_issues, safe_failure, greeting_response
 
 
 class ResponseReviewTests(unittest.TestCase):
     def test_detects_single_word_greeting(self):
         self.assertEqual(detect_language("Hi"), "en")
         self.assertEqual(detect_language("Hello"), "en")
+
+    def test_simple_greetings_bypass_unreliable_model_output(self):
+        self.assertEqual(greeting_response("hi"), "Hi! How can I help?")
+        self.assertEqual(greeting_response("Hello!"), "Hi! How can I help?")
+        self.assertEqual(greeting_response("hej"), "Hej! Hur kan jag hjälpa dig?")
+        self.assertIsNone(greeting_response("hi, can you fix my app?"))
 
     def test_flags_malformed_function_word_sequences(self):
         self.assertIn("broken_function_word_sequence", response_issues("Hi", "Subtract 7 from for examples, but sides, contre the base scorts, and subse cousing, progression on the seps prevent assumptions. Use soo controls hower hit earn a response."))
