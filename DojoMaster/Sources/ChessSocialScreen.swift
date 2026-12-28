@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-private enum DojoAPI {
+enum DojoAPI {
     static var base:URL? {
         guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String else{return nil}
         return URL(string:raw)
@@ -30,6 +30,8 @@ private enum DojoAPI {
         return try? JSONDecoder().decode(T.self,from:data)
     }
 }
+struct ProgressSyncResult:Decodable { let completed:Bool;let lesson:ProgressLesson? }
+struct ProgressLesson:Decodable { let lesson_id:String;let completed_at:String;let xp:Int }
 private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
 private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let match:ChessMatchData?;let yourColor:String? }
 private struct ChessMatchData:Decodable,Identifiable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove];var created_at:String? }
