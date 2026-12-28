@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react"
 import {Activity,ArrowUp,Check,ChevronDown,Code2,Download,FileCode2,Globe,KeyRound,LogOut,Menu,Paperclip,Plus,Plug,Settings2,Sparkles,Square,Volume2,VolumeX, X} from "lucide-react"
 
 
-type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string}
+type Artifact={name:string,url?:string,kind:string,html?:string,audio?:string,image?:string}
 type Message={id:string,role:"user"|"assistant",content:string,artifacts?:Artifact[],question?:boolean}
 type Plugin={id:string,name:string,description:string,connected:boolean,download?:string}
 type Conversation={id:string,title:string,created_at:number,updated_at:number}
@@ -20,8 +20,8 @@ function findArtifacts(value:any,gateway:string):Artifact[]{
   const url=typeof item.download==="string"?item.download:typeof item.url==="string"&&item.url.startsWith("/v1/files/")?item.url:""
   if(url){
    const name=String(item.filename||item.name||item.path||"Generated file")
-   const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
-   found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:undefined})
+   const kind=name.toLowerCase().endsWith(".html")?"html":name.toLowerCase().endsWith(".png")||name.toLowerCase().endsWith(".jpg")||name.toLowerCase().endsWith(".jpeg")?"image":name.toLowerCase().endsWith(".zip")||url.includes("/v1/files/")?"archive":"file"
+   found.push({name,url:url.startsWith("http")?url:gateway+url,kind,html:typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:undefined,image:typeof item.preview_data_url==="string"?item.preview_data_url:undefined})
   }
   const html=typeof item.preview_html==="string"?item.preview_html:typeof item.html==="string"?item.html:""
   if(html&&!url)found.push({name:String(item.path||item.filename||"Preview.html"),kind:"html",html})
@@ -414,7 +414,7 @@ export function StudioPage(){
       <div className="avatar">{message.role==="assistant"?<Sparkles size={16}/>:<span>Y</span>}</div>
       <div className="message-body">{message.role==="assistant"?<div className="message-name">LuqMind</div>:null}<div className="message-content">{message.content|| (busy&&message.role==="assistant"?"Thinking…":"")}{busy&&message.role==="assistant"&&message.id===messages[messages.length-1]?.id&&message.content?<span className="typing-cursor">▍</span>:null}</div>{message.role==="assistant"&&message.content&&<button className="secondary-button" style={{marginTop:8}} onClick={()=>speakMessage(message.content)}><Volume2 size={14}/> Speak</button>}
        {message.question&&<button className="secondary-button" aria-label="Skip question and continue" title="Skip this question and continue with sensible defaults" onClick={()=>void send("Skip that question. Continue the original request using sensible defaults and your best judgement.")} disabled={busy}>× Skip question</button>}
-       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" style={{background:"none",border:0,padding:0,color:"inherit",font:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.url?<button className="artifact-download" title="Download file" onClick={()=>void downloadArtifact(item,true)}><Download size={15}/></button>:null}</div>)}
+       {message.artifacts?.map((item,index)=><div className="artifact-card" key={item.url||item.name+index}><div className="artifact-icon"><FileCode2 size={18}/></div><div className="artifact-meta">{item.kind==="html"?<button className="artifact-name-button" style={{background:"none",border:0,padding:0,color:"inherit",font:"inherit",textAlign:"left",cursor:"pointer"}} onClick={()=>setPreview(item)}>{item.name}</button>:<b>{item.name}</b>}<span>{item.kind==="html"?"HTML preview · click name to open sandbox preview":item.kind==="audio"?"Generated sound":"Generated file"}</span></div>{item.kind==="html"?<button onClick={()=>setPreview(item)}>Preview</button>:null}{item.audio?<audio controls src={item.audio}/>:null}{item.image?<img src={item.image} alt={item.name} style={{display:"block",width:"100%",maxHeight:280,objectFit:"contain",borderRadius:10,marginTop:8,background:"#111"}}/>:null}{item.url?<button className="artifact-download" title="Download file" onClick={()=>void downloadArtifact(item,true)}><Download size={15}/></button>:null}</div>)}
       </div>
      </article>)}
     </div>
