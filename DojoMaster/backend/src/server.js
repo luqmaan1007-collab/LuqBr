@@ -30,6 +30,20 @@ app.post("/auth/login",async(req,res,next)=>{try{const input=credentials.parse(r
 app.post("/auth/refresh",async(req,res,next)=>{const client=await pool.connect();try{const token=z.object({refreshToken:z.string().min(20)}).parse(req.body).refreshToken;const claims=jwt.verify(token,process.env.JWT_REFRESH_SECRET,{issuer:"dojomaster",audience:"dojomaster-refresh"});await client.query("BEGIN");const old=await client.query("SELECT id FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[digest(token),claims.sub]);if(!old.rowCount){await client.query("ROLLBACK");return res.status(401).json({error:"Refresh token expired or revoked"});}await client.query("UPDATE refresh_tokens SET revoked_at=now() WHERE id=$1",[old.rows[0].id]);const found=await client.query("SELECT id,name,email FROM users WHERE id=$1",[claims.sub]);const user=found.rows[0];const nextToken=refresh(user),nextClaims=jwt.decode(nextToken);await client.query("INSERT INTO refresh_tokens(user_id,token_hash,expires_at) VALUES($1,$2,to_timestamp($3))",[user.id,digest(nextToken),nextClaims.exp]);await client.query("COMMIT");return res.json({accessToken:access(user),refreshToken:nextToken,expiresIn:900});}catch(e){await client.query("ROLLBACK");if(e.name==="JsonWebTokenError"||e.name==="TokenExpiredError")return res.status(401).json({error:"Invalid refresh token"});next(e);}finally{client.release();}});
 app.post("/auth/logout",async(req,res,next)=>{try{const token=req.body?.refreshToken;if(typeof token==="string")await pool.query("UPDATE refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL",[digest(token)]);res.status(204).end();}catch(e){next(e);}});
 app.get("/me",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT id,name,email,created_at FROM users WHERE id=$1",[req.user.sub]);res.json(r.rows[0]||null);}catch(e){next(e);}});
+app.get("/profile",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT u.id,u.name,u.email,u.avatar_url,u.course_ids,(SELECT COUNT(*)::int FROM user_follows f WHERE f.followed_id=u.id) AS followers_count,(SELECT COUNT(*)::int FROM user_follows f WHERE f.follower_id=u.id) AS following_count,(SELECT COUNT(*)::int FROM friend_requests fr WHERE (fr.sender_id=u.id OR fr.receiver_id=u.id) AND fr.status='accepted') AS friends_count FROM users u WHERE u.id=$1",[req.user.sub]);res.json(r.rows[0]||null);
+}catch(e){next(e);}});
+app.put("/profile",auth,async(req,res,next)=>{try{
+ const input=z.object({name:z.string().trim().min(1).max(80).optional(),avatarUrl:z.string().url().max(1000).nullable().optional(),courseIds:z.array(z.string().trim().min(1).max(80)).max(40).optional()}).parse(req.body);
+ const r=await pool.query("UPDATE users SET name=COALESCE($2,name),avatar_url=CASE WHEN $3::boolean THEN $4 ELSE avatar_url END,course_ids=COALESCE($5,course_ids) WHERE id=$1 RETURNING id,name,avatar_url,course_ids",[req.user.sub,input.name,input.avatarUrl!==undefined,input.avatarUrl??null,input.courseIds??null]);res.json(r.rows[0]);
+}catch(e){next(e);}});
+app.get("/notifications",auth,async(req,res,next)=>{try{
+ const r=await pool.query("SELECT n.id,n.kind,n.title,n.body,n.payload,n.created_at,n.read_at,COALESCE(u.name,'Learny member') AS actor_name,u.avatar_url AS actor_avatar FROM user_notifications n LEFT JOIN users u ON u.id=n.actor_id WHERE n.user_id=$1 ORDER BY n.created_at DESC LIMIT 100",[req.user.sub]);
+ const unread=await pool.query("SELECT COUNT(*)::int AS count FROM user_notifications WHERE user_id=$1 AND read_at IS NULL",[req.user.sub]);res.json({notifications:r.rows,unread_count:unread.rows[0].count});
+}catch(e){next(e);}});
+app.post("/notifications/:id/read",auth,async(req,res,next)=>{try{
+ const r=await pool.query("UPDATE user_notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND user_id=$2 RETURNING id",[z.string().uuid().parse(req.params.id),req.user.sub]);if(!r.rowCount)return res.status(404).json({error:"Notification not found"});res.json({read:true});
+}catch(e){next(e);}});
 app.get("/progress",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT lesson_id,completed_at,xp FROM learning_progress WHERE user_id=$1 ORDER BY completed_at DESC",[req.user.sub]);res.json({lessons:r.rows,totalXP:r.rows.reduce((n,x)=>n+x.xp,0)});}catch(e){next(e);}});
 app.post("/progress/complete",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(160).parse(req.body.lessonId);const r=await pool.query("INSERT INTO learning_progress(user_id,lesson_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING lesson_id,completed_at,xp",[req.user.sub,id]);if(r.rowCount)await pool.query("INSERT INTO daily_activity(user_id,activity_date,xp_earned) VALUES($1,CURRENT_DATE,25) ON CONFLICT(user_id,activity_date) DO UPDATE SET xp_earned=daily_activity.xp_earned+25",[req.user.sub]);res.status(r.rowCount?201:200).json({completed:!!r.rowCount,lesson:r.rows[0]||null});}catch(e){next(e);}});
 app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT video_id,saved_at FROM saved_videos WHERE user_id=$1 ORDER BY saved_at DESC",[req.user.sub]);res.json(r.rows);}catch(e){next(e);}});
@@ -50,6 +64,7 @@ app.post("/friends/request",auth,async(req,res,next)=>{try{
  if(!found.rowCount)return res.status(404).json({error:"No account found for that email"});
  if(found.rows[0].id===req.user.sub)return res.status(400).json({error:"You cannot add yourself"});
  const r=await pool.query("INSERT INTO friend_requests(sender_id,receiver_id) VALUES($1,$2) ON CONFLICT(sender_id,receiver_id) DO UPDATE SET status='pending',updated_at=now() RETURNING id,status",[req.user.sub,found.rows[0].id]);
+ await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'friend_request','Friend request','sent you a friend request',$3)",[found.rows[0].id,req.user.sub,JSON.stringify({requestId:r.rows[0].id})]);
  res.status(201).json(r.rows[0]);
 }catch(e){next(e);}});
 app.post("/friends/requests/:id/accept",auth,async(req,res,next)=>{try{
@@ -76,7 +91,7 @@ app.get("/friends/streaks",auth,async(req,res,next)=>{try{
 
 app.get("/users/search",auth,async(req,res,next)=>{try{
  const q=z.string().trim().min(2).max(80).parse(String(req.query.q||""));
- const r=await pool.query(`SELECT u.id,u.name,EXISTS(SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM friend_requests fr WHERE ((fr.sender_id=$1 AND fr.receiver_id=u.id) OR (fr.sender_id=u.id AND fr.receiver_id=$1)) AND fr.status='accepted') AS is_friend FROM users u WHERE u.id<>$1 AND (u.name ILIKE $2 OR u.email ILIKE $2) ORDER BY u.name LIMIT 30`,[req.user.sub,"%"+q+"%"]);
+ const r=await pool.query(`SELECT u.id,u.name,u.avatar_url,u.course_ids,(SELECT COUNT(*)::int FROM user_follows f WHERE f.followed_id=u.id) AS followers_count,(SELECT COUNT(*)::int FROM friend_requests fr WHERE (fr.sender_id=u.id OR fr.receiver_id=u.id) AND fr.status='accepted') AS friends_count,EXISTS(SELECT 1 FROM user_follows f WHERE f.follower_id=$1 AND f.followed_id=u.id) AS is_following,EXISTS(SELECT 1 FROM friend_requests fr WHERE ((fr.sender_id=$1 AND fr.receiver_id=u.id) OR (fr.sender_id=u.id AND fr.receiver_id=$1)) AND fr.status='accepted') AS is_friend,EXISTS(SELECT 1 FROM friend_requests fr WHERE fr.sender_id=$1 AND fr.receiver_id=u.id AND fr.status='pending') AS friend_request_sent FROM users u WHERE u.id<>$1 AND (u.name ILIKE $2 OR u.email ILIKE $2) ORDER BY u.name LIMIT 30`,[req.user.sub,"%"+q+"%"]);
  res.json({users:r.rows});
 }catch(e){next(e);}});
 app.get("/social/followers",auth,async(req,res,next)=>{try{
@@ -93,6 +108,7 @@ app.post("/users/:id/follow",auth,async(req,res,next)=>{try{
  const found=await pool.query("SELECT id FROM users WHERE id=$1",[id]);
  if(!found.rowCount)return res.status(404).json({error:"User not found"});
  await pool.query("INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);
+ await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'new_follower','New follower','started following you',$3)",[id,req.user.sub,JSON.stringify({userId:req.user.sub})]);
  res.status(201).json({following:true});
 }catch(e){next(e);}});
 app.delete("/users/:id/follow",auth,async(req,res,next)=>{try{
@@ -116,6 +132,7 @@ app.post("/chess/invitations",auth,async(req,res,next)=>{try{
  const active=await pool.query("SELECT id FROM chess_invitations WHERE sender_id=$1 AND recipient_id=$2 AND status='pending' AND created_at>now()-interval '10 minutes' LIMIT 1",[req.user.sub,friendId]);
  if(active.rowCount)return res.status(409).json({error:"An invitation is already pending"});
  const r=await pool.query("INSERT INTO chess_invitations(sender_id,recipient_id) VALUES($1,$2) RETURNING id,status,created_at",[req.user.sub,friendId]);
+ await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'chess_invite','Chess invitation','invited you to a chess game',$3)",[friendId,req.user.sub,JSON.stringify({invitationId:r.rows[0].id})]);
  res.status(201).json(r.rows[0]);
 }catch(e){next(e);}});
 app.post("/chess/invitations/:id/accept",auth,async(req,res,next)=>{const client=await pool.connect();try{
