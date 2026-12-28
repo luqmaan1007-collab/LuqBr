@@ -86,7 +86,11 @@ enum Curriculum {
             guard granted else { return }
             let center=UNUserNotificationCenter.current()
             center.removePendingNotificationRequests(withIdentifiers:["learny.streak.reminder"])
-            var components=Calendar.current.dateComponents([.year,.month,.day],from:Date())
+            let today=Calendar.current.startOfDay(for:Date())
+            let todayKey=ISO8601DateFormatter().string(from:today)
+            let alreadyStudied=UserDefaults.standard.string(forKey:"learny.lastStudyDate")==todayKey
+            let baseDay=alreadyStudied ? (Calendar.current.date(byAdding:.day,value:1,to:today) ?? today) : today
+            var components=Calendar.current.dateComponents([.year,.month,.day],from:baseDay)
             components.hour=21;components.minute=0
             var target=Calendar.current.date(from:components) ?? Date().addingTimeInterval(3600)
             if target <= Date() { target=Calendar.current.date(byAdding:.day,value:1,to:target) ?? target.addingTimeInterval(86400) }
