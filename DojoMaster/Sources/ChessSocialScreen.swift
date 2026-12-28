@@ -1,6 +1,5 @@
 import SwiftUI
 import Foundation
-import UserNotifications
 import UIKit
 import FirebaseCore
 import FirebaseAuth
@@ -54,7 +53,6 @@ struct ChessSocialScreen:View {
     @State private var invitations:[ChessInvitationData]=[]
     @State private var notifications:[LearnyNotification]=[]
     @State private var unreadNotifications=0
-    @State private var notificationsPermission=false
     @AppStorage("learny.chess.rating") private var adaptiveRating=1000
     var body:some View {
         NavigationStack {
@@ -147,7 +145,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }.padding()
             }}
-        }.task { await requestNotificationPermission(); await loadData(); await refreshInvitations(); await refreshNotifications(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(15)); if !Task.isCancelled { await refreshInvitations(); await refreshNotifications() } } }
+        }.task { await loadData(); await refreshInvitations(); await refreshNotifications(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(15)); if !Task.isCancelled { await refreshInvitations(); await refreshNotifications() } } }
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
@@ -177,28 +175,8 @@ struct ChessSocialScreen:View {
         await refreshNotifications()
         leaderboard=(await DojoAPI.request("/chess/leaderboard") as LeaderboardResponse?)?.players ?? []
     }
-    private func requestNotificationPermission() async {
-        let settings=await UNUserNotificationCenter.current().notificationSettings()
-        if settings.authorizationStatus == .notDetermined {
-            let granted=(try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.badge,.sound])) ?? false
-            notificationsPermission=granted
-            if granted { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } }
-        } else { notificationsPermission=settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional; if notificationsPermission { await MainActor.run { UIApplication.shared.registerForRemoteNotifications() } } }
-    }
     private func refreshNotifications() async {
         guard let result:NotificationsResponse=await DojoAPI.request("/notifications") else{return}
-        let previous=Set(UserDefaults.standard.stringArray(forKey:"learny.seenNotifications") ?? [])
-        let current=Set(result.notifications.map{$0.id})
-        if notificationsPermission {
-            for note in result.notifications where !previous.contains(note.id) {
-                let content=UNMutableNotificationContent()
-                content.title=note.title
-                content.body=note.actor_name+" "+note.body
-                content.sound = .default
-                try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:note.id,content:content,trigger:nil))
-            }
-        }
-        UserDefaults.standard.set(Array(current),forKey:"learny.seenNotifications")
         notifications=result.notifications
         unreadNotifications=result.unread_count
     }
