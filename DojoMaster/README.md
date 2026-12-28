@@ -12,3 +12,10 @@ Configure Actions secrets IOS_CERTIFICATE_BASE64 (base64 Apple Distribution .p12
 Requires Node.js 20+ and PostgreSQL. Copy backend/.env.example to backend/.env, configure DATABASE_URL and two independent JWT secrets (at least 32 characters), run npm install, apply schema.sql, then npm start. Deploy behind HTTPS.
 ## Status
 Curriculum and local lesson completion are bundled. Backend account/progress endpoints exist, but production cross-device sync still requires deployment and client-side refresh/synchronization integration.
+
+
+## Open-licensed video training
+
+The Video Training tab searches Wikimedia Commons using its public MediaWiki Action API. It does not require an API key. Results are filtered to video media with recognised CC BY, CC BY-SA, CC0 or public-domain licensing metadata. Each result links to its Commons file page and licence details; check the source page for the full attribution terms before reuse. This is a search-and-watch link to Commons, not a hosted DojoMaster video mirror.
+
+The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a red-and-white palette with SwiftUI material cards, progress, XP, streaks and lesson hearts.

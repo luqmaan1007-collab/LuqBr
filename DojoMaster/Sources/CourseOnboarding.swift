@@ -25,7 +25,7 @@ struct CourseOnboardingScreen:View {
                     HStack { Text("Start training"); Spacer(); Image(systemName:"arrow.right") }
                     .font(.headline).padding(17).frame(maxWidth:.infinity)
                     .background(selected.isEmpty ? Color.gray.opacity(0.25):Color.red,in:RoundedRectangle(cornerRadius:16))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(.white)
                 }.disabled(selected.isEmpty)
                 Text("Select at least one course. Your progress is kept when you change selections.").font(.caption).foregroundStyle(.secondary)
             }.padding(20)
@@ -39,11 +39,11 @@ struct CourseChoiceCard:View {
     var body:some View {
         Button(action:action){
             VStack(alignment:.leading,spacing:10) {
-                HStack { Image(systemName:course.icon).font(.system(size:27,weight:.semibold)).foregroundStyle(course.tint); Spacer(); Image(systemName:isSelected ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(isSelected ? .orange:.secondary) }
+                HStack { Image(systemName:course.icon).font(.system(size:27,weight:.semibold)).foregroundStyle(course.tint); Spacer(); Image(systemName:isSelected ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(isSelected ? .red:.secondary) }
                 Text(course.title).font(.headline).multilineTextAlignment(.leading).foregroundStyle(Color.primary)
                 Text(course.summary).font(.caption).multilineTextAlignment(.leading).foregroundStyle(.secondary).lineLimit(3)
             }.padding(14).frame(maxWidth:.infinity,minHeight:140,alignment:.leading)
-                .background(isSelected ? course.tint.opacity(0.18):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:17))
+                .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:17))
                 .overlay(RoundedRectangle(cornerRadius:17).stroke(isSelected ? course.tint:Color.red.opacity(0.12),lineWidth:isSelected ? 1.5:1))
         }.buttonStyle(.plain)
     }
@@ -67,7 +67,7 @@ struct CourseSelectionSheet:View {
                                 VStack(alignment:.leading,spacing:3){Text(course.title).font(.headline).foregroundStyle(.white);Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)}
                                 Spacer()
                                 Image(systemName:selected.contains(course.id) ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(selected.contains(course.id) ? .orange:.secondary)
-                            }.padding(13).background(Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:14))
+                            }.padding(13).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14))
                         }.buttonStyle(.plain)
                     }
                     Button("Save courses"){store.saveCourses(selected);dismiss()}
