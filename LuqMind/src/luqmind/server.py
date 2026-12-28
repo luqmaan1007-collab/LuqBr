@@ -652,8 +652,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(403, {"error": {"message": "This artifact type is blocked.", "type": "blocked_output"}})
                 return
             target = asset_directory() / (parts[0] + extension)
-            if not target.is_file() or target.stat().st_size > 8_000_000:
-                self._json(404, {"error": {"message": "Artifact not found or exceeds the size limit", "type": "not_found"}})
+            if not target.is_file() or target.stat().st_size > 80_000_000:
+                self._json(404, {"error": {"message": "Artifact not found or exceeds the 80 MB download limit", "type": "not_found"}})
                 return
             body = target.read_bytes()
             content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
