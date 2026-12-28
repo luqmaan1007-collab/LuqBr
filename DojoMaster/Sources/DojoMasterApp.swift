@@ -145,7 +145,7 @@ struct LessonScreen: View {
             }.buttonStyle(.borderedProminent).tint(.orange).disabled(answer.isEmpty || hearts==0)
             if hearts==0 { Text("Out of hearts. Review and try again.").foregroundStyle(.pink) }
         }
-    }.padding() } }.navigationBarBackButtonHidden() }
+    }.padding() }.navigationBarBackButtonHidden() }
 }
 struct VideoScreen: View {
     @EnvironmentObject var store:AcademyStore
