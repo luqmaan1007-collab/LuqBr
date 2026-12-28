@@ -11,29 +11,6 @@ struct OpenLicensedVideo: Identifiable {
     let creator: String
 }
 
-private struct CommonsVideoResponse: Decodable {
-    let query: CommonsVideoQuery?
-    let error: CommonsAPIError?
-}
-private struct CommonsAPIError: Decodable {
-    let info: String?
-}
-private struct CommonsVideoQuery: Decodable {
-    let pages: [CommonsVideoPage]?
-}
-private struct CommonsVideoPage: Decodable {
-    let title: String
-    let imageinfo: [CommonsVideoInfo]?
-}
-private struct CommonsVideoInfo: Decodable {
-    let url: String?
-    let mediatype: String?
-    let extmetadata: [String: CommonsMetadataValue]?
-}
-private struct CommonsMetadataValue: Decodable {
-    let value: String?
-}
-
 @MainActor
 final class OpenLicensedVideoLibrary: ObservableObject {
     @Published private(set) var videos: [OpenLicensedVideo] = []
@@ -53,21 +30,24 @@ final class OpenLicensedVideoLibrary: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let firstPass = try await requestVideos(query: cleaned)
-            var results = firstPass
+            var results = try await requestVideos(query: cleaned)
             if results.isEmpty {
-                let broadQuery = cleaned + " filetype:video"
-                results = try await requestVideos(query: broadQuery)
+                results = try await requestVideos(query: broadSearch(for: cleaned))
             }
-
             videos = Array(results.prefix(30))
             if videos.isEmpty {
-                errorMessage = "Wikimedia returned no matching reusable video files for “\(cleaned)”. Try a broader search such as “boxing training” or “karate”."
+                errorMessage = "Wikimedia Commons returned no playable video files for “\(cleaned)”. Try “boxing training”, “karate kata” or “kickboxing tutorial”."
             }
         } catch {
             videos = []
-            errorMessage = "Video search could not be completed. Check your connection and try again. Details: \(error.localizedDescription)"
+            errorMessage = "Wikimedia video search failed: \(error.localizedDescription). Please try again."
         }
+    }
+
+    private func broadSearch(for topic: String) -> String {
+        let words = topic.split(whereSeparator: \.isWhitespace)
+        let meaningful = words.filter { $0.count > 2 }.prefix(3).joined(separator: " ")
+        return meaningful.isEmpty ? "martial arts training video" : meaningful + " video"
     }
 
     private func requestVideos(query: String) async throws -> [OpenLicensedVideo] {
@@ -83,73 +63,108 @@ final class OpenLicensedVideoLibrary: ObservableObject {
             URLQueryItem(name: "format", value: "json"),
             URLQueryItem(name: "formatversion", value: "2")
         ]
-        guard let url = components?.url else {
-            throw URLError(.badURL)
-        }
+        guard let url = components?.url else { throw URLError(.badURL) }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = 25
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Learny iOS learning app (video search)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Learny/1.0 (iOS video lesson search)", forHTTPHeaderField: "User-Agent")
+
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200..<300).contains(http.statusCode) else {
-            throw URLError(.init(rawValue: http.statusCode))
+            throw NSError(domain: "LearnyWikimedia", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "Wikimedia returned HTTP \(http.statusCode)."])
         }
 
-        let decoded = try JSONDecoder().decode(CommonsVideoResponse.self, from: data)
-        if let apiError = decoded.error?.info, !apiError.isEmpty {
-            throw NSError(domain: "LearnyVideoSearch", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: apiError])
+        let root: Any
+        do {
+            root = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+        } catch {
+            let preview = String(data: data.prefix(180), encoding: .utf8) ?? "non-text response"
+            throw NSError(domain: "LearnyWikimedia", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Wikimedia did not return JSON. Response: \(preview)"])
         }
 
-        return (decoded.query?.pages ?? []).compactMap { page in
-            guard let info = page.imageinfo?.first,
-                  info.mediatype?.caseInsensitiveCompare("VIDEO") == .orderedSame,
-                  let rawURL = info.url,
+        guard let object = root as? [String: Any] else {
+            throw NSError(domain: "LearnyWikimedia", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "Wikimedia JSON root was not an object."])
+        }
+        if let apiError = object["error"] as? [String: Any],
+           let info = apiError["info"] as? String {
+            throw NSError(domain: "LearnyWikimedia", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: info])
+        }
+        guard let queryObject = object["query"] as? [String: Any],
+              let rawPages = queryObject["pages"] else {
+            return []
+        }
+
+        let pages: [[String: Any]]
+        if let array = rawPages as? [[String: Any]] {
+            pages = array
+        } else if let dictionary = rawPages as? [String: Any] {
+            pages = dictionary.values.compactMap { $0 as? [String: Any] }
+        } else {
+            throw NSError(domain: "LearnyWikimedia", code: 5,
+                          userInfo: [NSLocalizedDescriptionKey: "Wikimedia returned an unsupported pages format."])
+        }
+
+        return pages.compactMap { page in
+            guard let pageTitle = page["title"] as? String,
+                  let imageInfo = (page["imageinfo"] as? [[String: Any]])?.first,
+                  let rawURL = imageInfo["url"] as? String,
                   let videoURL = URL(string: rawURL),
-                  ["upload.wikimedia.org", "commons.wikimedia.org"].contains(videoURL.host?.lowercased() ?? "")
+                  let host = videoURL.host?.lowercased(),
+                  host == "upload.wikimedia.org" || host == "commons.wikimedia.org",
+                  isVideoFile(videoURL, mediaType: imageInfo["mediatype"] as? String)
             else { return nil }
 
-            let metadata = info.extmetadata ?? [:]
-            let licenseName = plain(metadata["LicenseShortName"]?.value ?? "")
-            let licenseText = plain(metadata["LicenseUrl"]?.value ?? "")
-            let lowerLicense = (licenseText + " " + licenseName).lowercased()
-            let allowed = lowerLicense.contains("creativecommons.org/licenses/by/") ||
-                          lowerLicense.contains("creativecommons.org/licenses/by-sa/") ||
-                          lowerLicense.contains("creativecommons.org/publicdomain/zero/") ||
-                          lowerLicense.contains("creativecommons.org/publicdomain/mark/") ||
-                          lowerLicense.contains("public domain") ||
-                          lowerLicense.contains("cc0")
-            let prohibited = lowerLicense.contains("by-nc") ||
-                             lowerLicense.contains("noncommercial") ||
-                             lowerLicense.contains("by-nd") ||
-                             lowerLicense.contains("no derivatives")
+            let metadata = imageInfo["extmetadata"] as? [String: Any] ?? [:]
+            let licenseName = metadataValue(metadata, key: "LicenseShortName")
+            let licenseText = metadataValue(metadata, key: "LicenseUrl")
+            let licenseCombined = (licenseName + " " + licenseText).lowercased()
+            let allowed = licenseCombined.contains("creativecommons.org/licenses/by/") ||
+                          licenseCombined.contains("creativecommons.org/licenses/by-sa/") ||
+                          licenseCombined.contains("creativecommons.org/publicdomain/zero/") ||
+                          licenseCombined.contains("creativecommons.org/publicdomain/mark/") ||
+                          licenseCombined.contains("public domain") ||
+                          licenseCombined.contains("cc0")
+            let prohibited = licenseCombined.contains("by-nc") ||
+                             licenseCombined.contains("noncommercial") ||
+                             licenseCombined.contains("by-nd") ||
+                             licenseCombined.contains("no derivatives")
             guard allowed && !prohibited else { return nil }
 
             var pageComponents = URLComponents()
             pageComponents.scheme = "https"
             pageComponents.host = "commons.wikimedia.org"
-            pageComponents.path = "/wiki/" + page.title.replacingOccurrences(of: " ", with: "_")
+            pageComponents.path = "/wiki/" + pageTitle.replacingOccurrences(of: " ", with: "_")
             guard let pageURL = pageComponents.url else { return nil }
 
-            let creator = plain(metadata["Artist"]?.value ?? "")
-            let title = page.title.replacingOccurrences(of: "File:", with: "")
+            let creator = metadataValue(metadata, key: "Artist")
             return OpenLicensedVideo(
                 id: pageURL.absoluteString,
-                title: title,
+                title: pageTitle.replacingOccurrences(of: "File:", with: ""),
                 pageURL: pageURL,
                 videoURL: videoURL,
-                licenseName: licenseName.isEmpty ? "Open licence · verify source" : licenseName,
+                licenseName: licenseName.isEmpty ? "Licence details on source page" : licenseName,
                 licenseURL: URL(string: licenseText),
                 creator: creator.isEmpty ? "Creator not listed" : creator
             )
         }
     }
 
-    private func plain(_ value: String) -> String {
-        value.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+    private func isVideoFile(_ url: URL, mediaType: String?) -> Bool {
+        if mediaType?.caseInsensitiveCompare("VIDEO") == .orderedSame { return true }
+        let ext = url.pathExtension.lowercased()
+        return ["webm", "ogv", "ogg", "ogm", "mp4", "m4v", "mov"].contains(ext)
+    }
+
+    private func metadataValue(_ metadata: [String: Any], key: String) -> String {
+        guard let item = metadata[key] as? [String: Any],
+              let raw = item["value"] as? String else { return "" }
+        return raw.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ")
             .replacingOccurrences(of: "&amp;", with: "&")
             .trimmingCharacters(in: .whitespacesAndNewlines)
