@@ -63,6 +63,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install .
 
+      - name: Build Python project test sandbox
+        working-directory: LuqMind
+        run: docker build -f Dockerfile.sandbox -t luqmind-python-sandbox:latest .
+
       - name: Install and start local Qwen partner
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
@@ -114,6 +118,7 @@ jobs:
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
           LUQMIND_QWEN_MODEL: qwen2.5vl:3b
+          LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
@@ -233,6 +238,10 @@ jobs:
           LUQMIND_KEYS_PATH: ~/.luqmind/api_keys.sqlite3
           LUQMIND_CONVERSATIONS_PATH: ~/.luqmind/conversations.sqlite3
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
+          LUQMIND_QWEN_ENABLED: "1"
+          LUQMIND_QWEN_URL: http://127.0.0.1:11434
+          LUQMIND_QWEN_MODEL: qwen2.5vl:3b
+          LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
