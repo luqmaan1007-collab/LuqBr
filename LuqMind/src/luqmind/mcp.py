@@ -19,7 +19,7 @@ from .browser_testing import run_browser_test
 from .three_d_review import review_3d_with_qwen
 from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
-from .providers import generate_3d
+from .learned_mesh import generate_mesh_from_local_model
 from .animation_controller import generate_animation
 from .qwen_tool_review import review_tool_output
 
@@ -40,7 +40,7 @@ TOOLS = [
     {"name":"project_package_zip","description":"Package all supported text files in the current project workspace into a downloadable ZIP after review.","inputSchema":{"type":"object","properties":{"name":{"type":"string"}}}},
     {"name":"roblox_create_scene","description":"Create a Roblox Studio scene specification and a Luau Studio importer plugin. The returned ZIP can be used to insert generated parts into Workspace.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"spec":{"type":"object"}},"required":["prompt"]}},
     {"name":"animation_generate","description":"Create an animated scene for games and apps. LuqMind supplies a Blender Python scene script with keyframed motion; this tool runs it in a network-disabled Docker sandbox and exports an animated GLB, rendered MP4 preview, PNG review frame and editable BLEND project. Qwen privately reviews the representative frame. The GLB is intended for compatible game engines and app runtimes.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"scene_script":{"type":"string"},"duration":{"type":"number"},"fps":{"type":"integer"},"name":{"type":"string"}},"required":["prompt","scene_script"]}},
-    {"name":"three_d_generate","description":"Generate a real 3D asset using the configured external 3D generation provider. Accepts provider-returned OBJ text or GLB base64 only, validates geometry, renders a Blender preview in Docker, and requires Qwen-VL visual review against the user's prompt. Returns model files, review screenshots, and a ZIP. Unapproved models are clearly marked. No procedural or synthetic fallback is allowed.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
+    {"name":"three_d_generate","description":"Generate a 3D asset using the existing local ONNX model stored in the 3d model library. LuqMind discovers the model automatically, runs CPU inference without an external 3D API, validates OBJ geometry, renders a Blender preview in Docker, and requires Qwen-VL visual review against the user's prompt. Returns model files, review screenshots, and a ZIP.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 8 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
@@ -136,9 +136,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         prompt = str(arguments.get("prompt", "")).strip()
         if not prompt or len(prompt) > 8000:
             raise ValueError("A 3D generation prompt between 1 and 8000 characters is required.")
-        generated = generate_3d(prompt, {"format": "glb", "response_format": "glb_or_obj"})
+        generated = generate_mesh_from_local_model(prompt)
         if not isinstance(generated, dict):
-            raise RuntimeError("The configured 3D provider returned no structured asset data.")
+            raise RuntimeError("The local 3D ONNX model returned no structured asset data.")
         candidates = []
         data_items = generated.get("data")
         if isinstance(data_items, list):
@@ -169,7 +169,7 @@ def call_tool(name, arguments, identity="mcp-default"):
                     if isinstance(filename, str) and isinstance(value, str):
                         files[filename] = base64.b64decode(value, validate=True)
         if not files:
-            raise RuntimeError("The 3D provider returned no downloadable OBJ text or GLB base64. Configure a provider that returns data[0].glb_base64 or data[0].obj; URL-only and procedural outputs are not accepted.")
+            raise RuntimeError("The local 3D ONNX model returned no downloadable OBJ geometry. Check that the selected model supports text-to-OBJ output or has a compatible model-specific adapter.")
         asset_root = asset_directory()
         artifacts = []
         package_files = {}
@@ -239,7 +239,7 @@ def call_tool(name, arguments, identity="mcp-default"):
             package_path.unlink(missing_ok=True)
             raise ValueError("Generated 3D asset package failed file review: " + json.dumps(zip_review["issues"]))
         artifacts.append({"filename": str(arguments.get("name") or "luqbot-model") + ".zip", "name": str(arguments.get("name") or "luqbot-model") + ".zip", "download": "/v1/files/" + package_id, "format": "ZIP", "review": zip_review})
-        result = {"provider": generated.get("model") or generated.get("provider") or "configured_3d_provider", "prompt": prompt, "reviewed": bool(qwen_reviews) and all(item.get("passed") is True for item in qwen_reviews), "qwen_reviews": qwen_reviews, "approval_status": "approved" if qwen_reviews and all(item.get("passed") is True for item in qwen_reviews) else "needs_review_or_revision", "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Provider-generated geometry passed structural checks. Qwen visual review status is included for every model. Only an approved status means the model matched the request. No procedural substitute was used."}
+        result = {"provider": generated.get("provider", "local_onnx_3d"), "model": generated.get("model"), "prompt": prompt, "reviewed": bool(qwen_reviews) and all(item.get("passed") is True for item in qwen_reviews), "qwen_reviews": qwen_reviews, "approval_status": "approved" if qwen_reviews and all(item.get("passed") is True for item in qwen_reviews) else "needs_review_or_revision", "procedural_fallback": False, "artifacts": artifacts, "download": artifacts[-1]["download"], "filename": artifacts[-1]["filename"], "note": "Local ONNX-generated geometry passed structural checks. Qwen visual review status is included for every model. Only an approved status means the model matched the request. No external 3D API or procedural substitute was used."}
     elif name == "artifact_create_binary_file":
         filename = str(arguments.get("filename", "")).strip()
         if not filename or Path(filename).name != filename:
