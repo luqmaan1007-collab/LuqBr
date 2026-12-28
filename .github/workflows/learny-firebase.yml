@@ -1,12 +1,9 @@
-name: Learny Spark backend and moderator bots
+name: Learny Spark moderator bots
 on:
   workflow_dispatch:
   push:
     branches: [feat/dojomaster-ios]
     paths:
-      - "firestore.rules"
-      - "firestore.indexes.json"
-      - "firebase.json"
       - "DojoMaster/backend/moderation-bot.mjs"
       - "DojoMaster/backend/package.json"
       - ".github/workflows/learny-firebase.yml"
@@ -15,26 +12,6 @@ on:
 permissions:
   contents: read
 jobs:
-  firestore:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --global firebase-tools
-      - name: Deploy Spark-compatible Firestore rules and indexes
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::warning::Set FIREBASE_SERVICE_ACCOUNT to deploy Firestore rules and indexes. No billing upgrade is needed."
-            exit 0
-          fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
-          firebase deploy --project studio-1878630589-818dd --only firestore:rules,firestore:indexes --non-interactive
   moderator-bots:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
