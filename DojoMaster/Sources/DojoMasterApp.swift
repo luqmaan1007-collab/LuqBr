@@ -3,9 +3,12 @@ import Security
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
+import FirebaseMessaging
 import UserNotifications
+import UIKit
 
 private struct LearnyProfileSync: Decodable { let id: String }
+private struct PushTokenResponse:Decodable { let registered:Bool }
 private struct LearnyProfileData: Decodable { let avatar_url: String? }
 struct WalletSpendResponse:Decodable { let balance:Int;let purpose:String;let cost:Int }
 
@@ -18,6 +21,7 @@ final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelega
 
 @main
 struct LearnyApp: App {
+    @UIApplicationDelegateAdaptor(LearnyAppDelegate.self) private var appDelegate
     @StateObject private var academy = AcademyStore()
     @AppStorage("learny.darkMode") private var darkMode = false
     init() {
@@ -175,6 +179,10 @@ enum Curriculum {
             Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
         }
     }
+    func syncPushToken() {
+        guard let token=UserDefaults.standard.string(forKey:"learny.fcmToken") else{return}
+        Task { let _:PushTokenResponse? = await DojoAPI.request("/devices/fcm",method:"POST",body:["token":token]) }
+    }
     func syncWallet() {
         Task {
             struct WalletResponse:Decodable { let balance:Int }
@@ -233,6 +241,7 @@ struct AcademyTabs: View {
         .onAppear {
             store.checkStreakStatus()
             store.syncWallet()
+            store.syncPushToken()
             store.scheduleStreakReminder()
             if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
                 store.hasCompletedOnboarding=false
