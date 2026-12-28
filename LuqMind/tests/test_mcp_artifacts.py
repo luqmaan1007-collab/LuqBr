@@ -23,7 +23,7 @@ class MCPArtifactTests(unittest.TestCase):
             self.assertTrue((Path(temp) / (result["id"] + ".html")).is_file())
 
     def test_local_onnx_mesh_output_is_reviewed_and_delivered_without_procedural_fallback(self):
-        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LUQMIND_ASSET_DIR": temp}), patch("luqmind.mcp.generate_mesh_from_local_model", return_value={"model": "test-local-onnx", "provider": "local_onnx_3d", "obj": VALID_OBJ}), patch("luqmind.mcp.review_3d_with_qwen", return_value={"status": "passed", "passed": True}):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LUQMIND_ASSET_DIR": temp, "LUQMIND_QWEN_ENABLED": "0"}), patch("luqmind.mcp.generate_mesh_from_local_model", return_value={"model": "test-local-onnx", "provider": "local_onnx_3d", "obj": VALID_OBJ}), patch("luqmind.mcp.review_3d_with_qwen", return_value={"status": "passed", "passed": True}):
             result = call_tool("three_d_generate", {"prompt": "A test triangle mesh", "name": "triangle"}, "review-test")["structuredContent"]
             self.assertFalse(result["procedural_fallback"])
             self.assertTrue(result["reviewed"])
