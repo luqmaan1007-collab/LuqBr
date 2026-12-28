@@ -35,6 +35,8 @@ private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;
 private struct ChessMatchData:Decodable,Identifiable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove];var created_at:String? }
 private struct ChessMove:Decodable,Identifiable { var id:String { at+san };let from:String;let to:String;let san:String;let fen:String;let by:String;let at:String }
 private struct FriendsResponse:Decodable { let friends:[FriendData] }
+private struct FriendStreaksResponse:Decodable { let streaks:[FriendStreak] }
+private struct FriendStreak:Decodable,Identifiable { let id:String;let name:String;let streak:Int }
 private struct FriendData:Decodable,Identifiable { let id:String;let name:String;let email:String }
 private struct FriendRequestsResponse:Decodable { let requests:[FriendRequestData] }
 private struct FriendRequestData:Decodable,Identifiable { let id:String;let sender_id:String;let name:String;let email:String }
@@ -45,6 +47,7 @@ struct ChessSocialScreen:View {
     @EnvironmentObject private var store:AcademyStore
     @State private var rating:ChessRating?
     @State private var friends:[FriendData]=[]
+    @State private var friendStreaks:[FriendStreak]=[]
     @State private var requests:[FriendRequestData]=[]
     @State private var leaderboard:[PlayerData]=[]
     @State private var friendEmail=""
@@ -77,6 +80,11 @@ struct ChessSocialScreen:View {
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
                         ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);Text(f.name);Spacer();Text(f.email).font(.caption).foregroundStyle(.secondary) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
+                        if !friendStreaks.isEmpty {
+                            Divider()
+                            Text("Friends streaks").font(.headline)
+                            ForEach(friendStreaks){f in HStack{Text(f.name);Spacer();Label("\(f.streak) days",systemImage:"flame.fill").foregroundStyle(f.streak>0 ? .orange:.secondary).font(.caption.bold())}}
+                        }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     VStack(alignment:.leading,spacing:10) {
                         Text("Global leaderboard").font(.title2.bold())
@@ -92,6 +100,7 @@ struct ChessSocialScreen:View {
         rating=await DojoAPI.request("/chess/rating")
         friends=(await DojoAPI.request("/friends") as FriendsResponse?)?.friends ?? []
         requests=(await DojoAPI.request("/friends/requests") as FriendRequestsResponse?)?.requests ?? []
+        friendStreaks=(await DojoAPI.request("/friends/streaks") as FriendStreaksResponse?)?.streaks ?? []
         leaderboard=(await DojoAPI.request("/chess/leaderboard") as LeaderboardResponse?)?.players ?? []
     }
     private func addFriend() async {
