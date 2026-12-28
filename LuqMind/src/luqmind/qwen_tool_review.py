@@ -104,7 +104,18 @@ def _visual_media_reviews(result):
         image_path = path if ext in {".png", ".jpg", ".jpeg", ".webp"} else None
         temp = None
         scope = "image"
-        if ext in {".mp4", ".mov"} and ffmpeg:
+        if ext in {".obj", ".glb"}:
+            temp = tempfile.TemporaryDirectory(prefix="luqmind-qwen-3d-")
+            image_path = Path(temp.name) / "model.png"
+            try:
+                from .three_d_review import _render_preview
+                preview = _render_preview(filename, path.read_bytes())
+                image_path.write_bytes(preview)
+                scope = "rendered 3D model preview"
+            except Exception:
+                image_path = None
+                scope = "3D preview unavailable"
+        elif ext in {".mp4", ".mov", ".gif"} and ffmpeg:
             temp = tempfile.TemporaryDirectory(prefix="luqmind-qwen-video-")
             image_path = Path(temp.name) / "frame.png"
             run = subprocess.run([ffmpeg, "-y", "-ss", "1", "-i", str(path), "-frames:v", "1", "-vf", "scale=768:-1", str(image_path)], capture_output=True, text=True, timeout=30, check=False)
@@ -126,7 +137,7 @@ def _visual_media_reviews(result):
                 reviews.append({"filename": filename, "status": "reviewed", "scope": scope, "reviewer": review.get("model"), "findings": review.get("text", "")[:1800]})
             except Exception as exc:
                 reviews.append({"filename": filename, "status": "unavailable", "scope": scope, "reason": str(exc)[:800]})
-        elif ext in {".mp4", ".mov", ".wav"}:
+        elif ext in {".mp4", ".mov", ".gif", ".wav"}:
             reviews.append({"filename": filename, "status": "unavailable", "scope": "media visual inspection", "reason": "ffmpeg is not available or no review frame could be extracted"})
         if temp:
             temp.cleanup()
