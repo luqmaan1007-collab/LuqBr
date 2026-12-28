@@ -78,3 +78,11 @@ Before deploying, create the Cloud Firestore database in Firebase Console → Fi
 ## Global chess matchmaking deployment
 
 The chess queue now selects the closest ELO opponent worldwide. It starts at ±100 ELO and expands by 50 every 10 seconds up to ±300, considering both players' wait times. To make this global for real players, deploy `backend` as one public HTTPS service with one shared PostgreSQL database, then add its public origin as the GitHub Actions secret `DOJOMASTER_API_URL`. Without that public service and secret, the app cannot connect players across devices or countries.
+
+## Friends, followers and chess invitations
+
+The social screen separates accepted friends from followers. Search accounts by name/email to follow or unfollow them, view follower/following lists, and send a chess invitation directly from a friend row. Incoming chess invitations can be accepted to create a live match or declined. The backend only allows chess invitations between accepted friends; following alone does not grant challenge access.
+
+## Deploy the shared global backend
+
+A Render Blueprint is provided in the repository-root render.yaml. In Render, use New → Blueprint, connect luqmaan1007-collab/LuqBr, and select feat/dojomaster-ios. It provisions the Node API and a persistent PostgreSQL database. The database plan is paid; review Render's current price before deploying. Once provisioned, copy the API's HTTPS URL into GitHub Actions secret DOJOMASTER_API_URL, then rerun the iOS workflow. See DojoMaster/backend/README.md.
