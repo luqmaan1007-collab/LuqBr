@@ -138,7 +138,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }.padding()
             }}
-        }.task { await loadData(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(12)); if !Task.isCancelled { await loadData() } } }
+        }.task { await loadData(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(12)); if !Task.isCancelled { await refreshInvitations() } } }
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
@@ -164,6 +164,7 @@ struct ChessSocialScreen:View {
         let _:Result?=await DojoAPI.request("/friends/requests/\(request.id)/accept",method:"POST",body:[:])
         await loadData()
     }
+    private func refreshInvitations() async { invitations=(await DojoAPI.request("/chess/invitations") as ChessInvitationsResponse?)?.invitations ?? [] }
     private func searchUsers(_ query:String) async {
         guard query.trimmingCharacters(in:.whitespacesAndNewlines).count >= 2 else { searchResults=[];return }
         searchResults=(await DojoAPI.request("/users/search?q="+(query.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? query)) as SocialUsersResponse?)?.users ?? []
