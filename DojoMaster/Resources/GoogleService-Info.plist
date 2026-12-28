@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>1042199902732-m70vc86cmadpj7ksvls6qmtem954teks.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.1042199902732-m70vc86cmadpj7ksvls6qmtem954teks</string>
+	<key>API_KEY</key>
+	<string>AIzaSyDwkq5scXE1uDvP9FwN4rgrtToQdjvyong</string>
+	<key>GCM_SENDER_ID</key>
+	<string>1042199902732</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.luqbr.learny</string>
+	<key>PROJECT_ID</key>
+	<string>studio-1878630589-818dd</string>
+	<key>STORAGE_BUCKET</key>
+	<string>studio-1878630589-818dd.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:1042199902732:ios:7b355ab97b30b3ceda0c29</string>
+</dict>
+</plist>
