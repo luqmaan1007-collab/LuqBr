@@ -4,6 +4,8 @@ import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
 
+private struct LearnyProfileSync: Decodable { let id: String }
+
 @main
 struct LearnyApp: App {
     @StateObject private var academy = AcademyStore()
@@ -52,7 +54,7 @@ enum Curriculum {
         UserDefaults.standard.set(Array(ids),forKey:"dojo.selectedCourses")
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true,forKey:"dojo.onboardingComplete")
-        Task { struct ProfileSync:Decodable {}; let _:ProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
+        Task { let _:LearnyProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
     }
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
