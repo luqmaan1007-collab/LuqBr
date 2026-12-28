@@ -7,7 +7,7 @@ Validate with: python3 scripts/validate_curriculum.py
 Requires Xcode 16+ and XcodeGen. Run brew install xcodegen, then cd DojoMaster && xcodegen generate.
 ## Apple signing
 Missing any signing secret results in an unsigned IPA, which cannot be installed on a physical iPhone. With valid credentials the workflow imports the Apple Distribution certificate into a temporary keychain, installs the matching profile, archives with manual signing, and exports an Ad Hoc IPA through Xcode. It does not strip an existing signature or bypass Apple's signing requirements.
-Configure Actions secrets IOS_CERTIFICATE_BASE64 (base64 Apple Distribution .p12), IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64 (base64 Ad Hoc profile for com.luqbr.dojomaster), and IOS_TEAM_ID. All credentials and profile identifiers must match.
+Configure Actions secrets IOS_CERTIFICATE_BASE64 (base64 Apple Distribution .p12), IOS_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64 (base64 Ad Hoc profile for com.luqbr.learny with Push Notifications enabled), and IOS_TEAM_ID. All credentials and profile identifiers must match.
 ## Backend
 Requires Node.js 20+ and PostgreSQL. Copy backend/.env.example to backend/.env, configure DATABASE_URL and two independent JWT secrets (at least 32 characters), run npm install, apply schema.sql, then npm start. Deploy behind HTTPS.
 ## Status
