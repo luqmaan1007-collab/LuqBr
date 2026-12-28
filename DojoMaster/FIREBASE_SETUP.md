@@ -1,38 +1,39 @@
-# Learny Firebase setup
+# Learny Firebase Spark setup
 
 Firebase project: studio-1878630589-818dd
 iOS bundle identifier: com.luqbr.learny
 
-## One-time Firebase Console setup
+## Spark-only configuration
 
-1. Open the project in Firebase Console.
-2. Authentication → Sign-in method → enable Email/Password.
-3. Build → Firestore Database → create the database in production mode.
-4. Upgrade the project to the Blaze plan so Cloud Functions can be deployed.
-5. Project settings → Cloud Messaging → upload the APNs authentication key for the iOS app.
-6. In Google Cloud IAM, create a service account for GitHub Actions with Cloud Functions deployment, Firestore rules/indexes deployment, and service-account impersonation permissions.
-7. Copy its JSON key into GitHub repository Settings → Secrets and variables → Actions as FIREBASE_SERVICE_ACCOUNT. Do not paste the key into chat or commit it.
+Keep the Firebase project on the Spark plan. This repository does not deploy Firebase Cloud Functions. Firebase Authentication (Email/Password), Cloud Firestore, Firestore rules/indexes and Firebase Cloud Messaging/APNs configuration can be used without upgrading to Blaze, subject to Firebase Spark quotas and feature limits.
 
-## Deploy
+1. Firebase Console → Authentication → Sign-in method → enable Email/Password.
+2. Create the Firestore database.
+3. Keep the project on Spark; do not enable billing for this setup.
+4. Project settings → Cloud Messaging → upload the APNs authentication key (.p8), Key ID and Apple Team ID for the iOS app.
+5. For automated moderator triage, create a dedicated Google service account with Firestore data read/write access. Store its JSON as the GitHub Actions secret FIREBASE_SERVICE_ACCOUNT. Never paste the key into chat or commit it.
 
-The Firebase workflow runs automatically when Firebase backend files change. It first runs the Node syntax check. It deploys the Cloud Function, Firestore rules and indexes only when FIREBASE_SERVICE_ACCOUNT is configured.
+## Deploy Spark-compatible Firestore configuration
 
-Manual local deployment from the repository root:
+The Learny Firebase workflow validates and deploys Firestore rules/indexes only. It also runs the scheduled moderator bots from GitHub Actions when FIREBASE_SERVICE_ACCOUNT is configured.
 
-\`\`\`sh
-npm install --prefix DojoMaster/backend/functions
-npm run --prefix DojoMaster/backend/functions check
-npx firebase-tools deploy --project studio-1878630589-818dd --only functions,firestore:rules,firestore:indexes
-\`\`\`
+Manual deployment:
 
-API health endpoint:
+```sh
+npm install --prefix DojoMaster/backend
+npx firebase-tools deploy --project studio-1878630589-818dd --only firestore:rules,firestore:indexes
+```
 
-https://us-central1-studio-1878630589-818dd.cloudfunctions.net/learnyApi/health
+## Moderator bots
 
-## What the backend stores
+Two scheduled triage agents review profile reports in `moderationQueue`:
+- SafetyBot prioritizes threats, harassment and hate-related reports.
+- SpamBot prioritizes spam, scams and impersonation reports.
 
-Firebase Auth owns account credentials. Firestore stores profile, completed lessons, activity, jewels, friends, followers, notifications, FCM device registrations, chess ratings, global matchmaking queue, chess matches and invitations. The Cloud Function verifies Firebase ID tokens and owns sensitive writes. Firestore rules allow a player to read only their own private profile and chess matches in which they participate.
+They label reports for human review and write a bot decision/priority. They do not automatically suspend accounts, delete profiles or punish users based on a single report. Moderators must review before enforcement. The bots run on GitHub Actions every 15 minutes; this is scheduled triage, not an always-on real-time service.
 
-## iOS push notifications
+The iOS social user search includes a report-profile action. Firestore rules allow authenticated users to create constrained reports but prevent clients from reading, editing or deleting the moderation queue.
 
-The app requests notification permission and registers its FCM token. APNs delivery is not active until the APNs key is uploaded in Firebase Console. The Apple Developer App ID must also have Push Notifications enabled, and the provisioning profile used for signed IPAs must include the push entitlement.
+## Important backend limitation
+
+The existing Learny social, wallet, progress and chess REST client still calls the previous Cloud Functions API. Removing Functions deployment does not automatically replace those API endpoints. A complete Spark-only migration of those features requires rewriting their operations to use Firestore client APIs and strict rules, or using a separately hosted backend. This commit makes Firebase deployment Spark-compatible and adds the moderator triage path; it does not claim that every existing REST feature has already been migrated.
