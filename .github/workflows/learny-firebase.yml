@@ -1,0 +1,39 @@
+name: Learny Firebase backend
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/dojomaster-ios]
+    paths:
+      - "DojoMaster/backend/functions/**"
+      - "firestore.rules"
+      - "firestore.indexes.json"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/learny-firebase.yml"
+permissions:
+  contents: read
+jobs:
+  validate-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install and validate Firebase Functions
+        working-directory: DojoMaster/backend/functions
+        run: |
+          npm install
+          npm run check
+      - name: Deploy Firebase backend and Firestore rules
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::warning::Add FIREBASE_SERVICE_ACCOUNT GitHub secret to enable deployment. Validation completed; deployment skipped."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+          npm install --global firebase-tools
+          firebase deploy --project studio-1878630589-818dd --only functions,firestore:rules,firestore:indexes --non-interactive

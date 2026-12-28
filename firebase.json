@@ -1,5 +1,1 @@
-{
-  "firestore": {
-    "rules": "firestore.rules"
-  }
-}
+{"functions":[{"source":"DojoMaster/backend/functions","codebase":"learny","runtime":"nodejs20"}],"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"}}

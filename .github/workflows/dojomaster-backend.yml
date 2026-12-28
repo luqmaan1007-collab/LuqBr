@@ -4,7 +4,10 @@ on:
   push:
     branches: [feat/dojomaster-ios]
     paths:
-      - "DojoMaster/backend/**"
+      - "DojoMaster/backend/src/**"
+      - "DojoMaster/backend/package.json"
+      - "DojoMaster/backend/schema.sql"
+      - "DojoMaster/backend/render.yaml"
       - ".github/workflows/dojomaster-backend.yml"
 permissions:
   contents: read

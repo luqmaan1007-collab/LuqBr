@@ -2,31 +2,32 @@ import SwiftUI
 import Foundation
 import UserNotifications
 import UIKit
+import FirebaseCore
+import FirebaseAuth
 
 enum DojoAPI {
     static var base:URL? {
-        guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String,let url=URL(string:raw),["https","http"].contains(url.scheme?.lowercased() ?? ""),url.host != nil else{return nil}
+        let configured=Bundle.main.object(forInfoDictionaryKey:"FIREBASE_FUNCTIONS_URL") as? String
+        let project=FirebaseApp.app()?.options.projectID
+        let raw=configured?.isEmpty == false ? configured! : (project.map{"https://us-central1-\($0).cloudfunctions.net/learnyApi"} ?? "")
+        guard let url=URL(string:raw),url.scheme=="https",url.host != nil else{return nil}
         return url
     }
-    private struct TokenPair:Decodable { let accessToken:String;let refreshToken:String }
-    private static func refresh() async -> Bool {
-        guard let base,let url=URL(string:"/auth/refresh",relativeTo:base),let refresh=Keychain.read("refresh") else{return false}
-        var req=URLRequest(url:url);req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        req.httpBody=try? JSONSerialization.data(withJSONObject:["refreshToken":refresh])
-        guard let (data,response)=try? await URLSession.shared.data(for:req),let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode),let pair=try? JSONDecoder().decode(TokenPair.self,from:data) else{return false}
-        Keychain.store(accessToken:pair.accessToken,refreshToken:pair.refreshToken);return true
-    }
     static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil) async -> T? {
-        guard let base,let url=URL(string:path,relativeTo:base) else{return nil}
+        guard let base,let user=Auth.auth().currentUser else{return nil}
+        let clean=path.trimmingCharacters(in:CharacterSet(charactersIn:"/"))
+        let url=base.appendingPathComponent(clean)
         func makeRequest(_ token:String)->URLRequest {
-            var req=URLRequest(url:url);req.httpMethod=method;req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+            var req=URLRequest(url:url)
+            req.httpMethod=method
+            req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
             if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
             return req
         }
-        guard let token=Keychain.read("access") else{return nil}
+        guard let token=try? await user.getIDToken() else{return nil}
         var result=try? await URLSession.shared.data(for:makeRequest(token))
-        if let http=result?.1 as? HTTPURLResponse,http.statusCode==401,await refresh(),let newToken=Keychain.read("access") {
-            result=try? await URLSession.shared.data(for:makeRequest(newToken))
+        if let http=result?.1 as? HTTPURLResponse,http.statusCode==401,let fresh=try? await user.getIDToken(forcingRefresh:true) {
+            result=try? await URLSession.shared.data(for:makeRequest(fresh))
         }
         guard let (data,response)=result,let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{return nil}
         return try? JSONDecoder().decode(T.self,from:data)
@@ -94,7 +95,7 @@ struct ChessSocialScreen:View {
                         Button { Task { await findMatch() } } label: {
                             HStack { if searching { ProgressView().tint(.white) };Text(searching ? "Finding opponent…":"Find global match");Spacer();Image(systemName:"globe") }
                                 .font(.headline).foregroundStyle(.white).padding(16).frame(maxWidth:.infinity).background(.red,in:RoundedRectangle(cornerRadius:15))
-                        }.disabled(searching || Keychain.read("access")==nil)
+                        }.disabled(searching || Auth.auth().currentUser == nil)
                         if searching { Button("Cancel matchmaking"){Task{await cancelQueue()}}.font(.footnote.bold()).foregroundStyle(.red) }
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(.red.opacity(0.16),lineWidth:1))
@@ -366,12 +367,5 @@ struct ChessMatchScreen:View {
         if match?.status=="finished" { message=match?.result=="draw" ? "The game ended in a draw.":"The game has ended." }
     }
     private func connectRealtime() {
-        guard let base=DojoAPI.base,let token=Keychain.read("access"),var parts=URLComponents(url:base,resolvingAgainstBaseURL:false) else{return}
-        parts.scheme=parts.scheme=="https" ? "wss":"ws";parts.path="/realtime";parts.queryItems=[URLQueryItem(name:"token",value:token)]
-        guard let url=parts.url else{return}
-        socket=URLSession.shared.webSocketTask(with:url);socket?.resume()
-        Task { while let socket {
-            do { let _=try await socket.receive();await refresh() } catch { break }
-        }}
-    }
-}
+        Task { await refresh() }
+    }}
