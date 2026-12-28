@@ -93,6 +93,7 @@ struct AcademyTabs: View {
                     LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
                     LanguagePracticeScreen().tabItem { Label("Languages",systemImage:"character.bubble") }
                     ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
+                    NavigationStack { TechniqueCoachScreen() }.tabItem { Label("Coach",systemImage:"camera.viewfinder") }
                     ChessSocialScreen().tabItem { Label("Chess & Friends",systemImage:"chess.pawn.fill") }
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
                     ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
