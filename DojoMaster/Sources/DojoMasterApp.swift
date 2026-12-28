@@ -98,9 +98,11 @@ struct AcademyTabs: View {
     @EnvironmentObject private var store:AcademyStore
     var body: some View {
         Group {
-            if !store.hasEnteredApp {
+            if Auth.auth().currentUser == nil {
                 WelcomeAuthScreen()
-            } else if store.hasCompletedOnboarding {
+            } else if !store.hasCompletedOnboarding {
+                CourseOnboardingScreen()
+            } else {
                 TabView {
                     HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
                     LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
@@ -111,7 +113,7 @@ struct AcademyTabs: View {
                     StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
                     ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
                 }.tint(.red)
-            } else { CourseOnboardingScreen() }
+            }
         }
     }
 }
@@ -128,7 +130,7 @@ struct WelcomeAuthScreen:View {
                 Text("Train your body. Sharpen your mind.").font(.headline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
                 Button { showAuthentication=true } label: { Label("Login or create account",systemImage:"person.crop.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16) }.buttonStyle(.borderedProminent).tint(.red)
-                Button("Continue as guest") { store.continueAsGuest() }.font(.subheadline.bold()).foregroundStyle(.red).padding(.bottom,24)
+                Text("Sign in or create an account to save your courses and progress.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.bottom,24)
             }.padding(24)
         }.sheet(isPresented:$showAuthentication){AuthenticationSheet()}
     }
@@ -138,7 +140,7 @@ struct CourseTile: View {
     let progress:Double
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
-            HStack { Image(systemName:course.icon).font(.system(size:26,weight:.bold)).foregroundStyle(course.tint).frame(width:52,height:52).background(course.tint.opacity(0.15),in:RoundedRectangle(cornerRadius:15)); Spacer(); Text("\(Int(progress*100))%").font(.caption.bold()).foregroundStyle(.secondary) }
+            HStack { StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true); Spacer(); Text("\(Int(progress*100))%").font(.caption.bold()).foregroundStyle(.secondary) }
             Text(course.title).font(.headline)
             Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             ProgressView(value:progress).tint(course.tint)
@@ -179,7 +181,7 @@ struct LearnScreen: View {
                     } else {
                         ForEach(visibleCourses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:store.progress(for:c.id)) }.buttonStyle(.plain) }
                     }
-                    NavigationLink("Browse all seven courses"){AllCoursesScreen()}.font(.footnote).foregroundStyle(.secondary).padding(.top,8)
+                    NavigationLink("Browse all courses"){AllCoursesScreen()}.font(.footnote).foregroundStyle(.secondary).padding(.top,8)
                 }.padding()
             } }
         }.toolbar(.hidden,for:.navigationBar).sheet(isPresented:$editingCourses){CourseSelectionSheet()}
@@ -198,7 +200,7 @@ struct LegacyCourseScreen: View {
     @EnvironmentObject var store:AcademyStore
     let course:Course
     var body: some View { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) {
-        Image(systemName:course.icon).font(.system(size:54)).foregroundStyle(course.tint).frame(maxWidth:.infinity).padding(24).background(course.tint.opacity(0.12),in:RoundedRectangle(cornerRadius:22))
+        StickmanCourseArt(courseID:course.id,tint:course.tint).frame(maxWidth:.infinity).padding(24).background(course.tint.opacity(0.06),in:RoundedRectangle(cornerRadius:22))
         Text(course.title).font(.largeTitle.bold()); Text(course.summary).foregroundStyle(.secondary)
         ForEach(Array(course.chapters.enumerated()),id:\.offset) { index,chapter in
             let key=course.id+"."+chapter
