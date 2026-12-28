@@ -138,7 +138,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(response.getheader("Access-Control-Allow-Origin"), "https://luqmaan1007-collab.github.io")
 
     def test_chat_completions_uses_local_model(self):
-        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": False}
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "What is 2 + 2?"}], "stream": False}
         status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
         self.assertEqual(status, 200)
         self.assertEqual(payload["choices"][0]["message"]["content"], "LuqMind local response")
@@ -150,7 +150,7 @@ class ServerTests(unittest.TestCase):
                 yield "Subtracks for wain independent usit ested services. The dis a varialion fonter controllers programp, a short metative a plightly large, and from meshis pregeneraterate fastic ontrosmal using inputs. Use more not fixe a bike the base the sevent steps the calls."
         self.server.model = GibberishModel()
         self.server.chat_stream = self.server.model.stream
-        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "HI"}], "stream": False}
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Can you help me make an app?"}], "stream": False}
         status, payload = self.request_json("POST", "/v1/chat/completions", body, self.key)
         self.assertEqual(status, 200)
         answer = payload["choices"][0]["message"]["content"]
@@ -179,7 +179,7 @@ class ServerTests(unittest.TestCase):
         self.assertIn(7, self.server.model.calls)
 
     def test_chat_completions_streams_server_sent_events(self):
-        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "Hello"}], "stream": True}
+        body = {"model": "luqmind-v1", "messages": [{"role": "user", "content": "What is 2 + 2?"}], "stream": True}
         self.connection.request("POST", "/v1/chat/completions", body=json.dumps(body), headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.key})
         response = self.connection.getresponse()
         stream = response.read().decode("utf-8")
