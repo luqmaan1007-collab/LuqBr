@@ -101,7 +101,7 @@ def _parse_review(raw):
     if not isinstance(result.get("passed"), bool):
         raise ValueError("Qwen review did not include a pass/fail decision.")
     return {
-        "passed": result["passed"],
+        "passed": result["passed"] and score >= 75,
         "match_score": max(0, min(100, score)),
         "matches": result.get("matches", [])[:12] if isinstance(result.get("matches"), list) else [],
         "missing": result.get("missing", [])[:12] if isinstance(result.get("missing"), list) else [],
