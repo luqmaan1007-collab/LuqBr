@@ -145,6 +145,8 @@ struct ChessSocialScreen:View {
             }
             try? await Task.sleep(for:.seconds(2))
         }
+        struct CancelResult:Decodable { let status:String }
+        let _:CancelResult?=await DojoAPI.request("/chess/queue",method:"DELETE")
         searching=false
         status=localized("No close opponent found yet. Try again or keep your rating range open a little longer.","Hittade ingen motståndare med liknande ELO ännu. Försök igen eller vänta lite längre.")
     }
