@@ -88,3 +88,20 @@ CREATE TABLE IF NOT EXISTS user_notifications(
  read_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS user_notifications_inbox ON user_notifications(user_id,created_at DESC);
+
+
+CREATE TABLE IF NOT EXISTS jewel_wallets(
+ user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ balance INTEGER NOT NULL DEFAULT 0 CHECK(balance>=0),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS jewel_transfers(
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 1000),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ CHECK(sender_id<>recipient_id)
+);
+ALTER TABLE user_notifications DROP CONSTRAINT IF EXISTS user_notifications_kind_check;
+ALTER TABLE user_notifications ADD CONSTRAINT user_notifications_kind_check CHECK(kind IN ('friend_request','new_follower','chess_invite','jewel_gift'));
