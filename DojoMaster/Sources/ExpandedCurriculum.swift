@@ -1,5 +1,6 @@
 
 import SwiftUI
+import WebKit
 struct TrainingLesson: Codable, Identifiable {
  let id:String; let title:String; let description:String; let question:String
  let options:[String]; let correctAnswer:String; let videoQuery:String
@@ -53,6 +54,7 @@ struct ExpandedLessonScreen:View {
  @Environment(\.openURL) private var openURL
  let course:Course; let section:TrainingSection; let lesson:TrainingLesson
  @State private var selected=""; @State private var hearts=3; @State private var completed=false; @State private var feedback=""
+ private var nextLesson:TrainingLesson? { guard let index=section.lessons.firstIndex(where:{$0.id==lesson.id}),index+1<section.lessons.count else{return nil};return section.lessons[index+1] }
  var body:some View {
   ZStack{Backdrop();ScrollView{
    VStack(alignment:.leading,spacing:18){
@@ -61,11 +63,11 @@ struct ExpandedLessonScreen:View {
     Text(section.title).font(.caption).foregroundStyle(.secondary);Text(lesson.title).font(.largeTitle.bold());Text(lesson.description).lineSpacing(5)
     Button{let q=lesson.videoQuery.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+q){openURL(u)}}label:{Label("Watch technique training",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).foregroundStyle(.red)
     VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(lesson.question).font(.headline)
-     ForEach(lesson.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):.white.opacity(0.055),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:.clear,lineWidth:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id))}
+     ForEach(lesson.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:Color.red.opacity(0.22),lineWidth:selected==option ? 2:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id))}
     }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:17))
     if !feedback.isEmpty{Text(feedback).font(.subheadline).foregroundStyle(feedback.hasPrefix("Correct") ? .green:.pink)}
-    if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green)}
-    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. Review before trying again.":"Not quite. Review and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
+    if completed || store.completed.contains(lesson.id){Label("Lesson completed · 25 XP",systemImage:"checkmark.seal.fill").font(.headline).foregroundStyle(.green);if let next=nextLesson{NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:next)}label:{Label("Next lesson",systemImage:"arrow.right").font(.headline).frame(maxWidth:.infinity).padding(14)}.buttonStyle(.borderedProminent).tint(.red)}else{Button("Back to section"){dismiss()}.buttonStyle(.borderedProminent).tint(.red)}}
+    else{Button("Check answer"){guard !selected.isEmpty else{return};if selected==lesson.correctAnswer{store.complete(lesson.id);withAnimation(.spring()){completed=true};feedback="Correct! Great work."}else{hearts-=1;selected="";feedback=hearts==0 ? "No hearts left. Review before trying again.":"Not quite. Choose another answer and try again."}}.buttonStyle(.borderedProminent).tint(.red).disabled(selected.isEmpty || hearts==0)}
     Button("Back to section"){dismiss()}.foregroundStyle(.secondary)
    }.padding()
   }}.navigationBarTitleDisplayMode(.inline)
