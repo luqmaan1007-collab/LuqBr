@@ -96,3 +96,12 @@
 "Finding in-app videos…" = "Letar efter videor…";
 "Searching Wikimedia Commons…" = "Söker på Wikimedia Commons…";
 "Source & licence" = "Källa och licens";
+"Coach" = "Coach";
+"Settings" = "Inställningar";
+"Profile" = "Profil";
+"Account" = "Konto";
+"Profile avatar" = "Profilbild";
+"Save avatar" = "Spara profilbild";
+"Avatar image URL" = "URL till profilbild";
+"Use a public HTTPS image URL. It appears on your searchable learner profile." = "Använd en offentlig HTTPS-bildadress. Den visas på din sökbara elevprofil.";
+"Status: %@" = "Status: %@";
