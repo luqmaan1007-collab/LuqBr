@@ -20,7 +20,7 @@ class McpArtifactToolTests(unittest.TestCase):
 
     def test_agent_can_discover_dedicated_reviewers_and_document_creator(self):
         names = {tool["name"] for tool in list_tools()["tools"]}
-        self.assertTrue({"code_review", "file_review", "3d_model_review", "project_create_document"}.issubset(names))
+        self.assertTrue({"code_review", "file_review", "3d_model_review", "project_create_document", "project_browser_test"}.issubset(names))
 
     def test_code_reviewer_reports_corrupted_python(self):
         result = call_tool("code_review", {"filename": "broken.py", "content": "def broken(:"})
@@ -55,6 +55,15 @@ class McpArtifactToolTests(unittest.TestCase):
         self.assertNotIn("learned_mesh_generate", names)
         with self.assertRaisesRegex(ValueError, "Unknown MCP tool"):
             call_tool("learned_mesh_generate", {"prompt": "a tree"})
+
+
+    def test_browser_test_returns_a_screenshot_artifact(self):
+        from unittest.mock import patch
+        with patch("luqmind.mcp.run_browser_test", return_value={"executed": True, "status": "passed", "screenshot": {"download": "/v1/artifacts/test/screenshot.png"}}) as runner:
+            result = call_tool("project_browser_test", {"path": "index.html"}, "browser-test")
+        runner.assert_called_once()
+        self.assertEqual(result["structuredContent"]["status"], "passed")
+        self.assertIn("screenshot", result["structuredContent"])
 
 if __name__ == "__main__":
     unittest.main()
