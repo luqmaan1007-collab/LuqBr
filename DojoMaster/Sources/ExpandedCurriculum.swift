@@ -261,7 +261,9 @@ private struct CommonsIframeView:UIViewRepresentable {
         view.isOpaque=false
         view.backgroundColor = .black
         let source=url.absoluteString.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"'",with:"%27")
-        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain;background:#000}</style></head><body><video controls playsinline webkit-playsinline preload='metadata' autoplay><source src='"+source+"'></video></body></html>"
+        let embeddedVideo="<video controls playsinline webkit-playsinline preload='metadata' style='width:100%;height:100%;object-fit:contain;background:#000'><source src='"+source+"'></video>"
+        let iframeDocument=embeddedVideo.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"\\\"",with:"&quot;")
+        let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'><style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;background:#000}</style></head><body><iframe title='Wikimedia video player' allow='autoplay; fullscreen; picture-in-picture' srcdoc=\\\""+iframeDocument+"\\\"></iframe></body></html>"
         view.loadHTMLString(html,baseURL:URL(string:"https://commons.wikimedia.org"))
         return view
     }
