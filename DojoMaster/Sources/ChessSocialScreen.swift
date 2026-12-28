@@ -138,7 +138,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }.padding()
             }}
-        }.task { await loadData() }
+        }.task { await loadData(); while !Task.isCancelled { try? await Task.sleep(for:.seconds(12)); if !Task.isCancelled { await loadData() } } }
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
