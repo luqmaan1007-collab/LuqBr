@@ -21,6 +21,7 @@ from .sound import generate_sound_effect
 from .data_analysis import analyze_csv_text
 from .providers import generate_3d
 from .animation_controller import generate_animation
+from .qwen_tool_review import review_tool_output
 
 TOOLS = [
     {"name":"project_write_file","description":"Create or replace one text file inside the isolated workspace. Every write is automatically reviewed for corruption and supported syntax; blocked installer and model-training formats are rejected.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}},
@@ -301,6 +302,14 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = analyze_csv_text(arguments.get("csv_text", ""))
     elif name == "sound_effect_generate":
         result = generate_sound_effect(arguments.get("prompt", ""), arguments.get("duration", 3.5))
+        audio = base64.b64decode(result.get("audio_base64", ""), validate=True)
+        audio_review = review_file(result.get("filename", "luqmind-sound-effect.wav"), audio)
+        if not audio_review.get("passed"):
+            raise ValueError("Generated WAV failed structural review: " + json.dumps(audio_review.get("issues", [])))
+        artifact_id = secrets.token_hex(16)
+        (asset_directory() / (artifact_id + ".wav")).write_bytes(audio)
+        result["download"] = "/v1/artifacts/" + artifact_id + "/" + result.get("filename", "luqmind-sound-effect.wav")
+        result["file_review"] = audio_review
     elif name == "project_create_zip":
         result = package_project(arguments.get("files"), arguments.get("name", "luqmind-project"))
     elif name.startswith("remote_"):
@@ -309,4 +318,6 @@ def call_tool(name, arguments, identity="mcp-default"):
         result = run_plugin(name, arguments)
     else:
         raise ValueError("Unknown MCP tool: " + str(name))
+    if isinstance(result, dict):
+        result["qwen_tool_review"] = review_tool_output(name, result)
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}], "structuredContent": result, "isError": False}
