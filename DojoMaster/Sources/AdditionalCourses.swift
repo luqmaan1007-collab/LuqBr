@@ -2,6 +2,7 @@ import SwiftUI
 
 enum AdditionalCourses {
     static let courses:[Course] = [
+        .init(id:"football",title:"Football Academy",icon:"soccerball",summary:"Ball control, passing, shooting, defending and team play.",chapters:["Ball Mastery","Passing & Receiving","Dribbling","Shooting","Defending & Team Play"],tint:.red),
         .init(id:"chess",title:"Chess Academy",icon:"crown.fill",summary:"Learn the rules, tactics, strategy and endgames.",chapters:["Chess foundations"],tint:.red),
         .init(id:"spanish",title:"Spanish",icon:"character.bubble",summary:"Build practical Spanish vocabulary and phrases.",chapters:["Everyday Spanish"],tint:.red),
         .init(id:"french",title:"French",icon:"character.bubble",summary:"Learn useful French words and everyday expressions.",chapters:["Everyday French"],tint:.red),
@@ -40,6 +41,24 @@ enum AdditionalCourses {
             makeLesson("chess","Review the position","What is a useful habit before every move?","Look for checks, captures and threats for both sides",["Move instantly","Ignore the opponent's last move","Always capture something"],"A short blunder-check helps spot tactical replies before committing.")
         ];
         result.append(TrainingSection(id:"extra.chess.foundations",courseId:"chess",courseTitle:"Chess Academy",level:"Beginner",title:"Chess foundations",lessons:chess))
+        let footballTopics:[(String,String,String,[String],String)] = [
+            ("First touch","How should you receive a rolling pass?","Cushion the ball into a playable space",["Let it bounce away","Stand still and close your eyes","Kick it as hard as possible"],"Relax the receiving foot and guide the ball into space. A good first touch prepares the next action."),
+            ("Inside-foot pass","Which part of the foot gives a controlled short pass?","The inside of the foot",["The heel","The toe only","The outside edge of the knee"],"Plant beside the ball, turn the passing foot outward and strike through the middle with the inside surface."),
+            ("Dribbling","What should you do when a defender is close?","Use small touches and keep the ball protected",["Push the ball far ahead","Look only at your feet","Stop moving completely"],"Use close touches, change pace and keep your body between the defender and the ball."),
+            ("Change of direction","How can you create space from a defender?","Change direction and accelerate into space",["Run in a straight line every time","Stop and wait","Always turn toward the defender"],"A controlled feint followed by a sharp change of direction can create room to move."),
+            ("Shooting technique","Where should your non-kicking foot point?","Toward the target",["Away from the ball","Behind your body","Straight upward"],"Plant your support foot beside the ball and point it toward the target while keeping balance."),
+            ("Instep shot","Which part of the foot is commonly used for a powerful instep shot?","The laces area",["The heel","The inside ankle","The sole"],"Strike with the laces area, ankle firm, and follow through toward the target."),
+            ("Defensive stance","What is a useful defensive body position?","Balanced, knees slightly bent and ready to move",["Standing upright with locked knees","Turning your back to the ball","Leaning far backward"],"Stay balanced, watch the ball and adjust your distance without diving into challenges."),
+            ("Pressing","When should a team press together?","When teammates can support and cover each other",["When one player runs alone","Only after the opponent scores","With no regard to team shape"],"Coordinated pressing closes passing lanes while teammates cover nearby options."),
+            ("Passing lanes","What should you scan before receiving?","Teammates, opponents and open space",["Only the ball","The crowd","The referee only"],"Scan before the pass arrives so you can choose a safe next action quickly."),
+            ("Team communication","What is a helpful call from a teammate?","A clear, early call such as man on or turn",["Shouting after the ball is gone","Staying silent in every situation","Giving confusing instructions"],"Short, early information helps teammates make decisions and avoid pressure."),
+            ("Warm-up","What should a football warm-up include?","Gradual movement, mobility and progressive running",["Maximum sprinting immediately","Static rest only","Hard tackling drills first"],"Warm up progressively before high-intensity running, shooting or contact."),
+            ("Fair play","What should you do after an accidental foul?","Stop, check on the player and follow the referee",["Hide the incident","Argue and continue","Make the next challenge harder"],"Respect teammates, opponents and officials. Safety and fair play come first.")
+        ]
+        let footballLessons=footballTopics.map { item in
+            TrainingLesson(id:"extra.football."+item.0.lowercased().replacingOccurrences(of:" ",with:"-"),title:item.0,description:item.4,question:item.1,options:[item.2]+item.3,correctAnswer:item.2,videoQuery:"Football soccer "+item.0+" coaching tutorial")
+        }
+        result.append(TrainingSection(id:"extra.football.foundations",courseId:"football",courseTitle:"Football Academy",level:"Beginner",title:"Football foundations",lessons:footballLessons))
         let languages:[(String,String,[(String,String,String)])] = [
             ("spanish","Spanish",[
                 ("Hola","Hello","Goodbye"),("Gracias","Thank you","Please"),("Por favor","Please","Good night"),("Buenos días","Good morning","Goodbye"),("¿Cómo estás?","How are you?","Where is it?"),("Adiós","Goodbye","Hello"),("Sí","Yes","No"),("No","No","Yes"),("Agua","Water","Bread"),("Comida","Food","House"),("¿Cuánto cuesta?","How much does it cost?","What time is it?"),("¿Dónde está el baño?","Where is the bathroom?","Where is the station?"),("Me llamo…","My name is…","I am hungry"),("Perdón","Excuse me / Sorry","Thank you"),("Hasta luego","See you later","Good morning")
