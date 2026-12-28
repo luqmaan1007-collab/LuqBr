@@ -88,7 +88,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                     VStack(alignment:.leading,spacing:10) {
                         Text("Global leaderboard").font(.title2.bold())
-                        ForEach(Array(leaderboard.prefix(20).enumerated()),id:\.element.id){i,p in HStack { Text("#\(i+1)").font(.caption.bold()).foregroundStyle(.secondary).frame(width:30);Text(p.name).font(.subheadline.bold());Spacer();Text("\(p.rating) ELO").font(.subheadline.monospacedDigit()).foregroundStyle(.red) }.padding(10).background(.white.opacity(0.6),in:RoundedRectangle(cornerRadius:10)) }
+                        ForEach(Array(leaderboard.prefix(20).enumerated()),id:\.offset){i,p in HStack { Text("#\(i+1)").font(.caption.bold()).foregroundStyle(.secondary).frame(width:30);Text(p.name).font(.subheadline.bold());Spacer();Text("\(p.rating) ELO").font(.subheadline.monospacedDigit()).foregroundStyle(.red) }.padding(10).background(.white.opacity(0.6),in:RoundedRectangle(cornerRadius:10)) }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
                 }.padding()
             }}
