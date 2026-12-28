@@ -3,6 +3,7 @@ import json
 import math
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -119,25 +120,26 @@ def review_3d_with_qwen(prompt, filename, obj_text=None, glb_bytes=None):
     else:
         raise ValueError("A model payload is required for Qwen review.")
     preview = _render_preview(filename, model_bytes)
+    artifact_id = secrets.token_hex(16)
+    (asset_directory() / (artifact_id + ".png")).write_bytes(preview)
+    preview_artifact = {"filename": "3d-model-review.png", "download": "/v1/artifacts/" + artifact_id + "/3d-model-review.png", "preview_data_url": "data:image/png;base64," + base64.b64encode(preview).decode("ascii")}
     visual_prompt = (
         "You are LuqMind's private 3D quality reviewer. Inspect this rendered 3D model image and compare it with the user's exact description. "
         "Return only JSON with keys passed (boolean), match_score (integer 0-100), matches (array), missing (array), quality_issues (array), summary (string). "
         "Fail if a requested major feature is absent, the model is malformed, mostly empty, badly framed, or visibly unlike the description. "
-        "Do not assume unseen features. User description: " + str(prompt)[:6000] +
-        "\nModel file: " + str(filename) + "\nGeometry metadata: " + json.dumps(summary, ensure_ascii=False)[:8000]
+        "Do not assume unseen features. User description: " + str(prompt)[:1800] +
+        "\nModel file: " + str(filename) + "\nGeometry metadata: " + json.dumps(summary, ensure_ascii=False)[:1000]
     )
-    vision = qwen_vision(base64.b64encode(preview).decode("ascii"), "image/png", visual_prompt)
-    review = _parse_review(vision["text"])
-    artifact_id = None
-    if review["passed"]:
-        import secrets
-        artifact_id = secrets.token_hex(16)
-        (asset_directory() / (artifact_id + ".png")).write_bytes(preview)
+    try:
+        vision = qwen_vision(base64.b64encode(preview).decode("ascii"), "image/png", visual_prompt)
+        review = _parse_review(vision["text"])
+    except Exception as exc:
+        return {"reviewer": "qwen2.5vl:3b", "status": "unavailable", "passed": False, "reason": str(exc)[:1500], "visual_inspection": False, "preview": preview_artifact, "model_facts": summary}
     return {
         "reviewer": vision.get("model", "qwen2.5vl:3b"),
         "status": "passed" if review["passed"] else "failed",
         **review,
         "visual_inspection": True,
-        "preview": {"filename": "3d-model-review.png", "download": "/v1/artifacts/" + artifact_id + "/3d-model-review.png", "preview_data_url": "data:image/png;base64," + base64.b64encode(preview).decode("ascii")} if artifact_id else None,
+        "preview": preview_artifact,
         "model_facts": summary
     }
