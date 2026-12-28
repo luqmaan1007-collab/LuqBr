@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 enum AdditionalCourses {
     static let courses:[Course] = [
