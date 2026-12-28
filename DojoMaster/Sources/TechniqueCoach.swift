@@ -5,7 +5,7 @@ import ARKit
 import UIKit
 
 @MainActor
-final class TechniqueCoachModel: ObservableObject {
+final class TechniqueCoachModel: NSObject, ObservableObject {
     @Published var instruction = "Position your full body in the camera frame."
     @Published var cameraReady = false
     @Published var personVisible = false
