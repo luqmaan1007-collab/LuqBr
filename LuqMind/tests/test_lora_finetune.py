@@ -1,6 +1,8 @@
 import unittest
 
-import torch
+import pytest
+
+torch = pytest.importorskip("torch")
 from torch import nn
 
 from luqmind.lora_finetune import LoRALinear, merge_lora
