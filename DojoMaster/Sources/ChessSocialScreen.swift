@@ -41,6 +41,10 @@ private struct FriendStreaksResponse:Decodable { let streaks:[FriendStreak] }
 private struct FriendStreak:Decodable,Identifiable { let id:String;let name:String;let streak:Int }
 private struct FriendData:Decodable,Identifiable { let id:String;let name:String;let email:String }
 private struct FriendRequestsResponse:Decodable { let requests:[FriendRequestData] }
+private struct SocialUsersResponse:Decodable { let users:[SocialUserData] }
+private struct SocialUserData:Decodable,Identifiable { let id:String;let name:String;var is_following:Bool? }
+private struct ChessInvitationsResponse:Decodable { let invitations:[ChessInvitationData] }
+private struct ChessInvitationData:Decodable,Identifiable { let id:String;let sender_id:String;let recipient_id:String;let status:String;let match_id:String?;let sender_name:String;let recipient_name:String }
 private struct FriendRequestData:Decodable,Identifiable { let id:String;let sender_id:String;let name:String;let email:String }
 private struct LeaderboardResponse:Decodable { let players:[PlayerData] }
 private struct PlayerData:Decodable,Identifiable { let id:String;let name:String;let rating:Int;let games:Int;let wins:Int }
@@ -82,7 +86,7 @@ struct ChessSocialScreen:View {
                         Text("Friends").font(.title2.bold())
                         HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
-                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);Text(f.name);Spacer();Text(f.email).font(.caption).foregroundStyle(.secondary) }}
+                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendChessInvite(to:f) } } label: { Label("Invite",systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
                         if !friendStreaks.isEmpty {
                             Divider()
@@ -90,6 +94,44 @@ struct ChessSocialScreen:View {
                             ForEach(friendStreaks){f in HStack{Text(f.name);Spacer();Label("\(f.streak) days",systemImage:"flame.fill").foregroundStyle(f.streak>0 ? .orange:.secondary).font(.caption.bold())}}
                         }
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                    VStack(alignment:.leading,spacing:12) {
+                        Text("Followers & following").font(.title2.bold())
+                        HStack {
+                            TextField("Search by username or email",text:$followQuery)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .padding(12).background(.white,in:RoundedRectangle(cornerRadius:12))
+                                .onChange(of:followQuery) { _, value in Task { await searchUsers(value) } }
+                        }
+                        ForEach(searchResults){user in
+                            HStack { Image(systemName:"person.crop.circle").foregroundStyle(.red);Text(user.name);Spacer()
+                                Button(user.is_following == true ? "Following":"Follow") { Task { await toggleFollow(user) } }
+                                    .buttonStyle(.borderedProminent).tint(user.is_following == true ? .gray:.red)
+                            }
+                        }
+                        HStack {
+                            VStack(alignment:.leading){Text("Followers").font(.caption).foregroundStyle(.secondary);Text("\(followers.count)").font(.title2.bold())}
+                            Spacer()
+                            VStack(alignment:.trailing){Text("Following").font(.caption).foregroundStyle(.secondary);Text("\(following.count)").font(.title2.bold())}
+                        }
+                        if !followers.isEmpty { Text("Recent followers").font(.headline);ForEach(followers.prefix(8)){u in Text(u.name).font(.subheadline)} }
+                        if !following.isEmpty { Text("Following").font(.headline);ForEach(following.prefix(8)){u in Text(u.name).font(.subheadline)} }
+                    }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                    if !invitations.filter({$0.recipient_id == Keychain.read("userID") || $0.recipient_id != $0.sender_id}).isEmpty {
+                        VStack(alignment:.leading,spacing:10) {
+                            Text("Chess invitations").font(.title2.bold())
+                            ForEach(invitations.filter{$0.status == "pending" && $0.sender_id != ""}){invite in
+                                HStack {
+                                    VStack(alignment:.leading,spacing:3) {
+                                        Text(invite.sender_name == "" ? "Chess challenge":invite.sender_name+" challenged you").font(.subheadline.bold())
+                                        Text("Chess game invitation").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Accept"){Task{await acceptInvite(invite)}}.buttonStyle(.borderedProminent).tint(.red)
+                                    Button("Decline"){Task{await declineInvite(invite)}}.buttonStyle(.bordered)
+                                }
+                            }
+                        }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                    }
                     VStack(alignment:.leading,spacing:10) {
                         Text("Global leaderboard").font(.title2.bold())
                         ForEach(Array(leaderboard.prefix(20).enumerated()),id:\.offset){i,p in HStack { Text("#\(i+1)").font(.caption.bold()).foregroundStyle(.secondary).frame(width:30);Text(p.name).font(.subheadline.bold());Spacer();Text("\(p.rating) ELO").font(.subheadline.monospacedDigit()).foregroundStyle(.red) }.padding(10).background(.white.opacity(0.6),in:RoundedRectangle(cornerRadius:10)) }
@@ -120,6 +162,37 @@ struct ChessSocialScreen:View {
     private func accept(_ request:FriendRequestData) async {
         struct Result:Decodable{let accepted:Bool}
         let _:Result?=await DojoAPI.request("/friends/requests/\(request.id)/accept",method:"POST",body:[:])
+        await loadData()
+    }
+    private func searchUsers(_ query:String) async {
+        guard query.trimmingCharacters(in:.whitespacesAndNewlines).count >= 2 else { searchResults=[];return }
+        searchResults=(await DojoAPI.request("/users/search?q="+(query.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? query)) as SocialUsersResponse?)?.users ?? []
+    }
+    private func toggleFollow(_ user:SocialUserData) async {
+        let followingNow=user.is_following == true
+        struct FollowResult:Decodable { let following:Bool }
+        let result:FollowResult?=await DojoAPI.request("/users/\\(user.id)/follow",method:followingNow ? "DELETE":"POST",body:[:])
+        if result != nil {
+            if let index=searchResults.firstIndex(where:{$0.id==user.id}) { searchResults[index].is_following = !followingNow }
+            followers=(await DojoAPI.request("/social/followers") as SocialUsersResponse?)?.users ?? []
+            following=(await DojoAPI.request("/social/following") as SocialUsersResponse?)?.users ?? []
+        }
+    }
+    private func sendChessInvite(to friend:FriendData) async {
+        struct InviteResult:Decodable { let id:String;let status:String }
+        let result:InviteResult?=await DojoAPI.request("/chess/invitations",method:"POST",body:["friendId":friend.id])
+        status=result == nil ? localized("Could not send chess invitation. Make sure you are friends.","Kunde inte skicka schackinbjudan. Kontrollera att ni är vänner.") : localized("Chess invitation sent to "+friend.name+".","Schackinbjudan skickad till "+friend.name+".")
+        invitations=(await DojoAPI.request("/chess/invitations") as ChessInvitationsResponse?)?.invitations ?? []
+    }
+    private func acceptInvite(_ invite:ChessInvitationData) async {
+        let result:ChessQueueResponse?=await DojoAPI.request("/chess/invitations/\\(invite.id)/accept",method:"POST",body:[:])
+        if let match=result?.match { activeMatch=match;status=localized("Chess invitation accepted. Game started!","Schackinbjudan accepterad. Spelet har startat!") }
+        else { status=localized("Could not accept this invitation.","Kunde inte acceptera inbjudan.") }
+        await loadData()
+    }
+    private func declineInvite(_ invite:ChessInvitationData) async {
+        struct DeclineResult:Decodable { let declined:Bool }
+        let _:DeclineResult?=await DojoAPI.request("/chess/invitations/\\(invite.id)/decline",method:"POST",body:[:])
         await loadData()
     }
     private func findMatch() async {
