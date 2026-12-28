@@ -127,6 +127,20 @@ struct ChessSocialScreen:View {
                                 if user.is_friend != true && user.friend_request_sent != true { Button(localized("Add friend","Lägg till vän")){Task{await addFriend(user)}}.buttonStyle(.bordered).tint(.red) }
                                 Button(user.is_following == true ? localized("Following","Följer"):localized("Follow","Följ")) { Task { await toggleFollow(user) } }
                                     .buttonStyle(.borderedProminent).tint(user.is_following == true ? .gray:.red)
+                                Button {
+                                    guard let reporter = Auth.auth().currentUser?.uid else { return }
+                                    Firestore.firestore().collection("moderationQueue").addDocument(data: [
+                                        "targetType": "profile",
+                                        "targetId": user.id,
+                                        "targetName": String(user.name.prefix(80)),
+                                        "reason": "profile_report",
+                                        "reporterId": reporter,
+                                        "status": "pending",
+                                        "createdAt": FieldValue.serverTimestamp()
+                                    ])
+                                } label: { Image(systemName: "flag") }
+                                    .buttonStyle(.bordered).tint(.secondary)
+                                    .disabled(Auth.auth().currentUser == nil)
                             }
                         }
                         HStack {
