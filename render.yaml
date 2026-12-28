@@ -22,6 +22,6 @@ services:
         value: "true"
 databases:
   - name: learny-postgres
-    plan: free
+    plan: basic-256mb
     databaseName: learny
     user: learny
