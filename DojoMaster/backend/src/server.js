@@ -95,7 +95,7 @@ app.post("/wallet/gift",auth,async(req,res,next)=>{const client=await pool.conne
  const credit=await client.query("UPDATE jewel_wallets SET balance=balance+$2,updated_at=now() WHERE user_id=$1 RETURNING balance",[input.friendId,input.amount]);
  await client.query("INSERT INTO jewel_transfers(sender_id,recipient_id,amount) VALUES($1,$2,$3)",[req.user.sub,input.friendId,input.amount]);
  await client.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'jewel_gift','You received jewels',$3,$4)",[input.friendId,req.user.sub,"sent you "+input.amount+" jewels",JSON.stringify({amount:input.amount})]);
- await client.query("COMMIT");res.json({sent:input.amount,senderBalance:debit.rows[0].balance,recipientBalance:credit.rows[0].balance});
+ await client.query("COMMIT");await sendPush(input.friendId,"You received jewels","A friend sent you "+input.amount+" jewels",{kind:"jewel_gift",amount:input.amount});res.json({sent:input.amount,senderBalance:debit.rows[0].balance,recipientBalance:credit.rows[0].balance});
 }catch(e){await client.query("ROLLBACK");next(e);}finally{client.release();}});
 app.get("/friends",auth,async(req,res,next)=>{try{
  const r=await pool.query("SELECT u.id,u.name,u.email,fr.created_at FROM friend_requests fr JOIN users u ON u.id=CASE WHEN fr.sender_id=$1 THEN fr.receiver_id ELSE fr.sender_id END WHERE (fr.sender_id=$1 OR fr.receiver_id=$1) AND fr.status='accepted' ORDER BY u.name",[req.user.sub]);
@@ -113,6 +113,7 @@ app.post("/friends/request",auth,async(req,res,next)=>{try{
  if(found.rows[0].id===req.user.sub)return res.status(400).json({error:"You cannot add yourself"});
  const r=await pool.query("INSERT INTO friend_requests(sender_id,receiver_id) VALUES($1,$2) ON CONFLICT(sender_id,receiver_id) DO UPDATE SET status='pending',updated_at=now() RETURNING id,status",[req.user.sub,found.rows[0].id]);
  await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'friend_request','Friend request','sent you a friend request',$3)",[found.rows[0].id,req.user.sub,JSON.stringify({requestId:r.rows[0].id})]);
+ await sendPush(found.rows[0].id,"Friend request","Someone sent you a friend request",{kind:"friend_request",requestId:r.rows[0].id});
  res.status(201).json(r.rows[0]);
 }catch(e){next(e);}});
 app.post("/friends/requests/:id/accept",auth,async(req,res,next)=>{try{
@@ -157,6 +158,7 @@ app.post("/users/:id/follow",auth,async(req,res,next)=>{try{
  if(!found.rowCount)return res.status(404).json({error:"User not found"});
  await pool.query("INSERT INTO user_follows(follower_id,followed_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);
  await pool.query("INSERT INTO user_notifications(user_id,actor_id,kind,title,body,payload) VALUES($1,$2,'new_follower','New follower','started following you',$3)",[id,req.user.sub,JSON.stringify({userId:req.user.sub})]);
+ await sendPush(id,"New follower","Someone started following you",{kind:"new_follower",userId:req.user.sub});
  res.status(201).json({following:true});
 }catch(e){next(e);}});
 app.delete("/users/:id/follow",auth,async(req,res,next)=>{try{
