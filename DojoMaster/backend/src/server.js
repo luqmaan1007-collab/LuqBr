@@ -11,7 +11,8 @@ import { Chess } from "chess.js";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { z } from "zod";
-import admin from "firebase-admin";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getMessaging } from "firebase-admin/messaging";
 
 for (const key of ["DATABASE_URL","JWT_ACCESS_SECRET","JWT_REFRESH_SECRET"]) if (!process.env[key]) throw new Error("Missing environment variable: "+key);
 if (process.env.JWT_ACCESS_SECRET.length<32 || process.env.JWT_REFRESH_SECRET.length<32) throw new Error("JWT secrets must be at least 32 characters.");
@@ -20,8 +21,8 @@ const realtimeClients=new Map();
 let firebaseMessaging=null;
 if(process.env.FIREBASE_SERVICE_ACCOUNT_JSON){
  const serviceAccount=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
- if(!admin.apps.length)admin.initializeApp({credential:admin.credential.cert(serviceAccount)});
- firebaseMessaging=admin.messaging();
+ if(!getApps().length)initializeApp({credential:cert(serviceAccount)});
+ firebaseMessaging=getMessaging();
 }
 async function sendPush(userId,title,body,data={}){
  if(!firebaseMessaging)return;
