@@ -1,14 +1,11 @@
 "Home" = "Hem";
 "Learn" = "Lär dig";
-"Languages" = "Språk";
 "Videos" = "Videor";
 "Chess & Friends" = "Schack och vänner";
 "Progress" = "Framsteg";
-"Profile" = "Profil";
 "Your progress" = "Dina framsteg";
 "Course mastery" = "Kursöversikt";
 "Achievements" = "Prestationer";
-"Account" = "Konto";
 "My courses" = "Mina kurser";
 "Training" = "Träning";
 "Safety" = "Säkerhet";
@@ -63,7 +60,6 @@
 "Speak a new language." = "Lär dig ett nytt språk.";
 "Guided conversation practice" = "Guidad konversationsövning";
 "Training rating" = "Tränings-ELO";
-"Your training rating" = "Din tränings-ELO";
 "Recommended level: %@" = "Rekommenderad nivå: %@";
 "WINS" = "VINSTER";
 "GAMES" = "PARTIER";
@@ -80,12 +76,9 @@
 "Searching globally…" = "Söker globalt…";
 "Waiting for opponent…" = "Väntar på motståndare…";
 "Fair matchmaking" = "Rättvis matchmaking";
-"Settings" = "Inställningar";
 "Choose the language used by app menus and settings. This does not change your selected courses." = "Välj språket för appens menyer och inställningar. Dina valda kurser ändras inte.";
 "Appearance" = "Utseende";
 "Dark mode" = "Mörkt läge";
-"Profile avatar" = "Profilbild";
-"Save avatar" = "Spara profilbild";
 "Training rewards" = "Träningsbelöningar";
 "Completed lessons" = "Avklarade lektioner";
 "Video lesson" = "Videolektion";
