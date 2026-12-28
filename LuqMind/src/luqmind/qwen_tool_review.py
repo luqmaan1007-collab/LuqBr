@@ -66,6 +66,31 @@ def _artifact_text_context(result):
                             info = archive.getinfo(member)
                             if info.file_size <= 200_000:
                                 chunks.append("ZIP FILE " + member + "\\n" + archive.read(member).decode("utf-8", "replace")[:2500])
+            elif ext == ".pdf":
+                from pypdf import PdfReader
+                reader = PdfReader(str(path), strict=True)
+                chunks.append("PDF " + filename + "\\n" + "\\n".join((page.extract_text() or "") for page in reader.pages[:6])[:6000])
+            elif ext == ".docx":
+                from docx import Document
+                document = Document(str(path))
+                chunks.append("DOCX " + filename + "\\n" + "\\n".join(item.text for item in document.paragraphs)[:6000])
+            elif ext == ".pptx":
+                from pptx import Presentation
+                presentation = Presentation(str(path))
+                text = []
+                for slide in presentation.slides[:12]:
+                    text.extend(shape.text for shape in slide.shapes if getattr(shape, "has_text_frame", False))
+                chunks.append("PPTX " + filename + "\\n" + "\\n".join(text)[:6000])
+            elif ext == ".xlsx":
+                from openpyxl import load_workbook
+                workbook = load_workbook(path, read_only=True, data_only=True)
+                rows = []
+                for sheet in workbook.worksheets[:4]:
+                    rows.append("SHEET " + sheet.title)
+                    for row in sheet.iter_rows(max_row=30, max_col=12, values_only=True):
+                        rows.append(" | ".join("" if value is None else str(value)[:100] for value in row))
+                workbook.close()
+                chunks.append("XLSX " + filename + "\\n" + "\\n".join(rows)[:6000])
         except Exception as exc:
             chunks.append("FILE " + filename + " could not be inspected: " + str(exc)[:300])
     return "\\n\\n".join(chunks)[:14000]
