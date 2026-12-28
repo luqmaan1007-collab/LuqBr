@@ -26,6 +26,11 @@ jobs:
           brew install imagemagick
           magick DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/icon-source.svg -background none -filter point -resize 1024x1024 DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           test -s DojoMaster/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+      - name: Validate Firebase iOS configuration
+        run: |
+          test -s DojoMaster/Resources/GoogleService-Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' DojoMaster/Resources/GoogleService-Info.plist | grep -Fx 'com.luqbr.learny'
+          /usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' DojoMaster/Resources/GoogleService-Info.plist | grep -Fx 'studio-1878630589-818dd'
       - name: Validate curriculum counts
         run: python3 DojoMaster/scripts/validate_curriculum.py
       - name: Install and validate backend dependencies
