@@ -2,7 +2,7 @@ import SwiftUI
 import Security
 
 @main
-struct DojoMasterApp: App {
+struct LearnyApp: App {
     @StateObject private var academy = AcademyStore()
     var body: some Scene {
         WindowGroup { AcademyTabs().environmentObject(academy).preferredColorScheme(.light) }
@@ -95,7 +95,7 @@ struct WelcomeAuthScreen:View {
             VStack(spacing:20) {
                 Spacer()
                 Image(systemName:"figure.martial.arts").font(.system(size:76,weight:.bold)).foregroundStyle(.red).frame(width:142,height:142).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:34)).overlay(RoundedRectangle(cornerRadius:34).stroke(Color.red.opacity(0.25),lineWidth:2))
-                Text("DOJOMASTER").font(.largeTitle.bold()).tracking(2)
+                Text("LEARNY").font(.largeTitle.bold()).tracking(2)
                 Text("Train your body. Sharpen your mind.").font(.headline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
                 Button { showAuthentication=true } label: { Label("Login or create account",systemImage:"person.crop.circle.fill").font(.headline).frame(maxWidth:.infinity).padding(16) }.buttonStyle(.borderedProminent).tint(.red)
@@ -122,7 +122,7 @@ struct HomeScreen: View {
     var body: some View {
         NavigationStack { ZStack { Backdrop(); ScrollView {
             VStack(alignment:.leading,spacing:20) {
-                Text("DOJOMASTER").font(.caption.bold()).tracking(2).foregroundStyle(.red)
+                Text("LEARNY").font(.caption.bold()).tracking(2).foregroundStyle(.red)
                 Text("Ready to train, \(store.learner)?").font(.largeTitle.bold())
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
                 VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:Double(max(TrainingCurriculum.sections.reduce(0){$0+$1.lessons.count},1))).tint(.red); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:18)).overlay(RoundedRectangle(cornerRadius:18).stroke(Color.red.opacity(0.10),lineWidth:1))
@@ -407,7 +407,7 @@ struct AuthenticationSheet: View {
         SecureField("Password",text:$password)
         Text(message).font(.footnote).foregroundStyle(.secondary)
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
-    }.navigationTitle("DojoMaster account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
+    }.navigationTitle("Learny account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
         guard let rawBase=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String, let baseURL=URL(string:rawBase), ["https","http"].contains(baseURL.scheme?.lowercased() ?? ""),baseURL.host != nil, let url=URL(string:"/auth/"+(registering ? "register":"login"),relativeTo:baseURL) else { message="Online accounts are temporarily unavailable. You can continue as a guest.";return }
         do {
@@ -423,7 +423,7 @@ struct AuthenticationSheet: View {
 enum Keychain {
     private static func save(_ value:String,account:String) {
         let data=Data(value.utf8)
-        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account]
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.learny",kSecAttrAccount as String:account]
         SecItemDelete(query as CFDictionary)
         var item=query;item[kSecValueData as String]=data
         SecItemAdd(item as CFDictionary,nil)
@@ -433,14 +433,14 @@ enum Keychain {
         save(refreshToken,account:"refresh")
     }
     static func read(_ account:String)->String? {
-        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.learny",kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
         var result:CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary,&result)==errSecSuccess,let data=result as? Data else{return nil}
         return String(data:data,encoding:.utf8)
     }
     static func clear() {
         for account in ["access","refresh"] {
-            let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.dojomaster",kSecAttrAccount as String:account]
+            let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.luqbr.learny",kSecAttrAccount as String:account]
             SecItemDelete(query as CFDictionary)
         }
     }
