@@ -96,6 +96,7 @@ def generate_learned_mesh(prompt, output_dir=None):
     if primary is None:
         raise RuntimeError("The 3D model metadata names an input that does not exist: " + input_name)
     prompt_header = "# LuqBot prompt: " + prompt + "\\n"
+    model_config = metadata.get("config") if isinstance(metadata.get("config"), dict) else {}
     if "string" in str(primary.type).lower():
         feeds = {primary.name: np.asarray([prompt_header], dtype=object)}
         values = session.run(None, feeds)
@@ -108,7 +109,7 @@ def generate_learned_mesh(prompt, output_dir=None):
     elif "int64" in str(primary.type).lower() or "int32" in str(primary.type).lower():
         dtype = np.int64 if "int64" in str(primary.type).lower() else np.int32
         ids = list(prompt_header.encode("utf-8"))
-        max_context = int(metadata.get("config", {}).get("block_size", 1024))
+        max_context = int(model_config.get("block_size", 1024))
         max_new_tokens = max(64, min(int(os.getenv("LUQMIND_3D_MAX_TOKENS", metadata.get("max_new_tokens", 1024))), 4096))
         output = None
         for _ in range(max_new_tokens):
@@ -129,7 +130,7 @@ def generate_learned_mesh(prompt, output_dir=None):
                 break
         if output is None:
             raise RuntimeError("The 3D ONNX model did not return an output tensor.")
-        if output.ndim >= 3 and output.shape[-1] == 3 and output.dtype.kind == "f":
+        if output.ndim >= 2 and output.shape[-1] == 3 and output.dtype.kind == "f":
             obj = _obj_from_points(output)
         elif output.ndim >= 3 and output.shape[-1] > 3 and output.dtype.kind == "f":
             generated = ids[len(prompt_header.encode("utf-8")):]
