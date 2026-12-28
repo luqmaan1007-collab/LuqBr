@@ -47,6 +47,30 @@ def _artifact_paths(result):
     return paths
 
 
+def _artifact_text_context(result):
+    chunks = []
+    text_extensions = {".py", ".js", ".mjs", ".ts", ".tsx", ".html", ".htm", ".css", ".json", ".jsonl", ".txt", ".md", ".lua", ".swift", ".sql", ".rs", ".go", ".java", ".kt", ".sh", ".yaml", ".yml", ".xml", ".svg", ".toml", ".ini", ".obj", ".mtl", ".csv"}
+    for filename, path in _artifact_paths(result):
+        ext = path.suffix.lower()
+        try:
+            if ext in text_extensions:
+                content = path.read_text(encoding="utf-8", errors="replace")
+                chunks.append("FILE " + filename + "\\n" + content[:5000])
+            elif ext == ".zip":
+                import zipfile
+                with zipfile.ZipFile(path) as archive:
+                    names = archive.namelist()
+                    chunks.append("ZIP " + filename + " entries: " + json.dumps(names[:30], ensure_ascii=False))
+                    for member in names[:12]:
+                        if Path(member).suffix.lower() in text_extensions and not member.endswith("/"):
+                            info = archive.getinfo(member)
+                            if info.file_size <= 200_000:
+                                chunks.append("ZIP FILE " + member + "\\n" + archive.read(member).decode("utf-8", "replace")[:2500])
+        except Exception as exc:
+            chunks.append("FILE " + filename + " could not be inspected: " + str(exc)[:300])
+    return "\\n\\n".join(chunks)[:14000]
+
+
 def _visual_media_reviews(result):
     reviews = []
     ffmpeg = shutil.which("ffmpeg")
@@ -87,12 +111,13 @@ def _visual_media_reviews(result):
 def review_tool_output(tool_name, result):
     if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         return {"tool_audit": {"status": "unavailable", "reason": "Local Qwen partner is disabled."}, "media_reviews": []}
-    summary = json.dumps(_safe_summary(result), ensure_ascii=False, default=str)[:14000]
+    summary = json.dumps(_safe_summary(result), ensure_ascii=False, default=str)[:9000]
+    artifact_context = _artifact_text_context(result)
     media_reviews = _visual_media_reviews(result)
     try:
         endpoint, model = qwen_config()
         system = "You are LuqMind's private tool-output auditor. Inspect the structured result supplied by LuqMind. Do not select or execute tools and do not write to the user. Check whether the operation appears to have succeeded, whether deliverable files have download links, whether review/test failures are being hidden, and whether claims are supported by the result. Return JSON only with keys passed (boolean), issues (array of strings), warnings (array of strings), summary (string). Treat missing evidence as unverified, not successful."
-        payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Tool: " + str(tool_name)[:120] + "\\nStructured result:\\n" + summary + "\\nMedia reviews:\\n" + json.dumps(media_reviews, ensure_ascii=False)[:6000]}], "stream": False, "options": {"temperature": 0.1, "num_predict": 512}}
+        payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Tool: " + str(tool_name)[:120] + "\\nStructured result:\\n" + summary + "\\nArtifact contents:\\n" + artifact_context + "\\nMedia reviews:\\n" + json.dumps(media_reviews, ensure_ascii=False)[:6000]}], "stream": False, "options": {"temperature": 0.1, "num_predict": 512}}
         request = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(request, timeout=float(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "6"))) as response:
             reply = json.loads(response.read(2_000_000).decode("utf-8"))
