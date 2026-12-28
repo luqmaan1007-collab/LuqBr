@@ -51,15 +51,16 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_PROJECT_ID: studio-1878630589-818dd
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SMTP_CREDENTIALS: ${{ secrets.SMTP_CREDENTIALS }}
           OWNER_REVIEW_EMAIL: luqmaan1007@hotmail.com
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::warning::Set FIREBASE_SERVICE_ACCOUNT to enable scheduled moderator bots."
             exit 0
           fi
-          if [ -z "$SMTP_CREDENTIALS" ]; then\n            echo "::warning::Set SMTP_CREDENTIALS so the two moderator bots can email the owner."\n            exit 0\n          fi\n          node moderation-bot.mjs
+          if [ -z "$SMTP_CREDENTIALS" ]; then
+            echo "::warning::Set SMTP_CREDENTIALS so SafetyBot and SpamBot can email the owner."
+            exit 0
+          fi
+          node --check moderation-bot.mjs
+          node moderation-bot.mjs
