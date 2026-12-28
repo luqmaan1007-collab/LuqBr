@@ -37,6 +37,9 @@ class ResponseReviewTests(unittest.TestCase):
         self.assertIn("nonresponsive_single_word", response_issues("make me a little app", "Estagur"))
         self.assertEqual(response_issues("Can you help me?", "Yes"), [])
 
+    def test_flags_short_corrupted_fragments(self):
+        self.assertIn("suspicious_word_fragments", response_issues("Make me a game", "Exg) st.ogmelint"))
+
     def test_accepts_matching_language(self):
         self.assertEqual(response_issues("Can you help me with this code?", "Yes, I can help you with the code and explain each step."), [])
 
