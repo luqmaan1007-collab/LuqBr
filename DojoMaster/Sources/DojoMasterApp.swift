@@ -33,6 +33,14 @@ enum Curriculum {
     @Published var learner = UserDefaults.standard.string(forKey:"dojo.name") ?? "Athlete"
     @Published var email = UserDefaults.standard.string(forKey:"dojo.email") ?? ""
     @Published var accountStatus = "Guest mode"
+    @Published var selectedCourseIDs = Set(UserDefaults.standard.stringArray(forKey:"dojo.selectedCourses") ?? [])
+    @Published var hasCompletedOnboarding = UserDefaults.standard.bool(forKey:"dojo.onboardingComplete")
+    func saveCourses(_ ids:Set<String>) {
+        selectedCourseIDs = ids
+        UserDefaults.standard.set(Array(ids),forKey:"dojo.selectedCourses")
+        hasCompletedOnboarding = true
+        UserDefaults.standard.set(true,forKey:"dojo.onboardingComplete")
+    }
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
         xp += 25; streak = max(streak,1)
@@ -55,14 +63,19 @@ struct Backdrop: View {
     var body: some View { LinearGradient(colors:[Color(red:0.04,green:0.06,blue:0.10),Color(red:0.10,green:0.12,blue:0.18)],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea() }
 }
 struct AcademyTabs: View {
+    @EnvironmentObject private var store:AcademyStore
     var body: some View {
-        TabView {
-            HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
-            LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
-            ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
-            StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
-            ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
-        }.tint(.orange)
+        Group {
+            if store.hasCompletedOnboarding {
+                TabView {
+                    HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
+                    LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
+                    ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
+                    StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
+                    ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
+                }.tint(.orange)
+            } else { CourseOnboardingScreen() }
+        }
     }
 }
 struct CourseTile: View {
@@ -97,7 +110,34 @@ struct HomeScreen: View {
 }
 struct LearnScreen: View {
     @EnvironmentObject var store:AcademyStore
-    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:store.progress(for:c.id)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
+    @State private var editingCourses=false
+    private var visibleCourses:[Course] { Curriculum.courses.filter { store.selectedCourseIDs.contains($0.id) } }
+    var body: some View {
+        NavigationStack {
+            ZStack { Backdrop(); ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    HStack { Text("Your courses").font(.largeTitle.bold()); Spacer(); Button("Edit"){editingCourses=true}.font(.subheadline.bold()).foregroundStyle(.orange) }
+                    Text("Your selected martial arts. Add or remove courses whenever you want.").foregroundStyle(.secondary)
+                    if visibleCourses.isEmpty {
+                        ContentUnavailableView("No courses selected",systemImage:"figure.martial.arts")
+                        Button("Choose courses"){editingCourses=true}.buttonStyle(.borderedProminent).tint(.orange)
+                    } else {
+                        ForEach(visibleCourses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:store.progress(for:c.id)) }.buttonStyle(.plain) }
+                    }
+                    NavigationLink("Browse all seven courses"){AllCoursesScreen()}.font(.footnote).foregroundStyle(.secondary).padding(.top,8)
+                }.padding()
+            } }
+        }.toolbar(.hidden,for:.navigationBar).sheet(isPresented:$editingCourses){CourseSelectionSheet()}
+    }
+}
+struct AllCoursesScreen:View {
+    @EnvironmentObject private var store:AcademyStore
+    var body:some View {
+        ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) {
+            Text("All courses").font(.largeTitle.bold())
+            ForEach(Curriculum.courses){c in NavigationLink{ExpandedCourseScreen(course:c)}label:{CourseTile(course:c,progress:store.progress(for:c.id))}.buttonStyle(.plain)}
+        }.padding() } }.navigationTitle("Explore")
+    }
 }
 struct LegacyCourseScreen: View {
     @EnvironmentObject var store:AcademyStore
@@ -171,12 +211,17 @@ struct StatsScreen: View {
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore
     @State private var showingAuth=false
+    @State private var editingCourses=false
     var body: some View { NavigationStack { ZStack { Backdrop(); Form {
         Section { Label(store.learner,systemImage:"person.crop.circle.fill").font(.title2); Text(store.email.isEmpty ? "Local learner profile":store.email).font(.caption).foregroundStyle(.secondary) }
         Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.orange) }
+        Section("My courses") {
+            ForEach(Curriculum.courses.filter{store.selectedCourseIDs.contains($0.id)}){course in Label(course.title,systemImage:course.icon)}
+            Button("Change my courses"){editingCourses=true}.foregroundStyle(.orange)
+        }
         Section("Training") { LabeledContent("Experience",value:"\(store.xp) XP"); LabeledContent("Completed lessons",value:"\(store.completed.count)"); LabeledContent("Saved videos",value:"\(store.favorites.count)") }
         Section("Safety") { Text("Educational material is not a substitute for in-person coaching. Practise contact techniques only under qualified supervision.") }
-    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").sheet(isPresented:$showingAuth){AuthenticationSheet()} }
+    }.scrollContentBackground(.hidden) } }.navigationTitle("Profile").sheet(isPresented:$showingAuth){AuthenticationSheet()}.sheet(isPresented:$editingCourses){CourseSelectionSheet()} }
 }
 struct AuthenticationSheet: View {
     @EnvironmentObject var store:AcademyStore
