@@ -191,7 +191,7 @@ def call_tool(name, arguments, identity="mcp-default"):
                     obj_text = raw.decode("utf-8")
                     review = review_obj(obj_text)
                 except UnicodeDecodeError:
-                    raise ValueError("3D provider returned an OBJ file that is not valid UTF-8.")
+                    raise ValueError("Local 3D ONNX model returned OBJ data that is not valid UTF-8.")
                 for line in obj_text.splitlines():
                     parts = line.strip().split(maxsplit=1)
                     if len(parts) == 2 and parts[0] == "mtllib" and Path(parts[1]).name.casefold() not in available_names:
@@ -218,8 +218,8 @@ def call_tool(name, arguments, identity="mcp-default"):
                     semantic = {"reviewer": "qwen2.5vl:3b", "status": "unavailable", "passed": False, "reason": str(exc)[:1500]}
                 review["qwen_semantic_review"] = semantic
                 qwen_reviews.append(semantic)
-            if not raw or len(raw) > 8_000_000:
-                raise ValueError("Generated 3D asset is empty or exceeds the 8 MB output limit.")
+            if not raw or len(raw) > 80_000_000:
+                raise ValueError("Generated 3D asset is empty or exceeds the 80 MB output limit.")
             artifact_id = secrets.token_hex(16)
             (asset_root / (artifact_id + extension)).write_bytes(raw)
             artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
@@ -231,9 +231,9 @@ def call_tool(name, arguments, identity="mcp-default"):
         with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for filename, raw in package_files.items():
                 archive.writestr(filename, raw)
-        if package_path.stat().st_size > 8_000_000:
+        if package_path.stat().st_size > 80_000_000:
             package_path.unlink(missing_ok=True)
-            raise ValueError("The generated 3D ZIP exceeds the 8 MB download limit.")
+            raise ValueError("The generated 3D ZIP exceeds the 80 MB download limit.")
         zip_review = review_file("model-assets.zip", package_path.read_bytes())
         if not zip_review["passed"]:
             package_path.unlink(missing_ok=True)
