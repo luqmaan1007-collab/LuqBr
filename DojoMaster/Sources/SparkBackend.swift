@@ -1,0 +1,164 @@
+import Foundation
+import FirebaseAuth
+import FirebaseFirestore
+
+enum SparkBackend {
+    private static let db = Firestore.firestore()
+    private static var uid: String? { Auth.auth().currentUser?.uid }
+
+    static func request<T: Decodable>(_ rawPath: String, method: String = "GET", body: [String: Any]? = nil) async -> T? {
+        guard let uid else { return nil }
+        do {
+            let components = URLComponents(string: "https://learny.invalid" + rawPath)
+            let path = components?.path ?? rawPath
+            let query = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+            let value: Any
+            switch (method.uppercased(), path) {
+            case ("GET", "/wallet"):
+                let ref = db.collection("wallets").document(uid)
+                let snap = try await ref.getDocument()
+                if !snap.exists { try await ref.setData(["balance": 0, "updatedAt": FieldValue.serverTimestamp()]) }
+                let fresh = try await ref.getDocument()
+                value = ["balance": fresh.data()?["balance"] as? Int ?? 0]
+            case ("POST", "/wallet/spend"):
+                guard let purpose = body?["purpose"] as? String else { return nil }
+                let costs = ["energy_refill": 20, "double_xp": 50, "streak_restore": 100]
+                guard let cost = costs[purpose] else { return nil }
+                let ref = db.collection("wallets").document(uid)
+                let snap = try await ref.getDocument()
+                let balance = snap.data()?["balance"] as? Int ?? 0
+                guard snap.exists, balance >= cost else { return nil }
+                try await ref.updateData(["balance": FieldValue.increment(Int64(-cost)), "updatedAt": FieldValue.serverTimestamp()])
+                value = ["balance": balance - cost, "purpose": purpose, "cost": cost]
+            case ("POST", "/progress/complete"):
+                guard let lessonId = body?["lessonId"] as? String, !lessonId.isEmpty else { return nil }
+                let lessonRef = db.collection("users").document(uid).collection("completedLessons").document(String(lessonId.prefix(160)))
+                let walletRef = db.collection("wallets").document(uid)
+                let old = try await lessonRef.getDocument()
+                if old.exists {
+                    let wallet = try await walletRef.getDocument()
+                    value = ["completed": false, "lesson": NSNull(), "walletBalance": wallet.data()?["balance"] as? Int ?? 0]
+                } else {
+                    let batch = db.batch()
+                    batch.setData(["lessonId": String(lessonId.prefix(160)), "completedAt": FieldValue.serverTimestamp(), "xp": 25], forDocument: lessonRef)
+                    let wallet = try await walletRef.getDocument()
+                    if wallet.exists {
+                        let balance = wallet.data()?["balance"] as? Int ?? 0
+                        batch.updateData(["balance": balance + 10, "lastRewardLessonId": String(lessonId.prefix(160)), "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
+                    } else {
+                        batch.setData(["balance": 0, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
+                    }
+                    try await batch.commit()
+                    let fresh = try await walletRef.getDocument()
+                    value = ["completed": true, "lesson": ["lesson_id": lessonId, "completed_at": ISO8601DateFormatter().string(from: Date()), "xp": 25], "walletBalance": fresh.data()?["balance"] as? Int ?? 0]
+                }
+            case ("GET", "/progress"):
+                let snap = try await db.collection("users").document(uid).collection("completedLessons").order(by: "completedAt", descending: true).limit(to: 5000).getDocuments()
+                let lessons: [[String: Any]] = snap.documents.map { doc in
+                    ["lesson_id": doc.data()["lessonId"] as? String ?? doc.documentID,
+                     "completed_at": (doc.data()["completedAt"] as? Timestamp)?.dateValue().ISO8601Format() ?? ISO8601DateFormatter().string(from: Date()),
+                     "xp": doc.data()["xp"] as? Int ?? 25]
+                }
+                value = ["lessons": lessons, "totalXP": lessons.reduce(0) { $0 + ($1["xp"] as? Int ?? 25) }]
+            case ("GET", "/profile"):
+                let snap = try await db.collection("users").document(uid).getDocument()
+                let d = snap.data() ?? [:]
+                value = ["id": uid, "name": d["displayName"] as? String ?? Auth.auth().currentUser?.displayName ?? "Learny member",
+                         "email": Auth.auth().currentUser?.email ?? "", "avatar_url": d["avatarUrl"] ?? NSNull(),
+                         "course_ids": d["courseIds"] ?? [], "followers_count": 0, "friends_count": 0]
+            case ("PUT", "/profile"):
+                var data: [String: Any] = ["email": Auth.auth().currentUser?.email ?? "", "updatedAt": FieldValue.serverTimestamp()]
+                if let ids = body?["courseIds"] as? [String] { data["courseIds"] = ids }
+                if let avatar = body?["avatarUrl"] { data["avatarUrl"] = avatar }
+                try await db.collection("users").document(uid).setData(data, merge: true)
+                value = ["id": uid]
+            case ("GET", "/friends"):
+                let a = try await db.collection("friendships").whereField("userA", isEqualTo: uid).getDocuments()
+                let b = try await db.collection("friendships").whereField("userB", isEqualTo: uid).getDocuments()
+                let ids = (a.documents.compactMap { $0.data()["userB"] as? String } + b.documents.compactMap { $0.data()["userA"] as? String })
+                let friends = await userSummaries(ids)
+                value = ["friends": friends]
+            case ("GET", "/friends/requests"):
+                let snap = try await db.collection("friendRequests").whereField("recipientId", isEqualTo: uid).whereField("status", isEqualTo: "pending").order(by: "createdAt", descending: true).getDocuments()
+                let requests = await withTaskGroup(of: [String: Any].self) { group in
+                    for doc in snap.documents {
+                        let sender = doc.data()["senderId"] as? String ?? ""
+                        group.addTask { let user = try? await db.collection("users").document(sender).getDocument(); return ["id": doc.documentID, "sender_id": sender, "name": user?.data()?["displayName"] as? String ?? "Learny member", "email": user?.data()?["email"] as? String ?? ""] }
+                    }
+                    var result: [[String: Any]] = []; for await item in group { result.append(item) }; return result
+                }
+                value = ["requests": requests]
+            case ("POST", "/friends/request"):
+                var targetId = body?["userId"] as? String ?? ""
+                if targetId.isEmpty, let email = body?["email"] as? String {
+                    let matches = try await db.collection("users").whereField("email", isEqualTo: email.lowercased()).limit(to: 1).getDocuments()
+                    targetId = matches.documents.first?.documentID ?? ""
+                }
+                guard !targetId.isEmpty, targetId != uid else { return nil }
+                let id = uid + "__" + targetId
+                try await db.collection("friendRequests").document(id).setData(["senderId": uid, "recipientId": targetId, "status": "pending", "createdAt": FieldValue.serverTimestamp(), "updatedAt": FieldValue.serverTimestamp()])
+                value = ["id": id, "status": "pending"]
+            case ("GET", "/social/followers"), ("GET", "/social/following"):
+                let field = path == "/social/followers" ? "followedId" : "followerId"
+                let other = path == "/social/followers" ? "followerId" : "followedId"
+                let snap = try await db.collection("follows").whereField(field, isEqualTo: uid).order(by: "createdAt", descending: true).limit(to: 200).getDocuments()
+                value = ["users": await userSummaries(snap.documents.compactMap { $0.data()[other] as? String })]
+            case ("POST", _) where path.hasPrefix("/users/") && path.hasSuffix("/follow"):
+                let target = path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
+                guard !target.isEmpty, target != uid else { return nil }
+                try await db.collection("follows").document(uid + "__" + target).setData(["followerId": uid, "followedId": target, "createdAt": FieldValue.serverTimestamp()])
+                value = ["following": true]
+            case ("DELETE", _) where path.hasPrefix("/users/") && path.hasSuffix("/follow"):
+                let target = path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
+                try await db.collection("follows").document(uid + "__" + target).delete()
+                value = ["following": false]
+            case ("GET", "/users/search"):
+                let term = (query["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard term.count >= 2 else { value = ["users": []]; break }
+                let snap = try await db.collection("users").order(by: "nameLower").start(at: [term]).end(at: [term + "\u{f8ff}"]).limit(to: 25).getDocuments()
+                var users: [[String: Any]] = []
+                for doc in snap.documents where doc.documentID != uid {
+                    let follow = try await db.collection("follows").document(uid + "__" + doc.documentID).getDocument()
+                    let friendshipId = [uid, doc.documentID].sorted().joined(separator: "__")
+                    let friend = try await db.collection("friendships").document(friendshipId).getDocument()
+                    let sent = try await db.collection("friendRequests").document(uid + "__" + doc.documentID).getDocument()
+                    users.append(["id": doc.documentID, "name": doc.data()["displayName"] as? String ?? "Learny member",
+                                  "avatar_url": doc.data()["avatarUrl"] ?? NSNull(), "course_ids": doc.data()["courseIds"] ?? [],
+                                  "followers_count": 0, "friends_count": 0, "is_following": follow.exists,
+                                  "is_friend": friend.exists, "friend_request_sent": sent.data()?["status"] as? String == "pending"])
+                }
+                value = ["users": users]
+            case ("GET", "/chess/rating"):
+                let snap = try await db.collection("chessRatings").document(uid).getDocument()
+                let d = snap.data() ?? [:]
+                value = ["rating": d["rating"] as? Int ?? 1000, "games": d["games"] as? Int ?? 0, "wins": d["wins"] as? Int ?? 0, "losses": d["losses"] as? Int ?? 0, "draws": d["draws"] as? Int ?? 0]
+            case ("GET", "/chess/leaderboard"):
+                let snap = try await db.collection("chessRatings").order(by: "rating", descending: true).limit(to: 50).getDocuments()
+                var players: [[String: Any]] = []
+                for doc in snap.documents {
+                    let user = try await db.collection("users").document(doc.documentID).getDocument()
+                    players.append(["id": doc.documentID, "name": user.data()?["displayName"] as? String ?? "Learny member",
+                                    "rating": doc.data()["rating"] as? Int ?? 1000, "games": doc.data()["games"] as? Int ?? 0, "wins": doc.data()["wins"] as? Int ?? 0])
+                }
+                value = ["players": players]
+            default:
+                return nil
+            }
+            let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            print("Learny Spark backend error: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private static func userSummaries(_ ids: [String]) async -> [[String: Any]] {
+        var result: [[String: Any]] = []
+        for id in ids {
+            let snap = try? await db.collection("users").document(id).getDocument()
+            result.append(["id": id, "name": snap?.data()?["displayName"] as? String ?? "Learny member",
+                           "email": snap?.data()?["email"] as? String ?? ""])
+        }
+        return result
+    }
+}
