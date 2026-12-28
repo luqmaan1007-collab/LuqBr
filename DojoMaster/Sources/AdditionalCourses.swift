@@ -2,7 +2,7 @@ import SwiftUI
 
 enum AdditionalCourses {
     static let courses:[Course] = [
-        .init(id:"chess",title:"Chess Academy",icon:"chess.knight.fill",summary:"Learn the rules, tactics, strategy and endgames.",chapters:["Chess foundations"],tint:.red),
+        .init(id:"chess",title:"Chess Academy",icon:"crown.fill",summary:"Learn the rules, tactics, strategy and endgames.",chapters:["Chess foundations"],tint:.red),
         .init(id:"spanish",title:"Spanish",icon:"character.bubble",summary:"Build practical Spanish vocabulary and phrases.",chapters:["Everyday Spanish"],tint:.red),
         .init(id:"french",title:"French",icon:"character.bubble",summary:"Learn useful French words and everyday expressions.",chapters:["Everyday French"],tint:.red),
         .init(id:"german",title:"German",icon:"character.bubble",summary:"Practise German vocabulary for real situations.",chapters:["Everyday German"],tint:.red),
