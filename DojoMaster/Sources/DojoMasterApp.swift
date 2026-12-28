@@ -101,7 +101,7 @@ struct HomeScreen: View {
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
                 VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:2500).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
                 Text("Continue learning").font(.title2.bold())
-                ForEach(Curriculum.courses.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
+                ForEach(Curriculum.courses.filter { store.selectedCourseIDs.contains($0.id) }.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
                 NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
