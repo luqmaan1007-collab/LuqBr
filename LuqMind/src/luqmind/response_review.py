@@ -101,7 +101,7 @@ def response_issues(user_text, answer):
     words = prose_words
     if 2 <= len(prose_words) <= 12 and not code_blocks(answer):
         vowel_words = sum(bool(re.search(r"[aeiouyåäö]", word)) for word in prose_words)
-        if vowel_words / len(prose_words) < 0.5:
+        if vowel_words / len(prose_words) <= 0.5:
             issues.append("suspicious_word_fragments")
     if re.search(r"\b(?:from\s+for|for\s+from|for\s+for|to\s+to|the\s+the|and\s+and|but\s+but|of\s+of|with\s+with|on\s+on|in\s+in|is\s+is|are\s+are)\b", prose.lower()):
         issues.append("broken_function_word_sequence")
