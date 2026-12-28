@@ -73,7 +73,7 @@ def _render_preview(filename, model_bytes):
             "camera=bpy.context.object; camera.rotation_euler=(center-camera.location).to_track_quat('-Z','Y').to_euler(); camera.data.lens=50; bpy.context.scene.camera=camera\n"
             "bpy.ops.object.light_add(type='AREA',location=center+Vector((extent*1.5,-extent*2,extent*3)))\n"
             "light=bpy.context.object; light.data.energy=1800; light.data.shape='DISK'; light.data.size=extent*2\n"
-            "scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'; scene.render.resolution_x=1024; scene.render.resolution_y=768; scene.render.resolution_percentage=100\n"
+            "scene=bpy.context.scene; scene.render.engine='CYCLES'; scene.cycles.device='CPU'; scene.cycles.samples=16; scene.render.resolution_x=1024; scene.render.resolution_y=768; scene.render.resolution_percentage=100\n"
             "scene.world.color=(0.12,0.12,0.12); scene.render.image_settings.file_format='PNG'; scene.render.filepath=target\n"
             "bpy.ops.render.render(write_still=True)\n",
             encoding="utf-8"
