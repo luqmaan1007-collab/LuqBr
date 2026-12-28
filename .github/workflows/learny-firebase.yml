@@ -47,8 +47,12 @@ jobs:
         working-directory: DojoMaster/backend
         run: npm install
       - name: Run SafetyBot and SpamBot
+        if: env.FIREBASE_SERVICE_ACCOUNT != ''
         working-directory: DojoMaster/backend
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_PROJECT_ID: studio-1878630589-818dd
         run: node moderation-bot.mjs
+      - name: Explain missing moderator credentials
+        if: env.FIREBASE_SERVICE_ACCOUNT == ''
+        run: echo "::warning::Set FIREBASE_SERVICE_ACCOUNT to enable scheduled moderator bots."
