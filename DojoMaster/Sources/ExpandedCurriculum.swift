@@ -224,7 +224,7 @@ struct ExpandedVideoScreen:View {
                     .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:14))
             } else {
                 ForEach(library.videos) { video in
-                    LicensedVideoCard(video:video,isSaved:store.favorites.contains(video.id),toggleSave:{store.favorite(video.id)})
+                    LicensedVideoCard(video:video,isSaved:store.favorites.contains(video.id),isWatched:store.watchedVideos.contains(video.id),toggleSave:{store.favorite(video.id)},onWatched:{store.markVideoWatched(video.id)})
                 }
             }
         }
@@ -239,22 +239,25 @@ struct ExpandedVideoScreen:View {
 private struct LicensedVideoCard:View {
     let video:OpenLicensedVideo
     let isSaved:Bool
+    let isWatched:Bool
     let toggleSave:()->Void
+    let onWatched:()->Void
     var body:some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.top,spacing:10) {
-                Image(systemName:"play.rectangle.fill").font(.title).foregroundStyle(.red)
+                Image(systemName:isWatched ? "checkmark.circle.fill":"play.rectangle.fill").font(.title).foregroundStyle(.red)
                 VStack(alignment:.leading,spacing:4) {
                     Text(video.title).font(.headline).foregroundStyle(.primary)
                     Text(video.licenseName).font(.caption.bold()).foregroundStyle(.red)
                     Text("By: "+video.creator).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(isWatched ? "Watched to 90%" : "Not watched yet").font(.caption2).foregroundStyle(.secondary)
                 }
                 Spacer(minLength:0)
                 Button(action:toggleSave){Image(systemName:isSaved ? "bookmark.fill":"bookmark").foregroundStyle(.red)}
                     .buttonStyle(.plain)
             }
             HStack {
-                NavigationLink { CommonsVideoPlayer(video:video) } label: {
+                NavigationLink { CommonsVideoPlayer(video:video,onWatched:onWatched) } label: {
                     Label("Play in app",systemImage:"play.fill").font(.subheadline.bold()).foregroundStyle(.white).padding(.horizontal,13).padding(.vertical,10).background(.red,in:Capsule())
                 }
                 Spacer()
