@@ -162,6 +162,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install .
           python -m pip install torch
+          docker build -f Dockerfile.sandbox -t luqmind-python-sandbox:latest .
       - uses: actions/download-artifact@v4
         with:
           name: luqmind-reference-checkpoint
@@ -201,6 +202,7 @@ jobs:
           LUQMIND_QWEN_ENABLED: "1"
           LUQMIND_QWEN_URL: http://127.0.0.1:11434
           LUQMIND_QWEN_MODEL: qwen2.5vl:3b
+          LUQMIND_PYTHON_SANDBOX_IMAGE: luqmind-python-sandbox:latest
           LUQMIND_VISION_URL: ${{ secrets.LUQMIND_VISION_URL }}
           LUQMIND_VISION_API_KEY: ${{ secrets.LUQMIND_VISION_API_KEY }}
           LUQMIND_VISION_MODEL: ${{ secrets.LUQMIND_VISION_MODEL }}
