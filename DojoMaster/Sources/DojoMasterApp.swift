@@ -23,7 +23,7 @@ enum Curriculum {
         .init(id:"taekwondo",title:"Taekwondo",icon:"figure.taekwondo",summary:"Dynamic kicking, balance and discipline.",chapters:["Ready Stance","Front Kick","Roundhouse Kick","Side Kick","Forms & Balance"],tint:.red),
         .init(id:"karate",title:"Karate",icon:"figure.karate",summary:"Stances, blocks, strikes and kata.",chapters:["Dojo Etiquette","Stances","Blocks","Strikes","Kata Basics"],tint:.red),
         .init(id:"fundamentals",title:"Martial Arts Fundamentals",icon:"figure.mixed.cardio",summary:"Safety, conditioning, mobility and training habits.",chapters:["Training Safety","Warm-up","Balance","Distance & Timing","Recovery"],tint:.red)
-    ]
+    ] + AdditionalCourses.courses
 }
 @MainActor final class AcademyStore: ObservableObject {
     @Published var xp = UserDefaults.standard.integer(forKey:"dojo.xp")
