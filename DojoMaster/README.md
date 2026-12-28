@@ -20,3 +20,13 @@ The Video Training tab searches Wikimedia Commons using its public MediaWiki Act
 
 The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a red-and-white palette with SwiftUI material cards, progress, XP, streaks and lesson hearts.
 \n\n## Current feature notes\n\nThe first-launch screen offers login/register and offline guest entry. JWT login uses the existing backend only when an `API_BASE_URL` build setting points to a deployed HTTPS API; no public backend host is currently configured in this repository. Chess and language starter lessons share the lesson progress and XP system. Online chess matchmaking, Trystero peer-to-peer gameplay, server-rated ELO, friend requests, and friend streak syncing still require the multiplayer backend and client integration; they are not represented as working features yet.\n
+
+## Chess Arena and social learning
+
+The Chess & Friends tab includes global rated matchmaking, legal chess move validation, a leaderboard, friend requests, and shared activity streaks. The backend stores accounts, refresh-token hashes, ratings, matches, friends and daily learning activity in PostgreSQL. Chess moves are checked on the server with chess.js; match updates are broadcast over authenticated WebSockets.
+
+The backend applies `backend/schema.sql` at startup. Deploy `backend` with the environment variables documented in [backend/README.md](backend/README.md). Then add the public HTTPS backend origin as the GitHub Actions secret `DOJOMASTER_API_URL`. Until that service is deployed and configured, account login and online multiplayer cannot connect; guest learning still works.
+
+The DojoMaster icon is authored as a hand-coded 32×32 pixel-art SVG (boxing stick figure, chat bubble and chess pawn) and rasterized with nearest-neighbour scaling during the iOS workflow. It is not AI-generated.
+
+CrazyGames is not used as the iOS multiplayer server. Its SDK is a platform integration for games hosted/submitted to CrazyGames; it does not host multiplayer game servers. The native app uses the DojoMaster backend instead.
