@@ -45,7 +45,7 @@ enum SparkBackend {
                     let wallet = try await walletRef.getDocument()
                     if wallet.exists {
                         let balance = wallet.data()?["balance"] as? Int ?? 0
-                        batch.updateData(["balance": FieldValue.increment(10), "lastRewardLessonId": safeLessonId, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
+                        batch.updateData(["balance": FieldValue.increment(Int64(10)), "lastRewardLessonId": safeLessonId, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
                     } else {
                         batch.setData(["balance": 10, "lastRewardLessonId": safeLessonId, "updatedAt": FieldValue.serverTimestamp()], forDocument: walletRef)
                     }
