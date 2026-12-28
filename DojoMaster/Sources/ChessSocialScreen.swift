@@ -56,6 +56,7 @@ struct ChessSocialScreen:View {
     @State private var status="Sign in to play rated global chess and add friends."
     @State private var searching=false
     @State private var activeMatch:ChessMatchData?
+    @AppStorage("learny.chess.rating") private var adaptiveRating=1000
     var body:some View {
         NavigationStack {
             ZStack { Backdrop();ScrollView {
@@ -64,6 +65,7 @@ struct ChessSocialScreen:View {
                         HStack { Image(systemName:"crown.fill").foregroundStyle(.red);Text("CHESS ARENA").font(.caption.bold()).tracking(1.8).foregroundStyle(.red) }
                         Text("Play the world.").font(.largeTitle.bold())
                         Text("Rated 1v1 matches, friends and global rankings.").foregroundStyle(.secondary)
+                        NavigationLink { AdaptiveChessTrainingScreen() } label: { Label("ELO-adaptive lessons",systemImage:"brain.head.profile").font(.subheadline.bold()).frame(maxWidth:.infinity).padding(12).background(.red.opacity(0.10),in:RoundedRectangle(cornerRadius:12)) }.buttonStyle(.plain).foregroundStyle(.red)
                         HStack(spacing:12) {
                             metric("ELO","\(rating?.rating ?? 1000)")
                             metric("WINS","\(rating?.wins ?? 0)")
@@ -100,6 +102,7 @@ struct ChessSocialScreen:View {
     private func metric(_ label:String,_ value:String)->some View { VStack(alignment:.leading,spacing:4){Text(label).font(.caption2.bold()).foregroundStyle(.secondary);Text(value).font(.title2.bold().monospacedDigit())}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.7),in:RoundedRectangle(cornerRadius:12)) }
     private func loadData() async {
         rating=await DojoAPI.request("/chess/rating")
+        if let current=rating?.rating { adaptiveRating=current }
         friends=(await DojoAPI.request("/friends") as FriendsResponse?)?.friends ?? []
         requests=(await DojoAPI.request("/friends/requests") as FriendRequestsResponse?)?.requests ?? []
         friendStreaks=(await DojoAPI.request("/friends/streaks") as FriendStreaksResponse?)?.streaks ?? []
