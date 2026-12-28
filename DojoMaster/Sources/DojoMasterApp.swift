@@ -59,7 +59,7 @@ struct AcademyTabs: View {
         TabView {
             HomeScreen().tabItem { Label("Home",systemImage:"house.fill") }
             LearnScreen().tabItem { Label("Learn",systemImage:"figure.martial.arts") }
-            VideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
+            ExpandedVideoScreen().tabItem { Label("Videos",systemImage:"play.rectangle.fill") }
             StatsScreen().tabItem { Label("Progress",systemImage:"chart.bar.fill") }
             ProfileScreen().tabItem { Label("Profile",systemImage:"person.crop.circle.fill") }
         }.tint(.orange)
@@ -88,7 +88,7 @@ struct HomeScreen: View {
                 HStack { metric("⚡","\(store.xp)","XP"); metric("🔥","\(store.streak)","Streak"); metric("🥋","\(store.completed.count)","Lessons") }
                 VStack(alignment:.leading,spacing:8) { Text("Your academy").font(.title2.bold()); ProgressView(value:Double(store.completed.count),total:105).tint(.orange); Text("Keep learning a little every day.").font(.caption).foregroundStyle(.secondary) }.padding(16).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:18))
                 Text("Continue learning").font(.title2.bold())
-                ForEach(Curriculum.courses.prefix(3)) { c in NavigationLink { CourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
+                ForEach(Curriculum.courses.prefix(3)) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:progress(c)) }.buttonStyle(.plain) }
                 NavigationLink("Explore all seven martial arts") { LearnScreen() }.buttonStyle(.borderedProminent).tint(.orange)
             }.padding()
         } } }.toolbar(.hidden,for:.navigationBar) }
@@ -97,9 +97,9 @@ struct HomeScreen: View {
 }
 struct LearnScreen: View {
     @EnvironmentObject var store:AcademyStore
-    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { CourseScreen(course:c) } label: { CourseTile(course:c,progress:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
+    var body: some View { NavigationStack { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) { Text("Choose your path").font(.largeTitle.bold()); Text("Seven disciplines. Three training levels. Learn safely with qualified coaching.").foregroundStyle(.secondary); ForEach(Curriculum.courses) { c in NavigationLink { ExpandedCourseScreen(course:c) } label: { CourseTile(course:c,progress:Double(c.chapters.filter{store.completed.contains(c.id+"."+ $0)}.count)/Double(c.chapters.count)) }.buttonStyle(.plain) } }.padding() } } }.toolbar(.hidden,for:.navigationBar) }
 }
-struct CourseScreen: View {
+struct LegacyCourseScreen: View {
     @EnvironmentObject var store:AcademyStore
     let course:Course
     var body: some View { ZStack { Backdrop(); ScrollView { VStack(alignment:.leading,spacing:14) {

@@ -11,6 +11,8 @@ targets:
     type: application
     platform: iOS
     sources: [Sources]
+    resources:
+      - path: Resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.dojomaster
