@@ -99,6 +99,7 @@ struct ChessSocialScreen:View {
         }.task { await loadData() }
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
+    private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
     private func metric(_ label:String,_ value:String)->some View { VStack(alignment:.leading,spacing:4){Text(label).font(.caption2.bold()).foregroundStyle(.secondary);Text(value).font(.title2.bold().monospacedDigit())}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.7),in:RoundedRectangle(cornerRadius:12)) }
     private func loadData() async {
         rating=await DojoAPI.request("/chess/rating")
@@ -112,7 +113,7 @@ struct ChessSocialScreen:View {
         guard !friendEmail.isEmpty else{return}
         struct Result:Decodable{let id:String;let status:String}
         let result:Result?=await DojoAPI.request("/friends/request",method:"POST",body:["email":friendEmail])
-        status=result == nil ? "Could not send friend request. Check the email and try again.":"Friend request sent."
+        status=result == nil ? localized("Could not send friend request. Check the email and try again.","Kunde inte skicka vänförfrågan. Kontrollera e-postadressen och försök igen.") : localized("Friend request sent.","Vänförfrågan skickad.")
         friendEmail=""
         await loadData()
     }
@@ -123,7 +124,7 @@ struct ChessSocialScreen:View {
     }
     private func findMatch() async {
         searching=true
-        status="Searching worldwide for a player close to your ELO…"
+        status=localized("Searching worldwide for a player close to your ELO…","Söker globalt efter en spelare med liknande ELO…")
         for _ in 0..<60 {
             let result:ChessQueueResponse?=await DojoAPI.request("/chess/queue",method:"POST",body:[:])
             if let result,result.status=="matched",let match=result.match {
@@ -140,17 +141,17 @@ struct ChessSocialScreen:View {
                 let waited=result.waitSeconds ?? 0
                 status="Searching globally within ±\(range) ELO · waiting \(waited)s. The range expands gradually to find a fair match."
             } else {
-                status="Connecting to global matchmaking…"
+                status=localized("Connecting to global matchmaking…","Ansluter till global matchmaking…")
             }
             try? await Task.sleep(for:.seconds(2))
         }
         searching=false
-        status="No close opponent found yet. Try again or keep your rating range open a little longer."
+        status=localized("No close opponent found yet. Try again or keep your rating range open a little longer.","Hittade ingen motståndare med liknande ELO ännu. Försök igen eller vänta lite längre.")
     }
     private func cancelQueue() async {
         struct Result:Decodable{let status:String}
         let _:Result?=await DojoAPI.request("/chess/queue",method:"DELETE")
-        searching=false;status="Matchmaking cancelled."
+        searching=false;status=localized("Matchmaking cancelled.","Matchsökningen avbröts.")
     }
 }
 
