@@ -52,6 +52,7 @@ enum Curriculum {
         UserDefaults.standard.set(Array(ids),forKey:"dojo.selectedCourses")
         hasCompletedOnboarding = true
         UserDefaults.standard.set(true,forKey:"dojo.onboardingComplete")
+        Task { struct ProfileSync:Decodable {}; let _:ProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["courseIds":Array(ids)]) }
     }
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
@@ -395,11 +396,17 @@ private struct AchievementRow: View {
 }
 struct ProfileScreen: View {
     @EnvironmentObject var store:AcademyStore
+    @State private var avatarURL=""
     @State private var showingAuth=false
     @State private var editingCourses=false
     var body: some View { NavigationStack { ZStack { Backdrop(); Form {
         Section { Label(store.learner,systemImage:"person.crop.circle.fill").font(.title2); Text(store.email.isEmpty ? "Local learner profile":store.email).font(.caption).foregroundStyle(.secondary) }
         Section("Account") { Text("Status: \(store.accountStatus)"); Button("Sign in / Register"){showingAuth=true}.foregroundStyle(.red) }
+        Section("Profile avatar") {
+            TextField("Avatar image URL",text:$avatarURL).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
+            Button("Save avatar") { Task { struct ProfileSync:Decodable {}; let _:ProfileSync? = await DojoAPI.request("/profile",method:"PUT",body:["avatarUrl":avatarURL]) } }.foregroundStyle(.red)
+            Text("Use a public HTTPS image URL. It appears on your searchable learner profile.").font(.caption).foregroundStyle(.secondary)
+        }
         Section("App language") {
             Picker("Language",selection:Binding(get:{store.appLanguage},set:{store.setAppLanguage($0)})) {
                 Text("English").tag("en")
