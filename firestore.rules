@@ -46,6 +46,13 @@ service cloud.firestore {
       }
       match /{subcollection}/{document=**} { allow read, write: if false; }
     }
+    match /emailLookup/{emailHash} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['userId'])
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if false;
+    }
     match /publicProfiles/{userId} {
       allow read: if signedIn();
       allow create, update: if owns(userId)
@@ -185,7 +192,7 @@ service cloud.firestore {
         && request.resource.data.targetId != request.auth.uid
         && request.resource.data.targetName is string
         && request.resource.data.targetName.size() <= 80
-        && request.resource.data.reason == 'profile_report'
+        && request.resource.data.reason in ['harassment','spam','impersonation','other']
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
       allow read, update, delete: if false;
