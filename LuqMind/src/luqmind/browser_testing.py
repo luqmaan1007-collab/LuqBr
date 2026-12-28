@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import secrets
@@ -68,6 +69,6 @@ def run_browser_test(root, target="index.html", timeout=120):
         if screenshot.is_file() and screenshot.stat().st_size <= 8_000_000:
             artifact_id = secrets.token_hex(16)
             shutil.copyfile(screenshot, asset_directory() / (artifact_id + ".png"))
-            result["screenshot"] = {"filename": "luqmind-test-screenshot.png", "download": "/v1/artifacts/" + artifact_id + "/luqmind-test-screenshot.png"}
+            result["screenshot"] = {"filename": "luqmind-test-screenshot.png", "download": "/v1/artifacts/" + artifact_id + "/luqmind-test-screenshot.png", "preview_data_url": "data:image/png;base64," + base64.b64encode(screenshot.read_bytes()).decode("ascii")}
         result.update({"executed": True, "runtime": "isolated-playwright-docker", "network": "disabled", "workspace_read_only": True})
         return result
