@@ -39,7 +39,7 @@ struct CourseChoiceCard:View {
     var body:some View {
         Button(action:action){
             VStack(alignment:.leading,spacing:10) {
-                HStack { Image(systemName:course.icon).font(.system(size:27,weight:.semibold)).foregroundStyle(course.tint); Spacer(); Image(systemName:isSelected ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(isSelected ? .red:.secondary) }
+                HStack { StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true); Spacer(); Image(systemName:isSelected ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(isSelected ? .red:.secondary) }
                 Text(course.title).font(.headline).multilineTextAlignment(.leading).foregroundStyle(Color.primary)
                 Text(course.summary).font(.caption).multilineTextAlignment(.leading).foregroundStyle(.secondary).lineLimit(3)
             }.padding(14).frame(maxWidth:.infinity,minHeight:140,alignment:.leading)
@@ -63,7 +63,7 @@ struct CourseSelectionSheet:View {
                             if selected.contains(course.id){selected.remove(course.id)}else{selected.insert(course.id)}
                         } label:{
                             HStack(spacing:13) {
-                                Image(systemName:course.icon).font(.title2).foregroundStyle(course.tint).frame(width:38)
+                                StickmanCourseArt(courseID:course.id,tint:course.tint,compact:true)
                                 VStack(alignment:.leading,spacing:3){Text(course.title).font(.headline).foregroundStyle(Color.primary);Text(course.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)}
                                 Spacer()
                                 Image(systemName:selected.contains(course.id) ? "checkmark.circle.fill":"circle").font(.title2).foregroundStyle(selected.contains(course.id) ? .red:.secondary)
