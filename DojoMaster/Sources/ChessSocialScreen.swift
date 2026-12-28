@@ -44,7 +44,6 @@ struct ChessSocialScreen:View {
     @State private var friendStreaks:[FriendStreak]=[]
     @State private var requests:[FriendRequestData]=[]
     @State private var leaderboard:[PlayerData]=[]
-    @State private var friendEmail=""
     @State private var status="Sign in to play rated global chess and add friends."
     @State private var searching=false
     @State private var activeMatch:ChessMatchData?
@@ -80,7 +79,7 @@ struct ChessSocialScreen:View {
                     }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(.red.opacity(0.16),lineWidth:1))
                     VStack(alignment:.leading,spacing:10) {
                         Text("Friends").font(.title2.bold())
-                        HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
+                        Text("Search for a username below and tap Add friend to send a request.").font(.footnote).foregroundStyle(.secondary)
                         ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
                         ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);VStack(alignment:.leading,spacing:2){Text(f.name);Text(f.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button { Task { await sendJewels(to:f,amount:10) } } label: { Label("Gift 10 💎",systemImage:"gift.fill") }.font(.caption).buttonStyle(.bordered).tint(.pink);Button { Task { await sendJewels(to:f,amount:100) } } label: { Label("Streak help 100 💎",systemImage:"flame.fill") }.font(.caption).buttonStyle(.bordered).tint(.orange);Button { Task { await sendChessInvite(to:f) } } label: { Label(localized("Invite","Bjud in"),systemImage:"paperplane.fill") }.labelStyle(.iconOnly).buttonStyle(.bordered).tint(.red).disabled(true) }}
                         if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
@@ -93,7 +92,7 @@ struct ChessSocialScreen:View {
                     VStack(alignment:.leading,spacing:12) {
                         Text(localized("Followers & following","Följare och följer")).font(.title2.bold())
                         HStack {
-                            TextField(localized("Search by username or email","Sök efter användarnamn eller e-post"),text:$followQuery)
+                            TextField(localized("Search by username","Sök efter användarnamn"),text:$followQuery)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                                 .padding(12).background(.white,in:RoundedRectangle(cornerRadius:12))
                                 .onChange(of:followQuery) { _, value in Task { await searchUsers(value) } }
@@ -218,14 +217,6 @@ struct ChessSocialScreen:View {
         let result:WalletGiftResponse?=await DojoAPI.request("/wallet/gift",method:"POST",body:["friendId":friend.id,"amount":amount])
         if let result { store.jewels=result.senderBalance;UserDefaults.standard.set(result.senderBalance,forKey:"learny.jewels");status="Sent \(amount) jewels to "+friend.name+"." }
         else { status="Could not send jewels. Check your wallet balance and online connection." }
-    }
-    private func addFriend() async {
-        guard !friendEmail.isEmpty else{return}
-        struct Result:Decodable{let id:String;let status:String}
-        let result:Result?=await DojoAPI.request("/friends/request",method:"POST",body:["email":friendEmail])
-        status=result == nil ? localized("Could not send friend request. Check the email and try again.","Kunde inte skicka vänförfrågan. Kontrollera e-postadressen och försök igen.") : localized("Friend request sent.","Vänförfrågan skickad.")
-        friendEmail=""
-        await loadData()
     }
     private func accept(_ request:FriendRequestData) async {
         struct Result:Decodable{let accepted:Bool}
