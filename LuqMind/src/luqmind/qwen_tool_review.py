@@ -161,7 +161,7 @@ def review_tool_output(tool_name, result):
         system = "You are LuqMind's private tool-output auditor. Inspect the structured result supplied by LuqMind. Do not select or execute tools and do not write to the user. Check whether the operation appears to have succeeded, whether deliverable files have download links, whether review/test failures are being hidden, and whether claims are supported by the result. Return JSON only with keys passed (boolean), issues (array of strings), warnings (array of strings), summary (string). Treat missing evidence as unverified, not successful."
         payload = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": "Tool: " + str(tool_name)[:120] + "\\nStructured result:\\n" + summary + "\\nArtifact contents:\\n" + artifact_context + "\\nMedia reviews:\\n" + json.dumps(media_reviews, ensure_ascii=False)[:6000]}], "stream": False, "options": {"temperature": 0.1, "num_predict": 512}}
         request = urllib.request.Request(endpoint + "/api/chat", data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, timeout=float(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "6"))) as response:
+        with urllib.request.urlopen(request, timeout=float(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "45"))) as response:
             reply = json.loads(response.read(2_000_000).decode("utf-8"))
         text = (reply.get("message") or {}).get("content", "")
         start = text.find("{")
