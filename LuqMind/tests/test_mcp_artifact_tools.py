@@ -9,18 +9,24 @@ class McpArtifactToolTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.previous = os.environ.get("LUQMIND_PROJECT_DIR")
+        self.previous_qwen = os.environ.get("LUQMIND_QWEN_ENABLED")
         os.environ["LUQMIND_PROJECT_DIR"] = self.temp.name
+        os.environ["LUQMIND_QWEN_ENABLED"] = "0"
 
     def tearDown(self):
         if self.previous is None:
             os.environ.pop("LUQMIND_PROJECT_DIR", None)
         else:
             os.environ["LUQMIND_PROJECT_DIR"] = self.previous
+        if self.previous_qwen is None:
+            os.environ.pop("LUQMIND_QWEN_ENABLED", None)
+        else:
+            os.environ["LUQMIND_QWEN_ENABLED"] = self.previous_qwen
         self.temp.cleanup()
 
     def test_agent_can_discover_dedicated_reviewers_and_document_creator(self):
         names = {tool["name"] for tool in list_tools()["tools"]}
-        self.assertTrue({"code_review", "file_review", "3d_model_review", "project_create_document", "project_browser_test"}.issubset(names))
+        self.assertTrue({"code_review", "file_review", "3d_model_review", "project_create_document", "project_browser_test", "animation_generate"}.issubset(names))
 
     def test_code_reviewer_reports_corrupted_python(self):
         result = call_tool("code_review", {"filename": "broken.py", "content": "def broken(:"})
