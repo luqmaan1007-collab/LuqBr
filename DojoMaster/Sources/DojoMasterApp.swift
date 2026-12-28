@@ -100,6 +100,7 @@ enum Curriculum {
     func scheduleStreakReminder() {
         UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound,.badge]) { granted,_ in
             guard granted else { return }
+            DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
             let center=UNUserNotificationCenter.current()
             center.removePendingNotificationRequests(withIdentifiers:["learny.streak.reminder"])
             let today=Calendar.current.startOfDay(for:Date())
@@ -667,6 +668,8 @@ struct AuthenticationSheet: View {
             }
             await MainActor.run {
                 store.setAccount(name:displayName,email:result.user.email ?? email)
+                store.syncPushToken()
+                store.syncWallet()
                 store.accountStatus=legacySessionReady ? "Firebase account · online chess ready" : "Firebase account · online chess not connected"
                 dismiss()
             }
