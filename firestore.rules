@@ -131,6 +131,7 @@ service cloud.firestore {
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.recipientId is string
         && request.resource.data.recipientId != request.auth.uid
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.recipientId))
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
       allow read: if signedIn() && request.auth.uid in [resource.data.senderId,resource.data.recipientId];
@@ -169,6 +170,7 @@ service cloud.firestore {
         && request.resource.data.followerId == request.auth.uid
         && request.resource.data.followedId is string
         && request.resource.data.followedId != request.auth.uid
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.followedId))
         && request.resource.data.createdAt == request.time;
       allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
       allow update: if false;
