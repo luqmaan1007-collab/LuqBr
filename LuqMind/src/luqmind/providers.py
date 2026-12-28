@@ -36,8 +36,8 @@ def analyze_image(image_b64, mime_type="image/png", prompt="Describe this image 
     endpoint, key, model = _config("vision")
     if not model:
         raise ProviderUnavailable("Set LUQMIND_VISION_MODEL.")
-    if not isinstance(image_b64, str) or len(image_b64) > 12_000_000:
-        raise ValueError("Image must be base64 text smaller than 9 MB.")
+    if not isinstance(image_b64, str) or len(image_b64) > 34_000_000:
+        raise ValueError("Image must be base64 text smaller than 25 MB.")
     payload = {"model": model, "messages": [{"role": "user", "content": [{"type": "text", "text": str(prompt)[:4000]}, {"type": "image_url", "image_url": {"url": "data:" + mime_type + ";base64," + image_b64}}]}], "max_tokens": 700}
     result = _post(endpoint.rstrip("/") + "/chat/completions", key, payload)
     return {"text": result.get("choices", [{}])[0].get("message", {}).get("content", ""), "provider_response_id": result.get("id"), "model": model}
