@@ -141,7 +141,6 @@ enum SparkBackend {
             case ("POST", "/friends/request"):
                 var targetId = body?["userId"] as? String ?? ""
                 if targetId.isEmpty, let email = body?["email"] as? String {
-                    let matches = try await db.collection("users").whereField("email", isEqualTo: email.lowercased()).limit(to: 1).getDocuments()
                     let digest = SHA256.hash(data: Data(email.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
                     let lookup = try await db.collection("emailLookup").document(digest).getDocument()
                     targetId = lookup.data()?["userId"] as? String ?? ""
