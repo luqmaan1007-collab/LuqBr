@@ -19,7 +19,7 @@ Curriculum and local lesson completion are bundled. Backend account/progress end
 The Video Training tab searches Wikimedia Commons using its public MediaWiki Action API. It does not require an API key. Results are filtered to video media with recognised CC BY, CC BY-SA, CC0 or public-domain licensing metadata. Each result links to its Commons file page and licence details; check the source page for the full attribution terms before reuse. This is a search-and-watch link to Commons, not a hosted DojoMaster video mirror.
 
 The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a red-and-white palette with SwiftUI material cards, progress, XP, streaks and lesson hearts.
-\n\n## Current feature notes\n\nThe first-launch screen offers login/register and offline guest entry. JWT login uses the existing backend only when an `API_BASE_URL` build setting points to a deployed HTTPS API; no public backend host is currently configured in this repository. Chess and language starter lessons share the lesson progress and XP system. Online chess matchmaking, Trystero peer-to-peer gameplay, server-rated ELO, friend requests, and friend streak syncing still require the multiplayer backend and client integration; they are not represented as working features yet.\n
+\n\n## Current feature notes\n\nThe first-launch screen offers login/register and offline guest entry. JWT login uses the existing backend only when an `API_BASE_URL` build setting points to a deployed HTTPS API; no public backend host is currently configured in this repository. Chess and language starter lessons share the lesson progress and XP system. Online chess matchmaking, friend requests, follower relationships, searchable learner profiles, chess invitations, notifications and friend streak syncing are integrated with the Node/PostgreSQL backend. They require the shared public backend to be deployed and `DOJOMASTER_API_URL` configured.\n
 
 ## Chess Arena and social learning
 
@@ -86,3 +86,17 @@ The social screen separates accepted friends from followers. Search accounts by 
 ## Deploy the shared global backend
 
 A Render Blueprint is provided in the repository-root render.yaml. In Render, use New → Blueprint, connect luqmaan1007-collab/LuqBr, and select feat/dojomaster-ios. It provisions the Node API and a persistent PostgreSQL database. The database plan is paid; review Render's current price before deploying. Once provisioned, copy the API's HTTPS URL into GitHub Actions secret DOJOMASTER_API_URL, then rerun the iOS workflow. See DojoMaster/backend/README.md.
+
+## Learner profiles and social notifications
+
+Search learners by display name or email. Search results show an avatar when one is set, selected course titles, follower totals and friend totals. Learners can follow/unfollow or send a friend request directly from a result. Selected courses sync to the backend profile; users can set an avatar URL in Profile or use their Firebase profile photo when one exists.
+
+The PostgreSQL backend stores follower edges and an inbox for friend requests, new followers and chess invitations. The app asks for iOS notification permission, polls the inbox while open, and displays local alerts for newly received items. Chess invitations from accepted friends can be accepted or declined in the Notifications area. Background push delivery is not configured yet; it requires Apple Push Notification service credentials and a push provider.
+
+The backend schema is applied at server startup and adds the profile fields and notification table automatically.
+
+## Camera technique coach
+
+The Coach tab requests camera permission and uses Apple Vision body-pose detection to give basic stance and guard feedback. It checks whether LiDAR-capable hardware is present, but the current pose analysis uses Vision on all supported iPhones; LiDAR depth fusion is not implemented. Camera analysis is a basic training aid and cannot reliably judge every technique, strike, joint angle or safety issue.
+
+Wikimedia Commons results open in an in-app WKWebView HTML5 video player. The app uses the direct media URL returned by Commons; this avoids trying to load a raw MP4/WebM file as an iframe document.
