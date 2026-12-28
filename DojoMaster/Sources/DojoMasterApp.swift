@@ -155,7 +155,10 @@ enum Curriculum {
         UserDefaults.standard.set(lastStudyDate,forKey:"learny.lastStudyDate")
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(energy,forKey:"learny.energy")
-        Task { let _:ProgressSyncResult? = await DojoAPI.request("/progress/complete",method:"POST",body:["lessonId":id]) }
+        Task {
+            let result:ProgressSyncResult? = await DojoAPI.request("/progress/complete",method:"POST",body:["lessonId":id])
+            if let balance=result?.walletBalance { await MainActor.run { jewels=balance;UserDefaults.standard.set(balance,forKey:"learny.jewels") } }
+        }
         UserDefaults.standard.set(xp,forKey:"dojo.xp")
         UserDefaults.standard.set(jewels,forKey:"learny.jewels")
         UserDefaults.standard.set(Array(completed),forKey:"dojo.completed")
@@ -164,6 +167,14 @@ enum Curriculum {
         if let user = Auth.auth().currentUser {
             let payload:[String:Any] = ["lessonId":id,"completedAt":FieldValue.serverTimestamp()]
             Firestore.firestore().collection("users").document(user.uid).collection("completedLessons").document(id).setData(payload) { _ in }
+        }
+    }
+    func syncWallet() {
+        Task {
+            struct WalletResponse:Decodable { let balance:Int }
+            if let wallet:WalletResponse=await DojoAPI.request("/wallet") {
+                await MainActor.run { jewels=wallet.balance;UserDefaults.standard.set(wallet.balance,forKey:"learny.jewels") }
+            }
         }
     }
     func markVideoWatched(_ id:String) { watchedVideos.insert(id); UserDefaults.standard.set(Array(watchedVideos),forKey:"learny.watchedVideos") }
@@ -215,6 +226,7 @@ struct AcademyTabs: View {
         }
         .onAppear {
             store.checkStreakStatus()
+            store.syncWallet()
             store.scheduleStreakReminder()
             if Auth.auth().currentUser != nil && !UserDefaults.standard.bool(forKey:"dojo.authOnboardingComplete") {
                 store.hasCompletedOnboarding=false
