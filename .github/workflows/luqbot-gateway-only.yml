@@ -68,7 +68,8 @@ jobs:
         working-directory: LuqMind
         run: |
           python -m pip install --upgrade pip
-          python -m pip install .
+          python -m pip install '.[train]'
+          python -c "import torch; print('PyTorch inference runtime ready:', torch.__version__)"
       - name: Restore newest independently trained LuqMind checkpoint
         env:
           GH_TOKEN: ${{ github.token }}
