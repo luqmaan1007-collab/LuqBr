@@ -12,7 +12,7 @@ struct OpenLicensedVideo:Identifiable {
 }
 
 private struct CommonsVideoResponse:Decodable { let query:CommonsVideoQuery? }
-private struct CommonsVideoQuery:Decodable { let pages:[String:CommonsVideoPage]? }
+private struct CommonsVideoQuery:Decodable { let pages:[CommonsVideoPage]? }
 private struct CommonsVideoPage:Decodable { let title:String; let imageinfo:[CommonsVideoInfo]? }
 private struct CommonsVideoInfo:Decodable { let url:String?; let mediatype:String?; let extmetadata:[String:CommonsMetadataValue]? }
 private struct CommonsMetadataValue:Decodable { let value:String? }
