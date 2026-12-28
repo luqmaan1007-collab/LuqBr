@@ -31,7 +31,7 @@ enum DojoAPI {
         return try? JSONDecoder().decode(T.self,from:data)
     }
 }
-struct ProgressSyncResult:Decodable { let completed:Bool;let lesson:ProgressLesson? }
+struct ProgressSyncResult:Decodable { let completed:Bool;let lesson:ProgressLesson?;let walletBalance:Int? }
 struct ProgressLesson:Decodable { let lesson_id:String;let completed_at:String;let xp:Int }
 private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
 private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let searchRange:Int?;let waitSeconds:Int?;let opponentRating:Int?;let ratingDifference:Int?;let match:ChessMatchData?;let yourColor:String? }
