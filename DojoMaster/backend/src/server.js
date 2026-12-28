@@ -59,8 +59,9 @@ app.get("/friends/requests",auth,async(req,res,next)=>{try{
  res.json({requests:r.rows});
 }catch(e){next(e);}});
 app.post("/friends/request",auth,async(req,res,next)=>{try{
- const email=z.string().email().max(254).parse(req.body.email).toLowerCase();
- const found=await pool.query("SELECT id FROM users WHERE email=$1",[email]);
+ const target=req.body.userId?z.string().uuid().parse(req.body.userId):null;
+ const email=target?null:z.string().email().max(254).parse(req.body.email).toLowerCase();
+ const found=target?await pool.query("SELECT id FROM users WHERE id=$1",[target]):await pool.query("SELECT id FROM users WHERE email=$1",[email]);
  if(!found.rowCount)return res.status(404).json({error:"No account found for that email"});
  if(found.rows[0].id===req.user.sub)return res.status(400).json({error:"You cannot add yourself"});
  const r=await pool.query("INSERT INTO friend_requests(sender_id,receiver_id) VALUES($1,$2) ON CONFLICT(sender_id,receiver_id) DO UPDATE SET status='pending',updated_at=now() RETURNING id,status",[req.user.sub,found.rows[0].id]);
