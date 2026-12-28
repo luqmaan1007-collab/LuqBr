@@ -105,17 +105,11 @@ struct ChessSocialScreen:View {
                                 if user.is_friend != true && user.friend_request_sent != true { Button(localized("Add friend","Lägg till vän")){Task{await addFriend(user)}}.buttonStyle(.bordered).tint(.red) }
                                 Button(user.is_following == true ? localized("Following","Följer"):localized("Follow","Följ")) { Task { await toggleFollow(user) } }
                                     .buttonStyle(.borderedProminent).tint(user.is_following == true ? .gray:.red)
-                                Button {
-                                    guard let reporter = Auth.auth().currentUser?.uid else { return }
-                                    Firestore.firestore().collection("moderationQueue").addDocument(data: [
-                                        "targetType": "profile",
-                                        "targetId": user.id,
-                                        "targetName": String(user.name.prefix(80)),
-                                        "reason": "profile_report",
-                                        "reporterId": reporter,
-                                        "status": "pending",
-                                        "createdAt": FieldValue.serverTimestamp()
-                                    ])
+                                Menu {
+                                    Button("Harassment or threats") { reportProfile(user, reason: "harassment") }
+                                    Button("Spam or scam") { reportProfile(user, reason: "spam") }
+                                    Button("Impersonation") { reportProfile(user, reason: "impersonation") }
+                                    Button("Other safety concern") { reportProfile(user, reason: "other") }
                                 } label: { Image(systemName: "flag") }
                                     .buttonStyle(.bordered).tint(.secondary)
                                     .disabled(Auth.auth().currentUser == nil)
@@ -158,6 +152,18 @@ struct ChessSocialScreen:View {
         .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
     }
     private func localized(_ english:String,_ swedish:String)->String { store.appLanguage == "sv" ? swedish : english }
+    private func reportProfile(_ user: SocialUserData, reason: String) {
+        guard let reporter = Auth.auth().currentUser?.uid else { return }
+        Firestore.firestore().collection("moderationQueue").addDocument(data: [
+            "targetType": "profile",
+            "targetId": user.id,
+            "targetName": String(user.name.prefix(80)),
+            "reason": reason,
+            "reporterId": reporter,
+            "status": "pending",
+            "createdAt": FieldValue.serverTimestamp()
+        ])
+    }
     private func courseNames(_ ids:[String]?)->String { guard let ids,!ids.isEmpty else{return localized("Learner","Elev")}; return ids.map { id in Curriculum.courses.first(where:{$0.id==id})?.title ?? id.replacingOccurrences(of:"-",with:" ").capitalized }.joined(separator:" · ") }
     private func metric(_ label:String,_ value:String)->some View { VStack(alignment:.leading,spacing:4){Text(label).font(.caption2.bold()).foregroundStyle(.secondary);Text(value).font(.title2.bold().monospacedDigit())}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.7),in:RoundedRectangle(cornerRadius:12)) }
     private func loadData() async {
