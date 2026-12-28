@@ -30,3 +30,27 @@ The backend applies `backend/schema.sql` at startup. Deploy `backend` with the e
 The DojoMaster icon is authored as a hand-coded 32×32 pixel-art SVG (boxing stick figure, chat bubble and chess pawn) and rasterized with nearest-neighbour scaling during the iOS workflow. It is not AI-generated.
 
 CrazyGames is not used as the iOS multiplayer server. Its SDK is a platform integration for games hosted/submitted to CrazyGames; it does not host multiplayer game servers. The native app uses the DojoMaster backend instead.
+
+
+## Firebase setup
+
+Learny now loads its iOS Firebase configuration from `Resources/GoogleService-Info.plist` and uses Firebase Authentication for email/password sign-in. The XcodeGen project includes Firebase Auth and Cloud Firestore.
+
+Before testing account sync:
+
+1. In Firebase Console, open **Authentication → Sign-in method** and enable **Email/Password**.
+2. Create a **Cloud Firestore** database.
+3. From the repository root, publish the included user-scoped rules with `firebase deploy --only firestore:rules` after installing and logging in to the Firebase CLI.
+4. Keep the Firebase project restricted with its security rules. The iOS configuration plist is client configuration, not a service-account credential.
+
+Firestore stores a user's own profile and immutable lesson-completion records. XP and ELO are not trusted as client-authoritative values; secure server-side functions are needed before using them for competitive leaderboards.
+
+## Voice and language learning
+
+Lessons include on-device spoken playback using iOS text-to-speech. The Languages tab includes Swedish, Spanish, French, German, Japanese and Arabic phrase courses. The app language can be switched between English and Swedish in Profile. The current Swedish translation covers the main navigation and common controls; more lesson and screen translations can be added incrementally.
+
+Guided language lessons include phrases and listening practice. A live generative-AI conversation tutor still requires a secured model endpoint and is not enabled yet.
+
+## Chess learning
+
+Chess Academy includes ELO-banded adaptive lesson recommendations. The training rating follows the online rating when available and can be adjusted in the training screen. A full chess-engine opponent with ELO-calibrated live games is not yet included; online matchmaking remains a separate backend feature.
