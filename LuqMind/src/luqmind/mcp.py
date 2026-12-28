@@ -41,7 +41,7 @@ TOOLS = [
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
     {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 8 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
-    {"name":"docker_terminal","description":"Run shell commands inside a resource-limited Docker container with networking disabled, read-only container filesystem, dropped capabilities, and access only to this project workspace.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
+    {"name":"docker_terminal","description":"Run shell commands inside an isolated, network-disabled Docker container with access only to this project workspace. Select Python, Node.js, Rust or Go runtime.","inputSchema":{"type":"object","properties":{"command":{"type":"string"},"runtime":{"type":"string","enum":["python","node","rust","go"]}},"required":["command"]}},
     {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
     {"name":"sound_effect_generate","description":"Generate a short original offline WAV sound effect. Returns a playable audio data URL payload as base64.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"duration":{"type":"number"}},"required":["prompt"]}},
     {"name":"project_create_zip","description":"Create a downloadable ZIP from explicitly supplied supported text files.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"files":{"type":"object","additionalProperties":{"type":"string"}}},"required":["files"]}}
@@ -280,7 +280,11 @@ def call_tool(name, arguments, identity="mcp-default"):
         command = arguments.get("command", "")
         if not isinstance(command, str) or not command.strip() or len(command) > 4000:
             raise ValueError("Docker command must contain 1 to 4000 characters.")
-        image = os.getenv("LUQMIND_DOCKER_IMAGE", "python:3.12-alpine")
+        runtime = str(arguments.get("runtime", "python")).lower()
+        images = {"python": "python:3.12-alpine", "node": "node:22-alpine", "rust": "rust:1.85-alpine", "go": "golang:1.24-alpine"}
+        if runtime not in images:
+            raise ValueError("Choose a supported Docker runtime: python, node, rust or go.")
+        image = os.getenv("LUQMIND_DOCKER_IMAGE" if runtime == "python" else "LUQMIND_" + runtime.upper() + "_DOCKER_IMAGE", images[runtime])
         docker_command = ["docker", "run", "--rm", "--network", "none", "--memory", "512m", "--cpus", "1", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", str(os.getuid()) + ":" + str(os.getgid()), "-v", str(root) + ":/workspace:rw", "-w", "/workspace", image, "sh", "-lc", command]
         try:
             run = subprocess.run(docker_command, capture_output=True, text=True, timeout=120, check=False)
