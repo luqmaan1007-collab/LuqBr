@@ -18,6 +18,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.luqbr.dojomaster
         INFOPLIST_KEY_CFBundleDisplayName: DojoMaster
+        INFOPLIST_KEY_DOJOMASTER_API_URL: $(DOJOMASTER_API_URL)
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
