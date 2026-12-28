@@ -7,6 +7,7 @@ import UserNotifications
 
 private struct LearnyProfileSync: Decodable { let id: String }
 private struct LearnyProfileData: Decodable { let avatar_url: String? }
+struct WalletSpendResponse:Decodable { let balance:Int;let purpose:String;let cost:Int }
 
 final class LearnyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = LearnyNotificationDelegate()
@@ -99,10 +100,11 @@ enum Curriculum {
         UserDefaults.standard.set(energy,forKey:"learny.energy")
     }
     func refillEnergy() {
-        guard jewels >= 20, energy < 25 else { return }
-        jewels -= 20; energy = min(25,energy+5)
-        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
-        UserDefaults.standard.set(energy,forKey:"learny.energy")
+        guard energy < 25 else { return }
+        Task {
+            guard let result:WalletSpendResponse=await DojoAPI.request("/wallet/spend",method:"POST",body:["purpose":"energy_refill"]) else{return}
+            await MainActor.run { jewels=result.balance;energy=min(25,energy+5);UserDefaults.standard.set(jewels,forKey:"learny.jewels");UserDefaults.standard.set(energy,forKey:"learny.energy") }
+        }
     }
     func checkStreakStatus() {
         guard !lastStudyDate.isEmpty,let last=ISO8601DateFormatter().date(from:lastStudyDate) else{return}
@@ -115,15 +117,16 @@ enum Curriculum {
         }
     }
     func restoreStreakWithJewels() {
-        guard jewels >= 100,savedStreakBeforeMiss>0 else { return }
-        jewels -= 100;streak=savedStreakBeforeMiss;savedStreakBeforeMiss=0
-        let todayKey=ISO8601DateFormatter().string(from:Calendar.current.startOfDay(for:Date()))
-        lastStudyDate=todayKey
-        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
-        UserDefaults.standard.set(streak,forKey:"dojo.streak")
-        UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss")
-        UserDefaults.standard.set(lastStudyDate,forKey:"learny.lastStudyDate")
-        UserDefaults.standard.set(todayLessonCount,forKey:"learny.todayLessonCount")
+        guard savedStreakBeforeMiss>0 else { return }
+        Task {
+            guard let result:WalletSpendResponse=await DojoAPI.request("/wallet/spend",method:"POST",body:["purpose":"streak_restore"]) else{return}
+            await MainActor.run {
+                jewels=result.balance;streak=savedStreakBeforeMiss;savedStreakBeforeMiss=0
+                let todayKey=ISO8601DateFormatter().string(from:Calendar.current.startOfDay(for:Date()))
+                lastStudyDate=todayKey
+                UserDefaults.standard.set(jewels,forKey:"learny.jewels");UserDefaults.standard.set(streak,forKey:"dojo.streak");UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss");UserDefaults.standard.set(lastStudyDate,forKey:"learny.lastStudyDate")
+            }
+        }
     }
     func restoreStreakWithLessons() {
         guard todayLessonCount>=3,savedStreakBeforeMiss>0 else { return }
@@ -132,11 +135,14 @@ enum Curriculum {
         UserDefaults.standard.set(savedStreakBeforeMiss,forKey:"learny.savedStreakBeforeMiss")
     }
     func activateDoubleXP() {
-        guard jewels >= 50 else { return }
-        jewels -= 50
-        doubleXPUntil = Date().addingTimeInterval(1800).timeIntervalSince1970
-        UserDefaults.standard.set(jewels,forKey:"learny.jewels")
-        UserDefaults.standard.set(doubleXPUntil,forKey:"learny.doubleXPUntil")
+        Task {
+            guard let result:WalletSpendResponse=await DojoAPI.request("/wallet/spend",method:"POST",body:["purpose":"double_xp"]) else{return}
+            await MainActor.run {
+                jewels=result.balance
+                doubleXPUntil=Date().addingTimeInterval(1800).timeIntervalSince1970
+                UserDefaults.standard.set(jewels,forKey:"learny.jewels");UserDefaults.standard.set(doubleXPUntil,forKey:"learny.doubleXPUntil")
+            }
+        }
     }
     func complete(_ id:String) {
         guard completed.insert(id).inserted else { return }
@@ -556,9 +562,9 @@ struct ProfileScreen: View {
             LabeledContent("Energy",value:"\(store.energy)/25")
             LabeledContent("Jewels",value:"💎 \(store.jewels)")
             LabeledContent("Completed lessons",value:"\(store.completed.count)")
-            Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.jewels<20 || store.energy>=25)
-            Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(store.jewels<50)
-            Button("Restore missed streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.jewels<100 || store.savedStreakBeforeMiss==0)
+            Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.energy>=25)
+            Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(false)
+            Button("Restore missed streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.savedStreakBeforeMiss==0)
             Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.todayLessonCount<3 || store.savedStreakBeforeMiss==0)
         }
         Section("Appearance") {
