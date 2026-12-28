@@ -1,0 +1,187 @@
+import SwiftUI
+import Foundation
+
+private enum DojoAPI {
+    static var base:URL? {
+        guard let raw=Bundle.main.object(forInfoDictionaryKey:"DOJOMASTER_API_URL") as? String else{return nil}
+        return URL(string:raw)
+    }
+    static func request<T:Decodable>(_ path:String,method:String="GET",body:[String:Any]?=nil)->T? async {
+        guard let base,let url=URL(string:path,relativeTo:base),let token=Keychain.read("access") else{return nil}
+        var req=URLRequest(url:url);req.httpMethod=method;req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+        if let body { req.setValue("application/json",forHTTPHeaderField:"Content-Type");req.httpBody=try? JSONSerialization.data(withJSONObject:body) }
+        guard let (data,response)=try? await URLSession.shared.data(for:req),let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{return nil}
+        return try? JSONDecoder().decode(T.self,from:data)
+    }
+}
+private struct ChessRating:Decodable { let rating:Int;let games:Int;let wins:Int;let losses:Int;let draws:Int }
+private struct ChessQueueResponse:Decodable { let status:String;let rating:Int?;let match:ChessMatchData?;let yourColor:String? }
+private struct ChessMatchData:Decodable,Identifiable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove];var created_at:String? }
+private struct ChessMove:Decodable,Identifiable { var id:Int { index };let index:Int;let from:String;let to:String;let san:String;let fen:String;let by:String;let at:String }
+private struct FriendsResponse:Decodable { let friends:[FriendData] }
+private struct FriendData:Decodable,Identifiable { let id:String;let name:String;let email:String }
+private struct FriendRequestsResponse:Decodable { let requests:[FriendRequestData] }
+private struct FriendRequestData:Decodable,Identifiable { let id:String;let sender_id:String;let name:String;let email:String }
+private struct LeaderboardResponse:Decodable { let players:[PlayerData] }
+private struct PlayerData:Decodable,Identifiable { let id:String;let name:String;let rating:Int;let games:Int;let wins:Int }
+
+struct ChessSocialScreen:View {
+    @EnvironmentObject private var store:AcademyStore
+    @State private var rating:ChessRating?
+    @State private var friends:[FriendData]=[]
+    @State private var requests:[FriendRequestData]=[]
+    @State private var leaderboard:[PlayerData]=[]
+    @State private var friendEmail=""
+    @State private var status="Sign in to play rated global chess and add friends."
+    @State private var searching=false
+    @State private var activeMatch:ChessMatchData?
+    var body:some View {
+        NavigationStack {
+            ZStack { Backdrop();ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    VStack(alignment:.leading,spacing:8) {
+                        HStack { Image(systemName:"crown.fill").foregroundStyle(.red);Text("CHESS ARENA").font(.caption.bold()).tracking(1.8).foregroundStyle(.red) }
+                        Text("Play the world.").font(.largeTitle.bold())
+                        Text("Rated 1v1 matches, friends and global rankings.").foregroundStyle(.secondary)
+                        HStack(spacing:12) {
+                            metric("ELO","\(rating?.rating ?? 1000)")
+                            metric("WINS","\(rating?.wins ?? 0)")
+                            metric("GAMES","\(rating?.games ?? 0)")
+                        }
+                        Button { Task { await findMatch() } } label: {
+                            HStack { if searching { ProgressView().tint(.white) };Text(searching ? "Finding opponent…":"Find global match");Spacer();Image(systemName:"globe") }
+                                .font(.headline).foregroundStyle(.white).padding(16).frame(maxWidth:.infinity).background(.red,in:RoundedRectangle(cornerRadius:15))
+                        }.disabled(searching || Keychain.read("access")==nil)
+                        if searching { Button("Cancel matchmaking"){Task{await cancelQueue()}}.font(.footnote.bold()).foregroundStyle(.red) }
+                        Text(status).font(.footnote).foregroundStyle(.secondary)
+                    }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(.red.opacity(0.16),lineWidth:1))
+                    VStack(alignment:.leading,spacing:10) {
+                        Text("Friends").font(.title2.bold())
+                        HStack { TextField("Friend's email address",text:$friendEmail).textInputAutocapitalization(.never).keyboardType(.emailAddress).padding(12).background(.white,in:RoundedRectangle(cornerRadius:12));Button("Add"){Task{await addFriend()}}.buttonStyle(.borderedProminent).tint(.red) }
+                        ForEach(requests){r in HStack { VStack(alignment:.leading){Text(r.name).bold();Text(r.email).font(.caption).foregroundStyle(.secondary)};Spacer();Button("Accept"){Task{await accept(r)}}.buttonStyle(.borderedProminent).tint(.red) }}
+                        ForEach(friends){f in HStack { Image(systemName:"person.crop.circle.fill").foregroundStyle(.red);Text(f.name);Spacer();Text(f.email).font(.caption).foregroundStyle(.secondary) }}
+                        if friends.isEmpty && requests.isEmpty { Text("Add friends to build your training circle.").font(.footnote).foregroundStyle(.secondary) }
+                    }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                    VStack(alignment:.leading,spacing:10) {
+                        Text("Global leaderboard").font(.title2.bold())
+                        ForEach(Array(leaderboard.prefix(20).enumerated()),id:\.element.id){i,p in HStack { Text("#\(i+1)").font(.caption.bold()).foregroundStyle(.secondary).frame(width:30);Text(p.name).font(.subheadline.bold());Spacer();Text("\(p.rating) ELO").font(.subheadline.monospacedDigit()).foregroundStyle(.red) }.padding(10).background(.white.opacity(0.6),in:RoundedRectangle(cornerRadius:10)) }
+                    }.padding(16).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20))
+                }.padding()
+            }}
+        }.task { await loadData() }
+        .sheet(item:$activeMatch){match in ChessMatchScreen(matchID:match.id)}
+    }
+    private func metric(_ label:String,_ value:String)->some View { VStack(alignment:.leading,spacing:4){Text(label).font(.caption2.bold()).foregroundStyle(.secondary);Text(value).font(.title2.bold().monospacedDigit())}.frame(maxWidth:.infinity,alignment:.leading).padding(12).background(.white.opacity(0.7),in:RoundedRectangle(cornerRadius:12)) }
+    private func loadData() async {
+        rating=await DojoAPI.request("/chess/rating")
+        friends=(await DojoAPI.request("/friends") as FriendsResponse?)?.friends ?? []
+        requests=(await DojoAPI.request("/friends/requests") as FriendRequestsResponse?)?.requests ?? []
+        leaderboard=(await DojoAPI.request("/chess/leaderboard") as LeaderboardResponse?)?.players ?? []
+    }
+    private func addFriend() async {
+        guard !friendEmail.isEmpty else{return}
+        struct Result:Decodable{let id:String;let status:String}
+        let result:Result?=await DojoAPI.request("/friends/request",method:"POST",body:["email":friendEmail])
+        status=result == nil ? "Could not send friend request. Check the email and try again.":"Friend request sent."
+        friendEmail=""
+        await loadData()
+    }
+    private func accept(_ request:FriendRequestData) async {
+        struct Result:Decodable{let accepted:Bool}
+        let _:Result?=await DojoAPI.request("/friends/requests/\(request.id)/accept",method:"POST",body:[:])
+        await loadData()
+    }
+    private func findMatch() async {
+        searching=true;status="Searching for an opponent near your rating…"
+        for _ in 0..<45 {
+            let result:ChessQueueResponse?=await DojoAPI.request("/chess/queue",method:"POST",body:[:])
+            if let result,result.status=="matched",let match=result.match {
+                activeMatch=match;status="Opponent found. Good luck!";searching=false;await loadData();return
+            }
+            try? await Task.sleep(for:.seconds(2))
+        }
+        searching=false;status="Still no opponent. Try again in a moment."
+    }
+    private func cancelQueue() async {
+        struct Result:Decodable{let status:String}
+        let _:Result?=await DojoAPI.request("/chess/queue",method:"DELETE")
+        searching=false;status="Matchmaking cancelled."
+    }
+}
+
+private struct ChessMatchResponse:Decodable { let id:String;let white_id:String;let black_id:String;let status:String;let result:String?;let current_fen:String;let moves:[ChessMove] }
+private struct ChessMoveResponse:Decodable { let matchId:String;let fen:String;let moves:[ChessMove];let result:String?;let check:Bool;let checkmate:Bool }
+
+struct ChessMatchScreen:View {
+    let matchID:String
+    @State private var match:ChessMatchResponse?
+    @State private var selected:String?
+    @State private var message="Loading match…"
+    @State private var socket:URLSessionWebSocketTask?
+    private let files=Array("abcdefgh")
+    var body:some View {
+        NavigationStack { ZStack { Backdrop();ScrollView {
+            VStack(spacing:14) {
+                Text("ONLINE CHESS").font(.caption.bold()).tracking(2).foregroundStyle(.red)
+                Text(match?.status=="finished" ? "Match complete":"Your match").font(.largeTitle.bold())
+                if let match {
+                    Text(match.result=="draw" ? "Draw":match.result==nil ? "Live game":(match.result=="white" ? "White wins":"Black wins")).font(.headline)
+                    board(match.current_fen)
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                    VStack(alignment:.leading,spacing:6){Text("Move history").font(.headline);ForEach(Array(match.moves.enumerated()),id:\.offset){i,m in Text("\(i+1). \(m.san)").font(.caption.monospaced()).foregroundStyle(.secondary)}}
+                }
+                Button("Refresh board"){Task{await refresh()}}.buttonStyle(.bordered).tint(.red)
+            }.padding()
+        }} }.navigationTitle("Chess match").navigationBarTitleDisplayMode(.inline)
+        .task { await refresh();connectRealtime() }
+        .onDisappear { socket?.cancel(with:.goingAway,reason:nil) }
+    }
+    private func board(_ fen:String)->some View {
+        let squares=fen.split(separator:" ").first.map(String.init) ?? ""
+        let rows=squares.split(separator:"/")
+        return VStack(spacing:0) {
+            ForEach(0..<8,id:\.self){r in HStack(spacing:0){ForEach(0..<8,id:\.self){f in
+                let square="\(files[f])\(8-r)"
+                let piece=pieceAt(rows:rows,row:r,file:f)
+                Button { Task { await tap(square,piece:piece) } } label: {
+                    ZStack { Rectangle().fill((r+f).isMultiple(of:2) ? Color(red:0.94,green:0.86,blue:0.75):Color(red:0.55,green:0.35,blue:0.26))
+                        if selected==square { Rectangle().stroke(.yellow,lineWidth:4) }
+                        Text(piece).font(.system(size:28)).foregroundStyle(piece.isUppercase ? .white:.black).shadow(color:.black.opacity(0.4),radius:1)
+                    }.frame(maxWidth:.infinity).aspectRatio(1,contentMode:.fit)
+                }.buttonStyle(.plain)
+            }}}
+        }.clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(.red.opacity(0.3),lineWidth:2))
+    }
+    private func pieceAt(rows:[Substring],row:Int,file:Int)->String {
+        guard rows.count==8 else{return ""}
+        var expanded=""
+        for char in rows[row] { if let n=char.wholeNumberValue { expanded += String(repeating:" ",count:n) } else { expanded.append(char) } }
+        guard file<expanded.count else{return ""}
+        let ch=Array(expanded)[file]
+        let map:[Character:String]=["K":"♔","Q":"♕","R":"♖","B":"♗","N":"♘","P":"♙","k":"♚","q":"♛","r":"♜","b":"♝","n":"♞","p":"♟"]
+        return map[ch] ?? ""
+    }
+    private func tap(_ square:String,piece:String) async {
+        guard match?.status=="active" else{return}
+        if selected==nil { if !piece.isEmpty {selected=square};return }
+        guard let from=selected else{return}
+        selected=nil
+        struct MoveResult:Decodable { let matchId:String;let fen:String;let result:String?;let check:Bool;let checkmate:Bool }
+        let result:MoveResult?=await DojoAPI.request("/chess/matches/\(matchID)/move",method:"POST",body:["from":from,"to":square])
+        if result == nil {message="Move rejected. It may be your opponent's turn or the move may be illegal."}
+        else {message=result?.checkmate==true ? "Checkmate!":result?.check==true ? "Check!":"Move sent.";await refresh()}
+    }
+    private func refresh() async {
+        match=await DojoAPI.request("/chess/matches/\(matchID)")
+        if match?.status=="finished" { message=match?.result=="draw" ? "The game ended in a draw.":"The game has ended." }
+    }
+    private func connectRealtime() {
+        guard let base=DojoAPI.base,let token=Keychain.read("access"),var parts=URLComponents(url:base,resolvingAgainstBaseURL:false) else{return}
+        parts.scheme=parts.scheme=="https" ? "wss":"ws";parts.path="/realtime";parts.queryItems=[URLQueryItem(name:"token",value:token)]
+        guard let url=parts.url else{return}
+        socket=URLSession.shared.webSocketTask(with:url);socket?.resume()
+        Task { while let socket {
+            do { let _=try await socket.receive();await refresh() } catch { break }
+        }}
+    }
+}
