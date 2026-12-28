@@ -1,6 +1,6 @@
 # DojoMaster
 ## Curriculum
-Resources/Curriculum.json contains exactly 500 sections and 2,500 lessons, five lessons per section. The seven paths are Kickboxing, Boxing, Brazilian Jiu-Jitsu, Muay Thai, Taekwondo, Karate, and Martial Arts Fundamentals. Every path has beginner, intermediate, and advanced sections. Lessons include guidance, knowledge checks, answer choices, and topic-specific video searches.
+Resources/Curriculum.json contains exactly 500 sections and 2,500 lessons, five lessons per section. The seven martial-arts paths are Kickboxing, Boxing, Brazilian Jiu-Jitsu, Muay Thai, Taekwondo, Karate, and Martial Arts Fundamentals. The app also includes a Chess Academy starter course and beginner courses in Spanish, French, German, Japanese, Arabic, and Swedish. Lessons include guidance, knowledge checks, answer choices, and topic-specific video searches.
 Video links open current YouTube search results rather than fabricated individual URLs. Review instructor qualifications and practise contact techniques only under qualified supervision.
 Validate with: python3 scripts/validate_curriculum.py
 ## iOS build
@@ -19,3 +19,4 @@ Curriculum and local lesson completion are bundled. Backend account/progress end
 The Video Training tab searches Wikimedia Commons using its public MediaWiki Action API. It does not require an API key. Results are filtered to video media with recognised CC BY, CC BY-SA, CC0 or public-domain licensing metadata. Each result links to its Commons file page and licence details; check the source page for the full attribution terms before reuse. This is a search-and-watch link to Commons, not a hosted DojoMaster video mirror.
 
 The iOS build uses the XcodeGen resource source phase for the bundled 2,500-lesson curriculum. The interface uses a red-and-white palette with SwiftUI material cards, progress, XP, streaks and lesson hearts.
+\n\n## Current feature notes\n\nThe first-launch screen offers login/register and offline guest entry. JWT login uses the existing backend only when an `API_BASE_URL` build setting points to a deployed HTTPS API; no public backend host is currently configured in this repository. Chess and language starter lessons share the lesson progress and XP system. Online chess matchmaking, Trystero peer-to-peer gameplay, server-rated ELO, friend requests, and friend streak syncing still require the multiplayer backend and client integration; they are not represented as working features yet.\n
