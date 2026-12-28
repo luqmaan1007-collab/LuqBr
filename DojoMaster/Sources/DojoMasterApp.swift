@@ -574,9 +574,9 @@ struct ProfileScreen: View {
             LabeledContent("Energy",value:"\(store.energy)/25")
             LabeledContent("Jewels",value:"💎 \(store.jewels)")
             LabeledContent("Completed lessons",value:"\(store.completed.count)")
-            Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.energy>=25)
-            Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(false)
-            Button("Restore missed streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.savedStreakBeforeMiss==0)
+            Button("Restore 5 energy · 20 jewels"){store.refillEnergy()}.disabled(store.jewels<20 || store.energy>=25)
+            Button("Activate 2× XP · 30 minutes · 50 jewels"){store.activateDoubleXP()}.disabled(store.jewels<50)
+            Button("Restore missed streak · 100 jewels"){store.restoreStreakWithJewels()}.disabled(store.jewels<100 || store.savedStreakBeforeMiss==0)
             Button("Restore streak by completing 3 lessons"){store.restoreStreakWithLessons()}.disabled(store.todayLessonCount<3 || store.savedStreakBeforeMiss==0)
         }
         Section("Appearance") {
