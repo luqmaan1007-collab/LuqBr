@@ -29,7 +29,7 @@ struct ExpandedCourseScreen:View {
  var body:some View {
   ZStack { Backdrop(); ScrollView {
    VStack(alignment:.leading,spacing:16) {
-    Image(systemName:course.icon).font(.system(size:48)).foregroundStyle(course.tint).frame(maxWidth:.infinity).padding(24).background(course.tint.opacity(0.13),in:RoundedRectangle(cornerRadius:22))
+    StickmanCourseArt(courseID:course.id,tint:course.tint).frame(maxWidth:.infinity).padding(24).background(course.tint.opacity(0.06),in:RoundedRectangle(cornerRadius:22))
     Text(course.title).font(.largeTitle.bold()); Text(course.summary).foregroundStyle(.secondary)
     HStack{Label("\(sections.count) sections",systemImage:"square.stack.3d.up");Spacer();Label("\(done)/\(total) lessons",systemImage:"checkmark.circle")}.font(.caption).foregroundStyle(.secondary)
     ProgressView(value:Double(done),total:Double(max(total,1))).tint(course.tint)
@@ -51,8 +51,8 @@ struct ExpandedCourseScreen:View {
 struct ExpandedLessonScreen:View {
  @EnvironmentObject private var store:AcademyStore
  @Environment(\.dismiss) private var dismiss
- @Environment(\.openURL) private var openURL
  let course:Course; let section:TrainingSection; let lesson:TrainingLesson
+ @StateObject private var lessonVideos=OpenLicensedVideoLibrary()
  @State private var selected=""; @State private var hearts=3; @State private var completed=false; @State private var feedback=""
  private var nextLesson:TrainingLesson? { guard let index=section.lessons.firstIndex(where:{$0.id==lesson.id}),index+1<section.lessons.count else{return nil};return section.lessons[index+1] }
  var body:some View {
@@ -62,7 +62,19 @@ struct ExpandedLessonScreen:View {
     ProgressView(value:Double(section.lessons.firstIndex(where:{$0.id==lesson.id}) ?? 0)+1,total:Double(section.lessons.count)).tint(course.tint)
     Text(section.title).font(.caption).foregroundStyle(.secondary);Text(lesson.title).font(.largeTitle.bold());Text(lesson.description).lineSpacing(5)
     VoiceLessonButton(text:lesson.title+". "+lesson.description+". "+lesson.question,language:LanguagePracticeScreen.voiceCode(for:course.id))
-    Button{let q=lesson.videoQuery.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+q){openURL(u)}}label:{Label("Watch technique training",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).foregroundStyle(.red)
+    VStack(alignment:.leading,spacing:10) {
+     Button { Task { await lessonVideos.search(topic:lesson.videoQuery.isEmpty ? course.title+" training tutorial" : lesson.videoQuery) } } label: {
+      Label(lessonVideos.isLoading ? "Finding in-app videos…" : "Watch videos in app",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))
+     }.buttonStyle(.plain).foregroundStyle(.red).disabled(lessonVideos.isLoading)
+     if lessonVideos.isLoading { ProgressView("Searching Wikimedia Commons…").tint(.red) }
+     if let error=lessonVideos.errorMessage { Text(error).font(.caption).foregroundStyle(.secondary) }
+     ForEach(lessonVideos.videos.prefix(3)) { video in
+      NavigationLink { CommonsVideoPlayer(video:video) } label: {
+       HStack(spacing:10) { Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(.red); VStack(alignment:.leading,spacing:3){Text(video.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(2);Text(video.licenseName).font(.caption).foregroundStyle(.secondary)};Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary) }
+        .padding(11).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
+      }.buttonStyle(.plain)
+     }
+    }
     VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(lesson.question).font(.headline)
      ForEach(lesson.options,id:\.self){option in Button{selected=option;feedback=""}label:{HStack{Text(option).multilineTextAlignment(.leading);Spacer();if selected==option{Image(systemName:"checkmark.circle.fill")}}.padding(13).frame(maxWidth:.infinity,alignment:.leading).background(selected==option ? course.tint.opacity(0.18):Color.white.opacity(0.78),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(selected==option ? course.tint:Color.red.opacity(0.22),lineWidth:selected==option ? 2:1))}.buttonStyle(.plain).disabled(completed || store.completed.contains(lesson.id))}
     }.padding(15).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:17))
