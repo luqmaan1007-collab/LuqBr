@@ -307,7 +307,7 @@ private struct CommonsIframeView:UIViewRepresentable {
         view.isOpaque=false
         view.backgroundColor = .black
         let source=url.absoluteString.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"'",with:"%27")
-        let embeddedVideo="<video controls playsinline webkit-playsinline preload='metadata' style='width:100%;height:100%;object-fit:contain;background:#000'><source src='"+source+"'></video>"
+        let embeddedVideo="<video id='lessonVideo' controls playsinline webkit-playsinline preload='metadata' style='width:100%;height:100%;object-fit:contain;background:#000'><source src='"+source+"'></video><script>const v=document.getElementById('lessonVideo');let sent=false;v.addEventListener('timeupdate',()=>{if(!sent&&v.duration>0&&v.currentTime/v.duration>=0.9){sent=true;try{window.parent.webkit.messageHandlers.videoProgress.postMessage(v.currentTime/v.duration)}catch(e){}}});</script>"
         let quote = "\""
         let iframe = "<iframe title='Wikimedia video player' allow='autoplay; fullscreen; picture-in-picture' style='width:100%;height:100%;border:0;background:#000' srcdoc="+quote+embeddedVideo+quote+"></iframe>"
         let html="<html><head><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#000}</style></head><body>"+iframe+"</body></html>"
