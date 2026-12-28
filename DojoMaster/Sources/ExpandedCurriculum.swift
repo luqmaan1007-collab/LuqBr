@@ -35,7 +35,7 @@ struct ExpandedCourseScreen:View {
     ProgressView(value:Double(done),total:Double(max(total,1))).tint(course.tint)
     ForEach(sections){section in
      VStack(alignment:.leading,spacing:10){
-      HStack{VStack(alignment:.leading,spacing:3){Text(section.title).font(.headline);Text("\(section.level) · 5 lessons").font(.caption).foregroundStyle(.secondary)};Spacer();Text("\(section.lessons.filter{store.completed.contains($0.id)}.count)/5").font(.caption.bold()).foregroundStyle(course.tint)}
+      HStack{VStack(alignment:.leading,spacing:3){Text(section.title).font(.headline);Text("\(section.level) · \(section.lessons.count) lessons").font(.caption).foregroundStyle(.secondary)};Spacer();Text("\(section.lessons.filter{store.completed.contains($0.id)}.count)/\(section.lessons.count)").font(.caption.bold()).foregroundStyle(course.tint)}
       ForEach(section.lessons){lesson in
        NavigationLink{ExpandedLessonScreen(course:course,section:section,lesson:lesson)}label:{
         HStack{Image(systemName:store.completed.contains(lesson.id) ? "checkmark.circle.fill":"play.circle").foregroundStyle(store.completed.contains(lesson.id) ? .green:course.tint);Text(lesson.title).font(.subheadline);Spacer();Image(systemName:"chevron.right").font(.caption).foregroundStyle(.tertiary)}.padding(10).background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:11))
@@ -59,7 +59,7 @@ struct ExpandedLessonScreen:View {
   ZStack{Backdrop();ScrollView{
    VStack(alignment:.leading,spacing:18){
     HStack{Label(section.level,systemImage:"figure.martial.arts").foregroundStyle(course.tint);Spacer();Label("\(hearts)",systemImage:"heart.fill").foregroundStyle(.pink);Text("+25 XP").bold().foregroundStyle(.red)}.font(.caption)
-    ProgressView(value:Double(section.lessons.firstIndex(where:{$0.id==lesson.id}) ?? 0)+1,total:5).tint(course.tint)
+    ProgressView(value:Double(section.lessons.firstIndex(where:{$0.id==lesson.id}) ?? 0)+1,total:Double(section.lessons.count)).tint(course.tint)
     Text(section.title).font(.caption).foregroundStyle(.secondary);Text(lesson.title).font(.largeTitle.bold());Text(lesson.description).lineSpacing(5)
     Button{let q=lesson.videoQuery.addingPercentEncoding(withAllowedCharacters:.urlQueryAllowed) ?? "";if let u=URL(string:"https://commons.wikimedia.org/w/index.php?title=Special:MediaSearch&type=video&search="+q){openURL(u)}}label:{Label("Watch technique training",systemImage:"play.rectangle.fill").font(.headline).frame(maxWidth:.infinity).padding(15).background(.red.opacity(0.16),in:RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).foregroundStyle(.red)
     VStack(alignment:.leading,spacing:12){Text("Knowledge check").font(.title2.bold());Text(lesson.question).font(.headline)
