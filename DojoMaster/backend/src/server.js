@@ -30,7 +30,7 @@ app.post("/auth/refresh",async(req,res,next)=>{const client=await pool.connect()
 app.post("/auth/logout",async(req,res,next)=>{try{const token=req.body?.refreshToken;if(typeof token==="string")await pool.query("UPDATE refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND revoked_at IS NULL",[digest(token)]);res.status(204).end();}catch(e){next(e);}});
 app.get("/me",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT id,name,email,created_at FROM users WHERE id=$1",[req.user.sub]);res.json(r.rows[0]||null);}catch(e){next(e);}});
 app.get("/progress",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT lesson_id,completed_at,xp FROM learning_progress WHERE user_id=$1 ORDER BY completed_at DESC",[req.user.sub]);res.json({lessons:r.rows,totalXP:r.rows.reduce((n,x)=>n+x.xp,0)});}catch(e){next(e);}});
-app.post("/progress/complete",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(160).parse(req.body.lessonId);const r=await pool.query("INSERT INTO learning_progress(user_id,lesson_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING lesson_id,completed_at,xp",[req.user.sub,id]);res.status(r.rowCount?201:200).json({completed:!!r.rowCount,lesson:r.rows[0]||null});}catch(e){next(e);}});
+app.post("/progress/complete",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(160).parse(req.body.lessonId);const r=await pool.query("INSERT INTO learning_progress(user_id,lesson_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING lesson_id,completed_at,xp",[req.user.sub,id]);if(r.rowCount)await pool.query("INSERT INTO daily_activity(user_id,activity_date,xp_earned) VALUES($1,CURRENT_DATE,25) ON CONFLICT(user_id,activity_date) DO UPDATE SET xp_earned=daily_activity.xp_earned+25",[req.user.sub]);res.status(r.rowCount?201:200).json({completed:!!r.rowCount,lesson:r.rows[0]||null});}catch(e){next(e);}});
 app.get("/videos/favorites",auth,async(req,res,next)=>{try{const r=await pool.query("SELECT video_id,saved_at FROM saved_videos WHERE user_id=$1 ORDER BY saved_at DESC",[req.user.sub]);res.json(r.rows);}catch(e){next(e);}});
 app.put("/videos/favorites/:id",auth,async(req,res,next)=>{try{const id=z.string().min(1).max(180).parse(req.params.id);await pool.query("INSERT INTO saved_videos(user_id,video_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[req.user.sub,id]);res.status(204).end();}catch(e){next(e);}});
 app.delete("/videos/favorites/:id",auth,async(req,res,next)=>{try{await pool.query("DELETE FROM saved_videos WHERE user_id=$1 AND video_id=$2",[req.user.sub,req.params.id]);res.status(204).end();}catch(e){next(e);}});
@@ -55,6 +55,22 @@ app.post("/friends/requests/:id/accept",auth,async(req,res,next)=>{try{
  const r=await pool.query("UPDATE friend_requests SET status='accepted',updated_at=now() WHERE id=$1 AND receiver_id=$2 AND status='pending' RETURNING id",[z.string().uuid().parse(req.params.id),req.user.sub]);
  if(!r.rowCount)return res.status(404).json({error:"Friend request not found"});
  res.json({accepted:true});
+}catch(e){next(e);}});
+app.get("/friends/streaks",auth,async(req,res,next)=>{try{
+ const r=await pool.query(`WITH friend_ids AS (
+  SELECT CASE WHEN sender_id=$1 THEN receiver_id ELSE sender_id END AS user_id
+  FROM friend_requests WHERE (sender_id=$1 OR receiver_id=$1) AND status='accepted'
+ ), latest AS (
+  SELECT d.user_id,MAX(d.activity_date) AS last_day FROM daily_activity d JOIN friend_ids f ON f.user_id=d.user_id GROUP BY d.user_id
+ ), ranked AS (
+  SELECT d.user_id,d.activity_date,l.last_day,ROW_NUMBER() OVER(PARTITION BY d.user_id ORDER BY d.activity_date DESC) AS rn
+  FROM daily_activity d JOIN latest l ON l.user_id=d.user_id WHERE d.activity_date>=CURRENT_DATE-60
+ ), streaks AS (
+  SELECT user_id,last_day,COUNT(*) FILTER(WHERE activity_date=last_day-(rn-1)::int) AS streak FROM ranked GROUP BY user_id,last_day
+ )
+ SELECT u.id,u.name,CASE WHEN s.last_day>=CURRENT_DATE-1 THEN s.streak ELSE 0 END AS streak,s.last_day
+ FROM friend_ids f JOIN users u ON u.id=f.user_id LEFT JOIN streaks s ON s.user_id=f.user_id ORDER BY streak DESC,u.name`,[req.user.sub]);
+ res.json({streaks:r.rows});
 }catch(e){next(e);}});
 app.get("/chess/leaderboard",async(_req,res,next)=>{try{
  const r=await pool.query("SELECT u.id,u.name,COALESCE(cr.rating,1000) AS rating,COALESCE(cr.games,0) AS games,COALESCE(cr.wins,0) AS wins FROM users u LEFT JOIN chess_ratings cr ON cr.user_id=u.id ORDER BY rating DESC,games DESC LIMIT 100");
