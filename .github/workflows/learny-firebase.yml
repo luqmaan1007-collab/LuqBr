@@ -46,11 +46,17 @@ jobs:
       - name: Install moderator worker dependency
         working-directory: DojoMaster/backend
         run: npm install
-      - name: Run SafetyBot and SpamBot
+      - name: Run moderator bots and email owner for human review
         working-directory: DojoMaster/backend
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_PROJECT_ID: studio-1878630589-818dd
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          OWNER_REVIEW_EMAIL: luqmaan1007@hotmail.com
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::warning::Set FIREBASE_SERVICE_ACCOUNT to enable scheduled moderator bots."
