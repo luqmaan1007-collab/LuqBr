@@ -33,13 +33,19 @@ def _artifact_paths(result):
             continue
         download = str(entry.get("download", ""))
         parts = download.split("/")
-        if "artifacts" not in parts:
-            continue
         try:
-            index = parts.index("artifacts")
-            artifact_id = parts[index + 1]
-            filename = Path(parts[index + 2]).name
-            path = root / (artifact_id + Path(filename).suffix.lower())
+            if "artifacts" in parts:
+                index = parts.index("artifacts")
+                artifact_id = parts[index + 1]
+                filename = Path(parts[index + 2]).name
+                path = root / (artifact_id + Path(filename).suffix.lower())
+            elif "files" in parts:
+                index = parts.index("files")
+                artifact_id = parts[index + 1]
+                filename = Path(str(entry.get("filename") or "luqmind-project.zip")).name
+                path = root / (artifact_id + ".zip")
+            else:
+                continue
             if len(artifact_id) == 32 and path.is_file():
                 paths.append((filename, path))
         except (ValueError, IndexError):
