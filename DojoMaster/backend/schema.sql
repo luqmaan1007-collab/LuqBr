@@ -1,5 +1,7 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE TABLE IF NOT EXISTS users(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS users(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),name TEXT NOT NULL,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),avatar_url TEXT,course_ids TEXT[] NOT NULL DEFAULT '{}');
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS course_ids TEXT[] NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS refresh_tokens(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash TEXT NOT NULL UNIQUE,expires_at TIMESTAMPTZ NOT NULL,revoked_at TIMESTAMPTZ,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS learning_progress(user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,lesson_id TEXT NOT NULL,completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),xp INTEGER NOT NULL DEFAULT 25,PRIMARY KEY(user_id,lesson_id));
 CREATE TABLE IF NOT EXISTS saved_videos(user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,video_id TEXT NOT NULL,saved_at TIMESTAMPTZ NOT NULL DEFAULT now(),PRIMARY KEY(user_id,video_id));
@@ -72,3 +74,17 @@ CREATE TABLE IF NOT EXISTS chess_invitations(
 );
 CREATE INDEX IF NOT EXISTS chess_invitations_recipient ON chess_invitations(recipient_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS chess_invitations_sender ON chess_invitations(sender_id,status,created_at DESC);
+
+
+CREATE TABLE IF NOT EXISTS user_notifications(
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+ kind TEXT NOT NULL CHECK(kind IN ('friend_request','new_follower','chess_invite')),
+ title TEXT NOT NULL,
+ body TEXT NOT NULL,
+ payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS user_notifications_inbox ON user_notifications(user_id,created_at DESC);
