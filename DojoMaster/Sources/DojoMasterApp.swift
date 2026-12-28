@@ -561,7 +561,7 @@ struct AuthenticationSheet: View {
         Button(registering ? "Create account":"Sign in"){Task{await submit()}}.disabled(email.isEmpty || password.count < 8)
     }.navigationTitle("Learny account").toolbar{ToolbarItem(placement:.topBarTrailing){Button("Close"){dismiss()}}} } }
     private func submit() async {
-        guard FirebaseApp.app() != nil else { message="Firebase setup is missing from this build. You can continue as a guest."; return }
+        guard FirebaseApp.app() != nil else { print("Learny authentication unavailable: Firebase is not configured in this build."); message="Sign-in is temporarily unavailable. Please try again later."; return }
         do {
             let result:AuthDataResult
             if registering {
@@ -586,7 +586,13 @@ struct AuthenticationSheet: View {
                 dismiss()
             }
         } catch {
-            await MainActor.run { message="We couldn't sign you in. Check your details and make sure Email/Password sign-in is enabled in Firebase." }
+            let authError = error as NSError
+            print("Learny authentication failed [\(authError.domain):\(authError.code)]: \(authError.localizedDescription)")
+            await MainActor.run {
+                message = registering
+                    ? "We couldn't create your account. Check your details and try again."
+                    : "We couldn't sign you in. Check your email and password, then try again."
+            }
         }
     }
 }
