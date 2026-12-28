@@ -42,7 +42,7 @@ TOOLS = [
     {"name":"animation_generate","description":"Create an animated scene for games and apps. LuqMind supplies a Blender Python scene script with keyframed motion; this tool runs it in a network-disabled Docker sandbox and exports an animated GLB, rendered MP4 preview, PNG review frame and editable BLEND project. Qwen privately reviews the representative frame. The GLB is intended for compatible game engines and app runtimes.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"scene_script":{"type":"string"},"duration":{"type":"number"},"fps":{"type":"integer"},"name":{"type":"string"}},"required":["prompt","scene_script"]}},
     {"name":"three_d_generate","description":"Generate a 3D asset using the existing local ONNX model stored in the 3d model library. LuqMind discovers the model automatically, runs CPU inference without an external 3D API, validates OBJ geometry, renders a Blender preview in Docker, and requires Qwen-VL visual review against the user's prompt. Returns model files, review screenshots, and a ZIP.","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"},"name":{"type":"string"}},"required":["prompt"]}},
     {"name":"artifact_create_text_file","description":"Create a downloadable UTF-8 file in any supported text/source format after code/file review. HTML files include an isolated preview. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content":{"type":"string"}},"required":["filename","content"]}},
-    {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 8 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
+    {"name":"artifact_create_binary_file","description":"Create a downloadable binary artifact from base64 bytes after file signature and container review. Installer, executable, disk-image, app-package and model-checkpoint formats are blocked; output is limited to 20 MB.","inputSchema":{"type":"object","properties":{"filename":{"type":"string"},"content_base64":{"type":"string"}},"required":["filename","content_base64"]}},
     {"name":"sandbox_exec","description":"Run a restricted workspace command (help, pwd, ls, cat, write, mkdir, rm). It is not a general shell and cannot execute arbitrary programs.","inputSchema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}},
     {"name":"docker_terminal","description":"Run shell commands inside an isolated, network-disabled Docker container with access only to this project workspace. Select Python, Node.js, Rust or Go runtime.","inputSchema":{"type":"object","properties":{"command":{"type":"string"},"runtime":{"type":"string","enum":["python","node","rust","go"]}},"required":["command"]}},
     {"name":"data_analyze_csv","description":"Analyze CSV data supplied by the user. Return row and column counts, missing values, numeric summaries, categorical distributions, sample rows and chart-ready series.","inputSchema":{"type":"object","properties":{"csv_text":{"type":"string"}},"required":["csv_text"]}},
@@ -225,7 +225,7 @@ def call_tool(name, arguments, identity="mcp-default"):
             artifacts.append({"filename": filename, "name": filename, "download": "/v1/artifacts/" + artifact_id + "/" + filename, "format": extension[1:].upper(), "review": review})
             package_files[filename] = raw
         if not artifacts or geometry_count == 0:
-            raise RuntimeError("The provider output contained no reviewed OBJ or GLB geometry asset.")
+            raise RuntimeError("The local ONNX model output contained no reviewed OBJ or GLB geometry asset.")
         package_id = secrets.token_hex(16)
         package_path = asset_root / (package_id + ".zip")
         with zipfile.ZipFile(package_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -248,8 +248,8 @@ def call_tool(name, arguments, identity="mcp-default"):
         if extension in BLOCKED_OUTPUT_EXTENSIONS:
             raise ValueError("This binary output type is blocked by LuqBot's safe artifact policy.")
         raw = base64.b64decode(arguments.get("content_base64", ""), validate=True)
-        if not raw or len(raw) > 8_000_000:
-            raise ValueError("Binary artifact must be between 1 byte and 8 MB.")
+        if not raw or len(raw) > 20_000_000:
+            raise ValueError("Binary artifact must be between 1 byte and 20 MB.")
         review = review_file(filename, raw)
         if not review["passed"]:
             raise ValueError("Generated binary artifact failed file review: " + json.dumps(review["issues"], ensure_ascii=False))
