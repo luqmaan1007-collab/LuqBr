@@ -81,7 +81,7 @@ def _render_preview(filename, model_bytes):
         command = [
             docker, "run", "--rm", "--network", "none", "--memory", "2g", "--cpus", "2",
             "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=256m",
-            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp/.config", "-e", "XDG_CACHE_HOME=/tmp/.cache",
             "-v", str(root) + ":/io:rw", image, "blender", "--background", "--python", "/io/render.py", "--", "/io/" + model.name, "/io/preview.png"
         ]
         run = subprocess.run(command, capture_output=True, text=True, timeout=180, check=False)
