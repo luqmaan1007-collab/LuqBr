@@ -24,7 +24,7 @@ struct EditorView: View {
                 }
                 Divider().frame(height: 26)
                 Button { newProjectSheet = true } label: { Label("New", systemImage: "plus") }
-                Button { model.openProject() } label: { Label("Open", systemImage: "folder") }
+                Button { model.openProject() } label: { Label("Open / Import ZIP", systemImage: "folder") }
                 Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
@@ -175,6 +175,7 @@ struct EditorView: View {
         } message: { Text("Choose a destination folder for your new game.") }
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $mcpSheet) { mcpPanel }
+        .onOpenURL { model.openProject(at: $0) }
     }
 
     private func sidebarButton(_ title: String) -> some View {
@@ -197,7 +198,12 @@ struct EditorView: View {
                 Text("HIERARCHY").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
                 Menu {
-                    Button("3D Mesh") { model.addObject("mesh") }
+                    Button("Cube") { model.addObject("mesh", mesh: "cube") }
+                    Button("Sphere") { model.addObject("mesh", mesh: "sphere") }
+                    Button("Cylinder") { model.addObject("mesh", mesh: "cylinder") }
+                    Button("Cone") { model.addObject("mesh", mesh: "cone") }
+                    Button("Torus") { model.addObject("mesh", mesh: "torus") }
+                    Button("Capsule") { model.addObject("mesh", mesh: "capsule") }
                     Button("Camera") { model.addObject("camera") }
                     Button("Light") { model.addObject("directional_light") }
                     Button("Character") { model.addObject("character") }
@@ -227,7 +233,7 @@ struct EditorView: View {
             HStack {
                 Text("PROJECT FILES").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
-                Button { model.createScript() } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
+                Menu { Button("C++ Source") { model.createScript(language: "cpp") }; Button("C# Source") { model.createScript(language: "cs") } } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
             }
             ScrollView {
                 ForEach(model.files, id: \.self) { path in
