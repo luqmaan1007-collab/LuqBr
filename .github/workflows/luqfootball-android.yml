@@ -62,6 +62,10 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
 
+      - name: Smoke-test match startup and gameplay
+        run: |
+          "$GODOT_BIN" --headless --path LuqFootball-Godot --script res://Tests/smoke_test.gd
+
       - name: Export Android APK
         run: |
           mkdir -p build/android
