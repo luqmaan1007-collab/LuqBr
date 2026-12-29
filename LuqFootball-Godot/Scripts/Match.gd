@@ -511,6 +511,14 @@ func _build_hud() -> void:
     scoreboard.anchor_right = 0.77
     scoreboard.anchor_top = 0.015
     scoreboard.anchor_bottom = 0.125
+    var scoreboard_style := StyleBoxFlat.new()
+    scoreboard_style.bg_color = Color(0.035, 0.055, 0.08, 0.94)
+    scoreboard_style.border_color = Color(0.20, 0.31, 0.39, 0.95)
+    scoreboard_style.set_border_width_all(1)
+    scoreboard_style.set_corner_radius_all(16)
+    scoreboard_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+    scoreboard_style.shadow_size = 12
+    scoreboard.add_theme_stylebox_override("panel", scoreboard_style)
     layer.add_child(scoreboard)
     var score_row := HBoxContainer.new()
     score_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -547,6 +555,12 @@ func _build_hud() -> void:
     clock_panel.anchor_right = 0.91
     clock_panel.anchor_top = 0.025
     clock_panel.anchor_bottom = 0.115
+    var clock_style := StyleBoxFlat.new()
+    clock_style.bg_color = Color(0.08, 0.12, 0.17, 0.96)
+    clock_style.border_color = Color(0.30, 0.76, 0.57, 0.95)
+    clock_style.set_border_width_all(1)
+    clock_style.set_corner_radius_all(14)
+    clock_panel.add_theme_stylebox_override("panel", clock_style)
     layer.add_child(clock_panel)
     var clock := Label.new()
     clock.name = "MatchClock"
@@ -1188,7 +1202,7 @@ func _input(event: InputEvent) -> void:
             joystick_finger = -1
             joystick_vector = Vector2.ZERO
             if is_instance_valid(joystick_knob):
-                joystick_knob.position = Vector2(45, 45)
+                joystick_knob.position = Vector2(50, 50)
     elif event is InputEventScreenDrag and event.index == joystick_finger:
         joystick_vector = ((event.position - joystick_origin) / 55.0).limit_length(1.0)
         if is_instance_valid(joystick_knob):
