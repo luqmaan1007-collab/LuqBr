@@ -40,7 +40,12 @@ case "$TARGET" in
     : "${LINO_EXPORT_OPTIONS_PLIST:?Choose an Xcode ExportOptions.plist.}"
     NAME="$(basename "$XCODE_PROJECT")"
     SCHEME="$(printf '%s' "$NAME" | sed 's/\.[^.]*$//')"
-    xcodebuild -project "$XCODE_PROJECT" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$OUT/$SCHEME.xcarchive" DEVELOPMENT_TEAM="$LINO_TEAM_ID" CODE_SIGN_IDENTITY="$LINO_SIGNING_IDENTITY" -allowProvisioningUpdates archive
+    if [[ "$XCODE_PROJECT" == *.xcworkspace ]]; then
+      XCODE_ARGS=(-workspace "$XCODE_PROJECT")
+    else
+      XCODE_ARGS=(-project "$XCODE_PROJECT")
+    fi
+    xcodebuild "${XCODE_ARGS[@]}" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "$OUT/$SCHEME.xcarchive" DEVELOPMENT_TEAM="$LINO_TEAM_ID" CODE_SIGN_IDENTITY="$LINO_SIGNING_IDENTITY" -allowProvisioningUpdates archive
     xcodebuild -exportArchive -archivePath "$OUT/$SCHEME.xcarchive" -exportPath "$OUT/ipa" -exportOptionsPlist "$LINO_EXPORT_OPTIONS_PLIST" -allowProvisioningUpdates
     IPA="$(find "$OUT/ipa" -name '*.ipa' -print -quit)"
     [[ -n "$IPA" ]] || { echo "Xcode did not produce an IPA." >&2; exit 1; }
