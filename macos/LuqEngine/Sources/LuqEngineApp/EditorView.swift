@@ -19,7 +19,7 @@ struct EditorView: View {
             HStack(spacing: 10) {
                 Image(systemName: "cube.transparent").font(.title2).foregroundStyle(.cyan)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("LuqEngine").font(.headline)
+                    Text("Lino").font(.headline)
                     Text(model.projectName).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
                 Divider().frame(height: 26)
@@ -58,6 +58,7 @@ struct EditorView: View {
                         tabButton("Viewport")
                         tabButton("Code")
                         tabButton("Game Design")
+                        tabButton("Help")
                         Spacer()
                         Text(model.selectedFile ?? "Main Scene").font(.caption2).foregroundStyle(.secondary).padding(.trailing, 12)
                     }.background(.quaternary.opacity(0.35))
@@ -67,7 +68,7 @@ struct EditorView: View {
                             HStack {
                                 Label("SCENE VIEW", systemImage: "view.3d").font(.caption.bold()).foregroundStyle(.secondary)
                                 Spacer()
-                                Text("METAL • PBR PREVIEW").font(.caption2).foregroundStyle(.secondary)
+                                Text("LINO • 3D EDITOR").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
                                 PlayableSceneViewport(projectURL: model.projectURL, playing: model.playing)
@@ -97,7 +98,7 @@ struct EditorView: View {
                             TextEditor(text: $model.editorText).font(.system(size: 12, design: .monospaced))
                                 .scrollContentBackground(.hidden).padding(6)
                         }
-                    } else {
+                    } else if tab == "Game Design" {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("GAME DESIGN").font(.headline)
                             Text("Describe the core loop, player abilities, levels, enemies, progression, UI, audio and platforms. Your MCP-connected AI can turn this brief into game systems.")
@@ -105,7 +106,9 @@ struct EditorView: View {
                             TextEditor(text: $model.gameBrief).font(.system(size: 12))
                             Button("Save game design") { model.saveBrief() }.buttonStyle(.borderedProminent)
                             Spacer()
-                        }.padding(14)
+                        } .padding(14)
+                    } else {
+                        ScrollView { VStack(alignment: .leading, spacing: 12) { Text("Lino Editor Help").font(.title.bold()); Text("Create a project with New. Every project contains project.lino, the package manifest and identifier. Open a project folder or import a ZIP. Use Scene to add cameras, lights, characters and procedural 3D primitives. Drag the viewport gizmo or edit Position, Rotation and Scale in Inspector. Use Files to edit C++ (.cpp/.h/.hpp) and C# (.cs/.csproj) source. Build compiles CMake C++ or .NET projects. Export creates platform packages when the required platform toolchain and signing credentials are installed. Use AI / MCP to connect Claude or ChatGPT to the engine workspace."); Text("Supported source languages").font(.headline); Text("C++20 through CMake and C# through the .NET SDK. The editor provides syntax-coloured plain text editing; language services and debugging are not yet integrated."); Text("3D model creation").font(.headline); Text("Scene → Create 3D Model adds editable built-in primitives. Import glTF/GLB assets into Assets/Imported; complete glTF material/animation conversion remains in development."); Text("Export requirements").font(.headline); Text("DMG requires macOS. EXE requires Windows or a configured MinGW cross toolchain. APK requires Android SDK/NDK and a Gradle Android project. IPA requires Xcode signing and provisioning."); }.frame(maxWidth: .infinity, alignment: .leading).padding(20) }
                     }
                 }
                 if showInspector {
@@ -214,6 +217,7 @@ struct EditorView: View {
             Divider().padding(.vertical, 4)
             Button { model.createScene() } label: { Label("New Scene", systemImage: "plus.rectangle") }
             Button { model.importAssets() } label: { Label("Import Assets…", systemImage: "square.and.arrow.down") }
+            Button { model.addObject("mesh") } label: { Label("Create 3D Model", systemImage: "cube.transparent") }
             Spacer()
         }.padding(10)
     }
@@ -256,7 +260,7 @@ struct EditorView: View {
     private func icon(for path: String) -> String {
         switch URL(fileURLWithPath: path).pathExtension.lowercased() {
         case "luqscene": return "square.3.layers.3d"
-        case "swift","cpp","h","hpp","gd","lua": return "chevron.left.forwardslash.chevron.right"
+        case "swift","cpp","h","hpp","cs","csproj","gd","lua": return "chevron.left.forwardslash.chevron.right"
         case "glb","gltf","obj","fbx": return "cube"
         case "png","jpg","jpeg","webp": return "photo"
         case "wav","ogg","mp3": return "waveform"
@@ -287,7 +291,7 @@ struct EditorView: View {
     private var mcpPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("AI Game Developer", systemImage: "sparkles").font(.title2.bold())
-            Text("Connect ChatGPT or Claude through LuqEngine MCP. The connected assistant can inspect your project, create scenes, write and patch scripts, scaffold game systems and run supported builds.")
+            Text("Connect ChatGPT or Claude through Lino MCP. The connected assistant can inspect your project, create scenes, write and patch scripts, scaffold game systems and run supported builds.")
                 .font(.caption).foregroundStyle(.secondary)
             Text("Current workspace").font(.caption.bold())
             Text(model.projectURL.path).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
@@ -351,7 +355,7 @@ enum EngineExport: String, CaseIterable, Identifiable {
     }
     var description: String {
         switch self {
-        case .dmg: return "Package the installed LuqEngine macOS application."
+        case .dmg: return "Package the installed Lino macOS application."
         case .apk: return "Build a Gradle Android project with its Android application target."
         case .ipa: return "Archive an Xcode iOS project. Apple signing and provisioning are required."
         case .exe: return "Build a CMake project using a Windows-capable toolchain."
@@ -367,7 +371,7 @@ final class EditorModel: ObservableObject {
     @Published var selectedFile: String?
     @Published var editorText = ""
     @Published var gameBrief = ""
-    @Published var output = "LuqEngine ready. Create or open a project."
+    @Published var output = "Lino ready. Create or open a project."
     @Published var status = "Ready"
     @Published var busy = false
     @Published var playing = false
@@ -384,7 +388,7 @@ final class EditorModel: ObservableObject {
 
     init() {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LuqEngine/Projects/StarterGame", isDirectory: true)
+            .appendingPathComponent("Lino/Projects/StarterGame", isDirectory: true)
         projectURL = base
         do {
             try makeStarter(at: base, name: "StarterGame")
@@ -402,11 +406,11 @@ final class EditorModel: ObservableObject {
     }
 
     func makeStarter(at url: URL, name: String) throws {
-        if fm.fileExists(atPath: url.appendingPathComponent("\(name).luqproject").path) { return }
+        if fm.fileExists(atPath: url.appendingPathComponent("\(name).lino-project").path) { return }
         for folder in ["Scenes","Scripts","Assets/Imported","Materials","Build"] {
             try fm.createDirectory(at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
-        let manifest: [String: Any] = ["format":"luqproject","version":1,"name":name,"engine":"LuqEngine",
+        let manifest: [String: Any] = ["format":"lino-project","version":1,"name":name,"engine":"Lino",
             "rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true],
             "gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60]]
         let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Main","objects":[
@@ -415,13 +419,13 @@ final class EditorModel: ObservableObject {
             ["id":"ground","name":"Ground","type":"mesh","mesh":"builtin:plane"],
             ["id":"player","name":"Player","type":"character","controller":"Scripts/PlayerController.cpp","position":[0,1,0]],
             ["id":"objective","name":"First Objective","type":"trigger","position":[0,0.5,-5]]]]
-        try writeJSON(manifest, url.appendingPathComponent("\(name).luqproject"))
+        try writeJSON(manifest, url.appendingPathComponent("\(name).lino-project"))
         try writeJSON(scene, url.appendingPathComponent("Scenes/Main.luqscene"))
         let cpp = "#include <algorithm>\nnamespace game {\nstruct PlayerInput { float x; float z; bool jump; };\nstruct PlayerState { float x=0,y=0,z=0,vy=0; bool grounded=true; };\nvoid update(PlayerState& p,const PlayerInput& i,float dt){p.x+=i.x*4.5f*dt;p.z+=i.z*4.5f*dt;if(i.jump&&p.grounded){p.vy=5;p.grounded=false;}p.vy-=9.81f*dt;p.y+=p.vy*dt;if(p.y<0){p.y=0;p.vy=0;p.grounded=true;}}\n}\n"
         try cpp.write(to: url.appendingPathComponent("Scripts/PlayerController.cpp"), atomically: true, encoding: .utf8)
         let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\n"
         try cmake.write(to: url.appendingPathComponent("CMakeLists.txt"), atomically: true, encoding: .utf8)
-        try "# " + name + "\n\nLuqEngine game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try "# " + name + "\n\nLino game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         try "# Asset licences\n\nRecord source, author and licence for imported assets.\n".write(to: url.appendingPathComponent("ASSET_LICENSES.md"), atomically: true, encoding: .utf8)
         try "# Game design\n\n## Core loop\n\n## Controls\n\n## Levels\n\n## Enemies\n\n## Progression\n\n## UI and audio\n".write(to: url.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
     }
@@ -453,13 +457,13 @@ final class EditorModel: ObservableObject {
 
     func openProject() {
         let panel = NSOpenPanel()
-        panel.title = "Open LuqEngine project"
+        panel.title = "Open Lino project"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         guard let entries = try? fm.contentsOfDirectory(atPath: folder.path),
-              entries.contains(where: { $0.hasSuffix(".luqproject") }) else {
-            log("The selected folder does not contain a .luqproject file.")
+              entries.contains(where: { $0.hasSuffix(".lino-project") }) else {
+            log("The selected folder does not contain a .lino-project file.")
             return
         }
         projectURL = folder
