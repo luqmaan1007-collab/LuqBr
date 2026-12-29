@@ -7,6 +7,8 @@ Native Unreal Engine 5 C++ mobile football game foundation for Android and iOS.
 - Unreal project/module and game/editor targets.
 - Replicated physics ball actor. Ball impulses and resets are server-authoritative.
 - Replicated authoritative match clock in the game mode.
+- Runtime-generated 3D pitch, goal frames, stands, ball, player start, and a basic AI opponent.
+- Third-person elevated gameplay camera and primitive 3D player figures. These are temporary engine primitives, not final realistic character models.
 - Mobile platform targets declared in the project descriptor.
 
 This is an early foundation, not a finished football game. It does not yet include player locomotion, teams, animation assets, touch UI, AI, matchmaking, accounts, or a production backend. No APK or IPA is claimed until an actual Unreal build succeeds.
@@ -46,7 +48,7 @@ Set runner labels as documented in the workflow files. Android packaging additio
 - `UFootballPlayerCard`: data asset schema for fictional player cards and football attributes.
 - `UFootballSquadSave`: local save-game data structure for club, formation, starting lineup, substitutes and earned coins.
 
-The default virtual joystick is enabled. The character exposes `MoveFromTouch`, `SetSprinting`, `PassBall`, `ShootBall` and `Tackle` for a future UMG touch-control widget. The gameplay still needs authored player/stadium meshes, animations, a playable map, a configured GameMode pawn class, and UI assets before it can be launched as a complete match.
+The default virtual joystick is enabled. A player can move with the configured axis mappings; touch buttons for pass/shoot/tackle still need a UMG widget. The arena is generated at runtime from Unreal's basic meshes, so it is a blockout stadium rather than a finished realistic stadium. The character exposes `MoveFromTouch`, `SetSprinting`, `PassBall`, `ShootBall` and `Tackle` for a future UMG touch-control widget. The gameplay still needs authored player/stadium meshes, animations, a playable map, a configured GameMode pawn class, and UI assets before it can be launched as a complete match.
 
 ## Current technical limitations
 
