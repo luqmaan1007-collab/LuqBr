@@ -71,8 +71,7 @@ func _limb_pivot(label: String, pos: Vector3, skin: StandardMaterial3D, jersey: 
     pivot.add_child(upper)
     var forearm := _capsule("Forearm", 0.085, 0.38, skin, Vector3(0, -0.57, 0))
     pivot.add_child(forearm)
-    var hand := _sphere("Hand", Vector3(0, -0.78, 0.015), Vector3(0.085, 0.11, 0.07), skin)
-    pivot.add_child(hand)
+    _sphere("Hand", Vector3(0, -0.78, 0.015), Vector3(0.085, 0.11, 0.07), skin, pivot)
     return pivot
 
 func _leg_pivot(label: String, pos: Vector3, shorts: StandardMaterial3D, socks: StandardMaterial3D, boots: StandardMaterial3D) -> Node3D:
@@ -81,14 +80,13 @@ func _leg_pivot(label: String, pos: Vector3, shorts: StandardMaterial3D, socks: 
     pivot.position = pos
     var thigh := _capsule("Thigh", 0.145, 0.5, shorts, Vector3(0, -0.24, 0))
     pivot.add_child(thigh)
-    var knee := _sphere("Knee", Vector3(0, -0.47, 0), Vector3(0.12, 0.12, 0.12), shorts)
-    pivot.add_child(knee)
+    _sphere("Knee", Vector3(0, -0.47, 0), Vector3(0.12, 0.12, 0.12), shorts, pivot)
     var shin := _capsule("Sock", 0.105, 0.5, socks, Vector3(0, -0.72, 0))
     pivot.add_child(shin)
     var boot := _box("Boot", Vector3(0, -0.99, 0.095), Vector3(0.19, 0.13, 0.36), boots)
     pivot.add_child(boot)
     for i in range(3):
-        _sphere("Stud", Vector3(-0.055 + i * 0.055, -1.06, 0.18), Vector3(0.022, 0.018, 0.022), _mat(Color(0.6, 0.62, 0.65)))
+        _sphere("Stud", Vector3(-0.055 + i * 0.055, -1.06, 0.18), Vector3(0.022, 0.018, 0.022), _mat(Color(0.6, 0.62, 0.65)), pivot)
     return pivot
 
 func _capsule(label: String, radius: float, height: float, material: Material, pos: Vector3) -> MeshInstance3D:
@@ -102,7 +100,7 @@ func _capsule(label: String, radius: float, height: float, material: Material, p
     mesh.material_override = material
     return mesh
 
-func _sphere(label: String, pos: Vector3, scale_value: Vector3, material: Material) -> MeshInstance3D:
+func _sphere(label: String, pos: Vector3, scale_value: Vector3, material: Material, parent: Node3D = null) -> MeshInstance3D:
     var mesh := MeshInstance3D.new()
     mesh.name = label
     var shape := SphereMesh.new()
@@ -112,10 +110,11 @@ func _sphere(label: String, pos: Vector3, scale_value: Vector3, material: Materi
     mesh.position = pos
     mesh.scale = scale_value
     mesh.material_override = material
-    visual_root.add_child(mesh)
+    var target := visual_root if parent == null else parent
+    target.add_child(mesh)
     return mesh
 
-func _box(label: String, pos: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+func _box(label: String, pos: Vector3, size: Vector3, material: Material, parent: Node3D = null) -> MeshInstance3D:
     var mesh := MeshInstance3D.new()
     mesh.name = label
     var shape := BoxMesh.new()
@@ -123,6 +122,8 @@ func _box(label: String, pos: Vector3, size: Vector3, material: Material) -> Mes
     mesh.mesh = shape
     mesh.position = pos
     mesh.material_override = material
+    var target := visual_root if parent == null else parent
+    target.add_child(mesh)
     return mesh
 
 func _mat(color: Color, roughness := 0.8) -> StandardMaterial3D:
