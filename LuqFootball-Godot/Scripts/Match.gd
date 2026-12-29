@@ -206,7 +206,7 @@ func _build_world() -> void:
 
     ball = RigidBody3D.new()
     ball.name = "Football"
-    ball.position = Vector3(0, 1.2, 0)
+    ball.position = Vector3(0, 0.13, 0)
     ball.mass = 0.43
     ball.linear_damp = 0.12
     ball.angular_damp = 0.08
@@ -218,14 +218,14 @@ func _build_world() -> void:
     else:
         var ball_mesh := MeshInstance3D.new()
         var sphere := SphereMesh.new()
-        sphere.radius = 0.36
-        sphere.height = 0.72
+        sphere.radius = 0.12
+        sphere.height = 0.24
         ball_mesh.mesh = sphere
         ball_mesh.material_override = _material(Color.WHITE)
         ball.add_child(ball_mesh)
     var ball_shape := CollisionShape3D.new()
     var sphere_shape := SphereShape3D.new()
-    sphere_shape.radius = 0.36
+    sphere_shape.radius = 0.12
     ball_shape.shape = sphere_shape
     ball.add_child(ball_shape)
     add_child(ball)
@@ -530,11 +530,22 @@ func _check_goal() -> void:
         _commentate("What a finish! The home side finds the net!")
         _show_match_event("GOAL!  " + home_team_name)
         _reset_positions()
+        _begin_kickoff(2.5)
     elif ball.global_position.x < -53:
         away_score += 1
         _commentate("Goal for the away team! Brilliant football!")
         _show_match_event("GOAL!  " + away_team_name)
         _reset_positions()
+        _begin_kickoff(2.5)
+
+func _begin_kickoff(seconds: float) -> void:
+    kickoff_active = true
+    kickoff_countdown = seconds
+    if is_instance_valid(ball):
+        ball.freeze = true
+    if is_instance_valid(match_event_banner):
+        match_event_banner.text = "KICK OFF  •  " + str(ceili(seconds))
+        match_event_banner.visible = true
 
 func _show_match_event(message: String) -> void:
     if not is_instance_valid(match_event_banner):
@@ -1077,22 +1088,8 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
 
 
 func _start_quick_match() -> void:
-    var prepared: bool = await _ensure_world_ready()
-    if not prepared:
-        return
-    matchmaking_active = true
-    matchmaking_elapsed = 0.0
-    if is_instance_valid(menu_layer):
-        menu_layer.visible = false
-    if is_instance_valid(hud_layer):
-        hud_layer.visible = true
-    if is_instance_valid(matchmaking_banner):
-        matchmaking_banner.visible = true
-        matchmaking_banner.text = "SEARCHING FOR ONLINE OPPONENT  •  00:00"
-    if is_instance_valid(ball):
-        ball.freeze = true
-    match_running = false
-    _commentate("Searching for your next opponent.")
+    matchmaking_active = false
+    await _start_match()
 
 func _create_lan_host_code() -> String:
     for address in IP.get_local_addresses():
