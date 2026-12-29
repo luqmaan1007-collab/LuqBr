@@ -91,7 +91,7 @@ func runTask(_ task:String) throws -> String {
 }
 func createGame(_ raw:String) throws -> String {
     let name=safeName(raw,"NewGame")
-    let gameRoot=root.appendingPathComponent(name,isDirectory:true)
+    let gameRoot=try resolve(name,missing:true)
     let project:[String:Any]=["format":"luqproject","version":1,"name":name,"engine":"LuqEngine","rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true,"environmentLighting":true],"gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60,"input":"action-map"]]
     let scene:[String:Any]=["format":"luqscene","version":1,"name":"Main","objects":[
         ["id":"camera-main","name":"Main Camera","type":"camera","position":[0,2.2,6],"target":[0,1,0]],
@@ -129,9 +129,10 @@ func createGame(_ raw:String) throws -> String {
     return "Created \(name)/ with a LuqEngine descriptor, starter scene, player controller source, game design checklist, asset folder and licence register. Continue by implementing game systems with read_file/write_file/apply_patch, then validate with run_task."
 }
 func writeGameFile(_ folder:URL,_ path:String,_ content:String) throws {
-    let url=folder.appendingPathComponent(path)
-    try fm.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
-    try content.data(using:.utf8)?.write(to:url,options:.atomic)
+    let folderPath=folder.standardizedFileURL.path
+    guard folderPath.hasPrefix(rootPrefix) else { throw NSError(domain:"LuqEngineMCP",code:19,userInfo:[NSLocalizedDescriptionKey:"Game folder escapes the workspace."]) }
+    let relative=String(folderPath.dropFirst(rootPrefix.count)) + "/" + path
+    try writeFile(relative,content)
 }
 
 let tools:[[String:Any]]=[
