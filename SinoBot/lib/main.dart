@@ -111,11 +111,25 @@ class _SinoBotAppState extends State<SinoBotApp> {
 
 
   Future<AiReply> executeAgentPrompt({required String prompt, required SinoAgent agent}) async {
-    if (mcpTools.isEmpty) {
+    final availableTools = <McpTool>[...mcpTools];
+    if (await oauth.connected('google')) {
+      availableTools.addAll([
+        const McpTool(serverId: 'google', name: 'gmail_search', description: 'Search Gmail messages by Gmail query.', inputSchema: {'type': 'object', 'properties': {'query': {'type': 'string'}}}),
+        const McpTool(serverId: 'google', name: 'calendar_events', description: 'List upcoming Google Calendar events.', inputSchema: {'type': 'object', 'properties': {'limit': {'type': 'integer'}}}),
+        const McpTool(serverId: 'google', name: 'gmail_send', description: 'Send an email using the connected Gmail account.', inputSchema: {'type': 'object', 'properties': {'to': {'type': 'string'}, 'subject': {'type': 'string'}, 'body': {'type': 'string'}}, 'required': ['to', 'subject', 'body']}),
+      ]);
+    }
+    if (await oauth.connected('github')) {
+      availableTools.addAll([
+        const McpTool(serverId: 'github', name: 'github_repositories', description: 'List repositories available to the connected GitHub account.', inputSchema: {'type': 'object', 'properties': {}}),
+        const McpTool(serverId: 'github', name: 'github_create_issue', description: 'Create a GitHub issue in a repository.', inputSchema: {'type': 'object', 'properties': {'repository': {'type': 'string'}, 'title': {'type': 'string'}, 'body': {'type': 'string'}}, 'required': ['repository', 'title']}),
+      ]);
+    }
+    if (availableTools.isEmpty) {
       return router.reply(prompt: prompt, agentName: agent.name, instructions: agent.instructions,
         ollamaEndpoint: ollama, geminiApiKey: geminiKey);
     }
-    final toolDescriptions = mcpTools.map((t) => {
+    final toolDescriptions = availableTools.map((t) => {
       'serverId': t.serverId, 'name': t.name, 'description': t.description, 'inputSchema': t.inputSchema,
     }).toList();
     var conversation = prompt;
@@ -154,7 +168,7 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
         final arguments = item['arguments'] is Map<String, dynamic>
           ? item['arguments'] as Map<String, dynamic> : <String, dynamic>{};
         McpTool? selectedTool;
-        for (final tool in mcpTools) {
+        for (final tool in availableTools) {
           if (tool.serverId == serverId && tool.name == toolName) { selectedTool = tool; break; }
         }
         McpServerConfig? selectedServer;
@@ -163,13 +177,13 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
         }
         final toolForCall = selectedTool;
         final serverForCall = selectedServer;
-        if (toolForCall == null || serverForCall == null) {
+        if (toolForCall == null || (serverForCall == null && serverId != 'google' && serverId != 'github')) {
           results.add('Tool $toolName was not available.'); continue;
         }
         final approved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
           backgroundColor: panel, title: const Text('Agent requests a tool action'),
           content: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('${serverForCall.name} · ${toolForCall.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('${serverForCall?.name ?? serverId} · ${toolForCall.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Text(toolForCall.description),
             const SizedBox(height: 8),
@@ -184,7 +198,22 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
           continue;
         }
         try {
-          final result = await mcp.callTool(serverForCall, toolName, arguments);
+          dynamic result;
+          if (serverId == 'google' && toolName == 'gmail_search') {
+            result = await providerTools.gmailMessages(query: arguments['query']?.toString() ?? 'in:anywhere');
+          } else if (serverId == 'google' && toolName == 'calendar_events') {
+            result = await providerTools.calendarEvents(limit: (arguments['limit'] as num?)?.toInt() ?? 10);
+          } else if (serverId == 'google' && toolName == 'gmail_send') {
+            result = await providerTools.sendGmail(to: arguments['to']?.toString() ?? '',
+              subject: arguments['subject']?.toString() ?? '', body: arguments['body']?.toString() ?? '');
+          } else if (serverId == 'github' && toolName == 'github_repositories') {
+            result = await providerTools.githubRepositories();
+          } else if (serverId == 'github' && toolName == 'github_create_issue') {
+            result = await providerTools.createGitHubIssue(repository: arguments['repository']?.toString() ?? '',
+              title: arguments['title']?.toString() ?? '', body: arguments['body']?.toString() ?? '');
+          } else {
+            result = await mcp.callTool(serverForCall!, toolName, arguments);
+          }
           results.add('Tool $toolName result: ${const JsonEncoder.withIndent('  ').convert(result)}');
         } catch (e) {
           results.add('Tool $toolName failed: $e');
