@@ -188,8 +188,10 @@ func _create_procedural_animations() -> void:
     if player_skeleton == null or player_skeleton.get_bone_count() == 0:
         push_warning("LuqFootball: player.glb contains no Skeleton3D for procedural animation.")
         return
-    var library := animation_player.get_animation_library("")
-    if library == null:
+    var library: AnimationLibrary
+    if animation_player.has_animation_library(""):
+        library = animation_player.get_animation_library("")
+    else:
         library = AnimationLibrary.new()
         animation_player.add_animation_library("", library)
     var idle := _make_procedural_animation("idle", 1.6, "idle")
