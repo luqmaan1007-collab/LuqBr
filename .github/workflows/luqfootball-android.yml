@@ -1,10 +1,10 @@
-name: LuqFootball Unity Android
+name: LuqFootball Godot Android
 
 on:
   push:
     branches: [feat/luqfootball-mobile]
     paths:
-      - "LuqFootball-Unity/**"
+      - "LuqFootball-Godot/**"
       - ".github/workflows/luqfootball-android.yml"
   workflow_dispatch:
 
@@ -12,50 +12,56 @@ permissions:
   contents: read
 
 concurrency:
-  group: luqfootball-unity-android
+  group: luqfootball-godot-android
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: Validate Unity license configuration
-        shell: bash
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
         run: |
-          if [[ -z "${UNITY_LICENSE:-}" ]]; then
-            echo "::error::Add the Unity license file contents as the repository Actions secret UNITY_LICENSE. See LuqFootball-Unity/README.md."
-            exit 1
-          fi
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: Build Android APK
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-        with:
-          projectPath: LuqFootball-Unity
-          unityVersion: auto
-          targetPlatform: Android
-          buildsPath: build
-          buildName: LuqFootball-Android
-
-      - name: Verify APK
+      - name: Install Godot 4.8 and export templates
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p artifacts/android
-          find build -type f -name '*.apk' -exec cp {} artifacts/android/LuqFootball.apk \;
-          test -s artifacts/android/LuqFootball.apk
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.8.stable"
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot" -maxdepth 1 -type f -name 'Godot*' | head -n 1)"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o "$RUNNER_TEMP/godot/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+
+      - name: Import and validate project
+        run: |
+          "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build/android
+          "$GODOT_BIN" --headless --path LuqFootball-Godot --export-debug "Android" "$GITHUB_WORKSPACE/build/android/LuqFootball.apk"
+
+      - name: Verify APK
+        run: test -s build/android/LuqFootball.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LuqFootball-Unity-Android-APK
-          path: artifacts/android/LuqFootball.apk
+          name: LuqFootball-Godot-Android-APK
+          path: build/android/LuqFootball.apk
           if-no-files-found: error
           retention-days: 14
