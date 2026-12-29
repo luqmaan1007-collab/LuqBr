@@ -1,0 +1,34 @@
+name: LuqFootball PS5 package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: [self-hosted, ps5]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate licensed PS5 build environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${UE_ROOT:-}" || { echo "UE_ROOT is required on the licensed PS5 runner"; exit 1; }
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "Unreal RunUAT.sh was not found"; exit 1; }
+          test -f "LuqFootball/LuqFootball.uproject" || { echo "LuqFootball project was not found"; exit 1; }
+          test -d "$UE_ROOT/Engine/Platforms/PS5" || { echo "This Unreal installation has no registered PS5 platform integration"; exit 1; }
+      - name: Build and stage PS5 project
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+            -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
+            -platform=PS5 -clientconfig=Shipping -build -cook -stage -pak -archive \
+            -archivedirectory="$GITHUB_WORKSPACE/PS5-Staged"
+      - name: Upload staged PS5 output
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuqFootball-PS5-staged
+          path: PS5-Staged/
+          if-no-files-found: error
+          retention-days: 7
