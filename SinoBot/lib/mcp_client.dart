@@ -10,11 +10,11 @@ class McpTool {
 }
 
 class McpServerConfig {
-  const McpServerConfig({required this.id, required this.name, required this.endpoint, this.bearerToken = ''});
-  final String id, name, endpoint, bearerToken;
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'endpoint': endpoint, 'bearerToken': ''};
+  const McpServerConfig({required this.id, required this.name, required this.endpoint, this.bearerToken = '', this.oauthClientId = ''});
+  final String id, name, endpoint, bearerToken, oauthClientId;
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'endpoint': endpoint, 'bearerToken': '', 'oauthClientId': oauthClientId};
   factory McpServerConfig.fromJson(Map<String, dynamic> j) => McpServerConfig(
-    id: j['id'], name: j['name'], endpoint: j['endpoint'], bearerToken: j['bearerToken'] ?? '');
+    id: j['id'], name: j['name'], endpoint: j['endpoint'], bearerToken: j['bearerToken'] ?? '', oauthClientId: j['oauthClientId'] ?? '');
 }
 
 class SinoMcpClient {
