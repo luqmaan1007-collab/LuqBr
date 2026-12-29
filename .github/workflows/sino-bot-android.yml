@@ -1,0 +1,37 @@
+name: Sino Bot Android Build
+on:
+  push:
+    branches:
+      - feat/sino-bot-agent-app
+    paths:
+      - "SinoBot/**"
+      - ".github/workflows/sino-bot-android.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android and iOS runners
+        working-directory: SinoBot
+        run: flutter create --platforms=android,ios .
+      - name: Install dependencies
+        working-directory: SinoBot
+        run: flutter pub get
+      - name: Analyze
+        working-directory: SinoBot
+        run: flutter analyze
+      - name: Build Android APK
+        working-directory: SinoBot
+        run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sino-bot-android-apk
+          path: SinoBot/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
