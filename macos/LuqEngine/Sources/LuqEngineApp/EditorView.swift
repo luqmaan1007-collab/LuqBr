@@ -1,6 +1,7 @@
 import AppKit
 import MetalKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 struct EditorView: View {
@@ -680,8 +681,7 @@ final class EditorModel: ObservableObject {
     }
 
     func build() {
-        if fm.fileExists(atPath: projectURL.appendingPathComponent("*.csproj").path) || (try? fm.contentsOfDirectory(atPath: projectURL.path).contains(where: { $0.hasSuffix(".csproj") })) == true {
-            let project = (try? fm.contentsOfDirectory(atPath: projectURL.path).first(where: { $0.hasSuffix(".csproj") })) ?? ""
+        if let project = (try? fm.contentsOfDirectory(atPath: projectURL.path))?.first(where: { $0.hasSuffix(".csproj") }) {
             run(["dotnet", "build", project, "-c", "Debug"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
             run(["bash","-c","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
