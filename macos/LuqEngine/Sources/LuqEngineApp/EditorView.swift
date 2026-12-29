@@ -439,8 +439,10 @@ final class EditorModel: ObservableObject {
         try writeJSON(scene, url.appendingPathComponent("Scenes/Main.luqscene"))
         let cpp = "#include <algorithm>\nnamespace game {\nstruct PlayerInput { float x; float z; bool jump; };\nstruct PlayerState { float x=0,y=0,z=0,vy=0; bool grounded=true; };\nvoid update(PlayerState& p,const PlayerInput& i,float dt){p.x+=i.x*4.5f*dt;p.z+=i.z*4.5f*dt;if(i.jump&&p.grounded){p.vy=5;p.grounded=false;}p.vy-=9.81f*dt;p.y+=p.vy*dt;if(p.y<0){p.y=0;p.vy=0;p.grounded=true;}}\n}\n"
         try cpp.write(to: url.appendingPathComponent("Scripts/PlayerController.cpp"), atomically: true, encoding: .utf8)
-        let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\n"
+        let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\nadd_executable(Game Scripts/LinoGame.cpp)\ntarget_link_libraries(Game PRIVATE " + name + "Logic)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\ntarget_compile_features(Game PRIVATE cxx_std_20)\n"
         try cmake.write(to: url.appendingPathComponent("CMakeLists.txt"), atomically: true, encoding: .utf8)
+        let gameMain = "#include <iostream>\nint main(){std::cout << \"Lino game booted. Add your gameplay loop in Scripts/PlayerController.cpp and connect it to your selected runtime target.\\n\";return 0;}\n"
+        try gameMain.write(to: url.appendingPathComponent("Scripts/LinoGame.cpp"), atomically: true, encoding: .utf8)
         try "# " + name + "\n\nLino game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         try "# Asset licences\n\nRecord source, author and licence for imported assets.\n".write(to: url.appendingPathComponent("ASSET_LICENSES.md"), atomically: true, encoding: .utf8)
         try "# Game design\n\n## Core loop\n\n## Controls\n\n## Levels\n\n## Enemies\n\n## Progression\n\n## UI and audio\n".write(to: url.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
@@ -566,6 +568,10 @@ final class EditorModel: ObservableObject {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let source = language == "cs" ? "namespace LinoGame;\n\npublic sealed class NewScript\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n" : "#include <cstdint>\n\nnamespace lino {\nstruct NewScript {\n    void update(float deltaTime) {\n    }\n};\n}\n"
             try? source.write(to: url, atomically: true, encoding: .utf8)
+            if language == "cs" {
+                let project = "<Project Sdk=\\"Microsoft.NET.Sdk\\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>"
+                try? project.write(to: projectURL.appendingPathComponent("Scripts/LinoScripts.csproj"), atomically: true, encoding: .utf8)
+            }
         }
         refreshFiles()
         openFile(path)
