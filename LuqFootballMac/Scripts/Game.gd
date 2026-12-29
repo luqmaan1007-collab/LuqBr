@@ -189,6 +189,22 @@ func _spawn_player(pos: Vector3, kit: Color, is_home: bool, number: int) -> Char
     player.position = pos
     player.set("kit_color", kit)
     player.set("shirt_number", number)
+    var skin_tones := [
+        Color(0.88, 0.68, 0.51),
+        Color(0.67, 0.43, 0.30),
+        Color(0.46, 0.28, 0.19),
+        Color(0.76, 0.55, 0.38),
+        Color(0.34, 0.21, 0.15)
+    ]
+    var hair_tones := [
+        Color(0.045, 0.025, 0.015),
+        Color(0.14, 0.07, 0.025),
+        Color(0.075, 0.085, 0.095),
+        Color(0.25, 0.12, 0.045)
+    ]
+    player.set("skin_color", skin_tones[(number * 3) % skin_tones.size()])
+    player.set("hair_color", hair_tones[number % hair_tones.size()])
+    player.set("body_scale", 0.96 + float(number % 4) * 0.025)
     player.set("is_user", is_home and number == 3)
     add_child(player)
     return player
