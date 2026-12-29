@@ -161,15 +161,17 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
         for (final server in mcpServers) {
           if (server.id == serverId) { selectedServer = server; break; }
         }
-        if (selectedTool == null || selectedServer == null) {
+        final toolForCall = selectedTool;
+        final serverForCall = selectedServer;
+        if (toolForCall == null || serverForCall == null) {
           results.add('Tool $toolName was not available.'); continue;
         }
         final approved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
           backgroundColor: panel, title: const Text('Agent requests a tool action'),
           content: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('${selectedServer!.name} · ${selectedTool!.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('${serverForCall.name} · ${toolForCall.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(selectedTool.description),
+            Text(toolForCall.description),
             const SizedBox(height: 8),
             SelectableText(const JsonEncoder.withIndent('  ').convert(arguments)),
             const SizedBox(height: 8),
@@ -182,7 +184,7 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
           continue;
         }
         try {
-          final result = await mcp.callTool(selectedServer, toolName, arguments);
+          final result = await mcp.callTool(serverForCall, toolName, arguments);
           results.add('Tool $toolName result: ${const JsonEncoder.withIndent('  ').convert(result)}');
         } catch (e) {
           results.add('Tool $toolName failed: $e');
@@ -217,9 +219,10 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
     try {
       for (final a in agents) {
         status = '${a.name} is working…'; refresh();
-        final r = await router.reply(
-          prompt: 'Team assignment: $task\nComplete your role and provide a concise result.',
-          agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
+        final prior = output.isEmpty ? 'No other agent has contributed yet.' : output.join('\n\n');
+        final r = await executeAgentPrompt(
+          prompt: 'Team assignment: $task\n\nPrior team contributions:\n$prior\n\nBuild on the earlier work and complete your assigned role.',
+          agent: a);
         output.add('## ${a.emoji} ${a.name}\n${r.text}\n\n${r.provider} · ${r.model}');
       }
       messages.add(ChatLine(output.join('\n\n---\n\n'), user: false, source: 'Team run · sequential delegation'));
