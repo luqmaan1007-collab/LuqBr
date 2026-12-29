@@ -343,48 +343,51 @@ class Handler(BaseHTTPRequestHandler):
                 draft = "".join(draft_parts).strip()
             final_answer = draft
             issues = response_issues(latest_prompt, draft)
-            review_status = "skipped_clean"
-            if issues:
-                self._event("agent.stage", {"stage": "reviewing", "label": "Qwen is checking a suspicious reply"})
-                review_messages = [
-                    {"role": "system", "content": "You are Qwen, LuqMind's private text quality reviewer. Inspect the draft carefully for gibberish, corrupted words, broken grammar, wrong language, and failure to answer the user. Return only compact JSON: {\"pass\":true} or {\"pass\":false,\"issues\":[\"brief issue\"],\"notes\":\"brief correction guidance\"}. A fluent answer in the user's language passes. Nonsense words must fail. Preserve factual details and do not invent facts."},
-                    {"role": "user", "content": "User: " + latest_prompt[-1800:] + "\\nDraft: " + draft[-4000:] + "\\nLocal quality flags: " + json.dumps(issues)}
-                ]
-                try:
-                    review_raw = qwen_chat(review_messages, max_tokens=160)
-                    candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
-                    review_start = candidate.find("{")
-                    review_end = candidate.rfind("}")
-                    review = json.loads(candidate[review_start:review_end + 1]) if review_start >= 0 and review_end > review_start else None
-                    if not isinstance(review, dict) or not isinstance(review.get("pass"), bool):
-                        raise ValueError("Qwen returned an invalid review response.")
-                    if review.get("pass") is False:
-                        notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]) or "Rewrite the corrupted reply clearly.")[:2400]
-                        repair_messages = [
-                            {"role": "system", "content": "You are LuqMind. Your previous answer was flagged as potentially corrupted. Write a completely clear, natural, useful answer to the user's request in the user's language. Do not copy malformed words. You alone write the final answer. Do not mention Qwen or the review."},
-                            {"role": "user", "content": "User request: " + latest_prompt[-3000:] + "\\nYour corrupted draft: " + draft[-3000:] + "\\nQuality issues: " + json.dumps(issues) + "\\nPrivate correction guidance: " + notes}
-                        ]
-                        repaired = "".join(self._generate_text(repair_messages, min(token_limit, 192))).strip()
-                        if repaired and not response_issues(latest_prompt, repaired) and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)):
-                            final_answer = repaired
-                            review_status = "repaired"
-                            self._event("assistant.replace", {"content": final_answer})
-                            self._event("agent.review_repaired", {"reviewer": "qwen"})
-                        else:
-                            final_answer = safe_failure(detect_language(latest_prompt))
-                            review_status = "safe_fallback"
-                            self._event("assistant.replace", {"content": final_answer})
-                            self._event("agent.review_passed", {"reviewer": "qwen", "note": "The corrupted draft was withheld because a safe repair could not be verified."})
+            review_status = "unavailable"
+            self._event("agent.stage", {"stage": "reviewing", "label": "Qwen is checking LuqMind's reply"})
+            review_messages = [
+                {"role": "system", "content": "You are Qwen, LuqMind's private text quality reviewer. Inspect the draft carefully for factual errors, gibberish, corrupted words, broken grammar, wrong language, and failure to answer the user. Return only compact JSON: {\"pass\":true} or {\"pass\":false,\"issues\":[\"brief issue\"],\"notes\":\"brief correction guidance\"}. A fluent answer in the user's language passes. Nonsense words must fail. Preserve factual details and do not invent facts."},
+                {"role": "user", "content": "User: " + latest_prompt[-1800:] + "\\nDraft: " + draft[-4000:] + "\\nLocal quality flags: " + json.dumps(issues)}
+            ]
+            try:
+                review_raw = qwen_chat(review_messages, max_tokens=160)
+                candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
+                review_start = candidate.find("{")
+                review_end = candidate.rfind("}")
+                review = json.loads(candidate[review_start:review_end + 1]) if review_start >= 0 and review_end > review_start else None
+                if not isinstance(review, dict) or not isinstance(review.get("pass"), bool):
+                    raise ValueError("Qwen returned an invalid review response.")
+                if review.get("pass") is False:
+                    notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]) or "Rewrite the reply clearly.")[:2400]
+                    repair_messages = [
+                        {"role": "system", "content": "You are LuqMind. Improve your own draft using these private review notes. Write a completely clear, natural, useful answer in the user's language. Do not copy malformed words. You alone write the final answer. Do not mention Qwen or the review."},
+                        {"role": "user", "content": "User request: " + latest_prompt[-3000:] + "\\nYour draft: " + draft[-3000:] + "\\nQuality issues: " + json.dumps(issues) + "\\nPrivate correction guidance: " + notes}
+                    ]
+                    repaired = "".join(self._generate_text(repair_messages, min(token_limit, 192))).strip()
+                    if repaired and not response_issues(latest_prompt, repaired) and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)):
+                        final_answer = repaired
+                        review_status = "repaired"
+                        self._event("assistant.replace", {"content": final_answer})
+                        self._event("agent.review_repaired", {"reviewer": "qwen"})
                     else:
                         final_answer = safe_failure(detect_language(latest_prompt))
-                        review_status = "local_quality_rejected"
+                        review_status = "safe_fallback"
                         self._event("assistant.replace", {"content": final_answer})
-                        self._event("agent.review_passed", {"reviewer": "qwen", "note": "The local quality check rejected the draft despite Qwen's pass."})
-                except Exception as exc:
+                        self._event("agent.review_passed", {"reviewer": "qwen", "note": "The draft was withheld because a safe repair could not be verified."})
+                elif issues:
                     final_answer = safe_failure(detect_language(latest_prompt))
-                    review_status = "safe_fallback"
+                    review_status = "local_quality_rejected"
                     self._event("assistant.replace", {"content": final_answer})
-                    self._event("agent.review_unavailable", {"reviewer": "qwen", "message": str(exc)[:240]})
+                    self._event("agent.review_passed", {"reviewer": "qwen", "note": "The local quality check rejected the draft despite Qwen's pass."})
+                else:
+                    review_status = "passed"
+                    self._event("agent.review_passed", {"reviewer": "qwen"})
+            except Exception as exc:
+                if issues:
+                    final_answer = safe_failure(detect_language(latest_prompt))
+                    self._event("assistant.replace", {"content": final_answer})
+                    review_status = "safe_fallback"
+                self._event("agent.review_unavailable", {"reviewer": "qwen", "message": str(exc)[:240]})
             self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "review_status": review_status, "generated_characters": len(final_answer)})
             self.wfile.write(b"data: [DONE]\\n\\n")
             self.wfile.flush()
