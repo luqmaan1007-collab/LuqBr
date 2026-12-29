@@ -47,7 +47,8 @@ public:
   if(FAILED(device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_COMPUTE,allocator.Get(),nullptr,IID_PPV_ARGS(&list))))return false;list->Close();
   if(FAILED(device->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence))))return false;eventHandle=CreateEvent(nullptr,FALSE,FALSE,nullptr);if(!eventHandle)return false;
   D3D12_ROOT_PARAMETER params[2]{};
-  params[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_UAV;params[0].Descriptor.ShaderRegister=0;params[0].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
+  D3D12_DESCRIPTOR_RANGE range{};range.RangeType=D3D12_DESCRIPTOR_RANGE_TYPE_UAV;range.NumDescriptors=1;range.BaseShaderRegister=0;
+  params[0].ParameterType=D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;params[0].DescriptorTable.NumDescriptorRanges=1;params[0].DescriptorTable.pDescriptorRanges=&range;params[0].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
   params[1].ParameterType=D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;params[1].Constants.ShaderRegister=0;params[1].Constants.Num32BitValues=5;params[1].ShaderVisibility=D3D12_SHADER_VISIBILITY_ALL;
   D3D12_ROOT_SIGNATURE_DESC rd{};rd.NumParameters=2;rd.pParameters=params;rd.Flags=D3D12_ROOT_SIGNATURE_FLAG_NONE;ComPtr<ID3DBlob> serialized,error;
   if(FAILED(D3D12SerializeRootSignature(&rd,D3D_ROOT_SIGNATURE_VERSION_1,&serialized,&error)))return false;
@@ -72,7 +73,10 @@ public:
  }
  bool dispatchClothIntegration(BufferHandle h,std::uint32_t count,float dt,float damping,float gravity,float wind)override{
   auto i=buffers.find(h.value);if(i==buffers.end()||!pipeline||!count||i->second.size<count*sizeof(Particle)||!start())return false;
-  list->SetPipelineState(pipeline.Get());list->SetComputeRootSignature(root.Get());list->SetComputeRootUnorderedAccessView(0,i->second.resource->GetGPUVirtualAddress());Params p{count,dt,damping,gravity,wind};list->SetComputeRoot32BitConstants(1,5,&p,0);list->Dispatch((count+127)/128,1,1);return finish();
+  D3D12_DESCRIPTOR_HEAP_DESC hd{};hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;hd.NumDescriptors=1;hd.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;ComPtr<ID3D12DescriptorHeap> heap;if(FAILED(device->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&heap))))return false;
+  D3D12_UNORDERED_ACCESS_VIEW_DESC ud{};ud.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;ud.Format=DXGI_FORMAT_UNKNOWN;ud.Buffer.NumElements=static_cast<UINT>(i->second.size/sizeof(Particle));ud.Buffer.StructureByteStride=sizeof(Particle);
+  device->CreateUnorderedAccessView(i->second.resource.Get(),nullptr,&ud,heap->GetCPUDescriptorHandleForHeapStart());
+  ID3D12DescriptorHeap* heaps[]={heap.Get()};list->SetDescriptorHeaps(1,heaps);list->SetPipelineState(pipeline.Get());list->SetComputeRootSignature(root.Get());list->SetComputeRootDescriptorTable(0,heap->GetGPUDescriptorHandleForHeapStart());Params p{count,dt,damping,gravity,wind};list->SetComputeRoot32BitConstants(1,5,&p,0);list->Dispatch((count+127)/128,1,1);return finish();
  }
 };
 }
