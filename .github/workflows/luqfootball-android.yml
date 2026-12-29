@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: [self-hosted, Linux, X64, UnrealEngine5, Android]
+    runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f "LuqFootball/LuqFootball.uproject"
-          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to the installed Unreal Engine 5.4 directory."; exit 1; }
+          test -n "${UE_ROOT:-}" || { echo "::error::GitHub-hosted runners do not include Unreal Engine 5.4. Supply an authorized UE 5.4 installation through UE_ROOT or use a runner that has UE installed."; exit 1; }
           test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
           test -n "${ANDROID_HOME:-}" || { echo "::error::ANDROID_HOME is required."; exit 1; }
           test -d "$ANDROID_HOME/platform-tools" || { echo "::error::Android platform-tools missing."; exit 1; }
