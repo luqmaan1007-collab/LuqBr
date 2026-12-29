@@ -1,0 +1,46 @@
+name: LuqFootball Android
+
+on:
+  push:
+    branches: [feat/luqfootball-mobile]
+    paths:
+      - "LuqFootball/**"
+      - ".github/workflows/luqfootball-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqfootball-android
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: [self-hosted, Linux, X64, UnrealEngine5, Android]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Unreal installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "LuqFootball/LuqFootball.uproject"
+          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to an installed Unreal Engine directory on this runner."; exit 1; }
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found under UE_ROOT."; exit 1; }
+          test -n "${ANDROID_HOME:-}" || { echo "::error::ANDROID_HOME is required."; exit 1; }
+      - name: Build and package APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
+            -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
+            -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -archive \
+            -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
+          find artifacts/android -type f -name '*.apk' -print -quit | grep -q . || { echo "::error::Unreal did not produce an APK."; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuqFootball-Android-APK
+          path: artifacts/android/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
