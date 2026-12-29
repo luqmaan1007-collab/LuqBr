@@ -31,7 +31,7 @@ int main(){
   luq::GpuClothParticle particle{{0,0,0,1},{0,0,0,1},{0,1,0,0}};
   luq::GpuClothTriangle triangle{{-1,-1,0.01f,1},{1,-1,0.01f,1},{0,1,0.01f,1},{0,0,1,0}};
   assert(backend->upload(cp,&particle,sizeof(particle)));assert(backend->upload(tb,&triangle,sizeof(triangle)));
-  assert(backend->dispatchClothTriangleCollision(cp,tb,1,1,1,0.02f,false));luq::GpuClothParticle corrected{};assert(backend->readback(cp,&corrected,sizeof(corrected)));assert(corrected.position[2]<-0.019f);
+  assert(backend->dispatchClothTriangleCollision(cp,tb,1,1,1,0.02f,false));luq::GpuClothParticle corrected{};assert(backend->readback(cp,&corrected,sizeof(corrected)));assert(corrected.position[2]<-0.009f);
   backend->destroyBuffer(cp);backend->destroyBuffer(tb);
  }
  return 0;

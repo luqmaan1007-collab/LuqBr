@@ -9,7 +9,7 @@ Portable C++20 runtime foundations for native front ends on macOS, iOS, Android 
 - Spatial-hash cloth self-collision.
 - Cloth collision against spheres, capsules and triangle meshes using closest-point projection.
 - Skeleton hierarchy and animation sampling into final skin matrices.
-- Metal compute integration backend with native device, command queue, buffer upload/readback and cloth integration dispatch.
+- Metal compute backend with native device, command queue, buffer upload/readback, cloth integration, four-influence GPU skinning dispatch, GPU cloth self-collision and GPU triangle-mesh collision dispatch.
 - Metal/Vulkan shader source prototypes for particle integration, sphere collision and four-influence skinning.
 
 ## Build
@@ -24,7 +24,7 @@ ctest --test-dir build --output-on-failure
 
 | Target | Current state |
 | --- | --- |
-| macOS / iOS | Metal compute integration backend exists; editor has a separate PBR forward viewport prototype. No full scene renderer or GPU skinning dispatch yet. |
+| macOS / iOS | Metal compute integration backend exists; editor has a separate PBR forward viewport prototype. No full scene renderer or automatic character-mesh binding yet; compute skinning and cloth collision dispatches are exposed through the backend API. |
 | Android / Linux | Vulkan shader prototypes only; no Vulkan device, compute dispatch or presentation backend in this revision. |
 | Windows | No Direct3D 12 backend in this revision. |
 
