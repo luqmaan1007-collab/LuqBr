@@ -12,7 +12,7 @@ class AiRouter {
   AiRouter({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
   static const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
-  static const _geminiModel = String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
+  static const _geminiModel = String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-3.5-flash-lite');
 
   String _clean(String value) => value.trim().replaceFirst(RegExp(r'/+$'), '');
 
