@@ -163,7 +163,6 @@ class _SinoBotAppState extends State<SinoBotApp> {
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: ink,
       colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
       useMaterial3: true,
-      cardTheme: CardThemeData(color: panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
       inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: panel2, border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none))),
     home: Scaffold(
       body: SafeArea(child: IndexedStack(index: tab, children: [chatPage(), agentsPage(), pluginsPage(), settingsPage()])),
