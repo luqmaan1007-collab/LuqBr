@@ -14,6 +14,7 @@ public:
 protected:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<class UBoxComponent> Trigger;
+    bool bGoalAlreadyScored = false;
     UPROPERTY(EditAnywhere, Category="Football|Goal", meta=(ClampMin="0", ClampMax="1"))
     int32 ScoringTeam = 0;
     UFUNCTION()
