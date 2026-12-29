@@ -46,8 +46,8 @@ jobs:
         with:
           name: Lino-macOS-${{ runner.arch }}
           path: |
-            macos/LuqEngine/dist/LuqEngine.app
-            macos/LuqEngine/dist/LuqEngine.dmg
+            macos/LuqEngine/dist/Lino.app
+            macos/LuqEngine/dist/Lino.dmg
           if-no-files-found: error
           retention-days: 14
 
