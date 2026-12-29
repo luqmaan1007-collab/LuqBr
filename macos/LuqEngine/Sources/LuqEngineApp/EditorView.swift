@@ -581,7 +581,7 @@ final class EditorModel: ObservableObject {
             let source = language == "cs" ? "namespace LinoGame;\n\npublic sealed class NewScript\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n" : "#include <cstdint>\n\nnamespace lino {\nstruct NewScript {\n    void update(float deltaTime) {\n    }\n};\n}\n"
             try? source.write(to: url, atomically: true, encoding: .utf8)
             if language == "cs" {
-                let project = "<Project Sdk=\\"Microsoft.NET.Sdk\\"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>"
+                let project = #"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>"#
                 try? project.write(to: projectURL.appendingPathComponent("Scripts/LinoScripts.csproj"), atomically: true, encoding: .utf8)
             }
         }
