@@ -21,6 +21,7 @@ class SinoMcpClient {
   SinoMcpClient({http.Client? client}) : _http = client ?? http.Client();
   final http.Client _http;
   final Map<String, String> _sessions = {};
+  final Map<String, String> _protocolVersions = {};
   int _requestId = 0;
 
   Future<Map<String, dynamic>> _request(McpServerConfig server, String method, [Map<String, dynamic>? params]) async {
@@ -32,6 +33,8 @@ class SinoMcpClient {
     if (server.bearerToken.isNotEmpty) headers['authorization'] = 'Bearer ${server.bearerToken}';
     final session = _sessions[server.id];
     if (session != null) headers['mcp-session-id'] = session;
+    final protocolVersion = _protocolVersions[server.id];
+    if (protocolVersion != null) headers['mcp-protocol-version'] = protocolVersion;
     final id = ++_requestId;
     final response = await _http.post(uri, headers: headers, body: jsonEncode({
       'jsonrpc': '2.0', 'id': id, 'method': method, if (params != null) 'params': params,
@@ -63,15 +66,19 @@ class SinoMcpClient {
     if (server.bearerToken.isNotEmpty) headers['authorization'] = 'Bearer ${server.bearerToken}';
     final session = _sessions[server.id];
     if (session != null) headers['mcp-session-id'] = session;
+    final version = _protocolVersions[server.id];
+    if (version != null) headers['mcp-protocol-version'] = version;
     await _http.post(Uri.parse(server.endpoint), headers: headers, body: jsonEncode({'jsonrpc': '2.0', 'method': method}));
   }
 
   Future<List<McpTool>> connectAndListTools(McpServerConfig server) async {
-    await _request(server, 'initialize', {
+    final initialized = await _request(server, 'initialize', {
       'protocolVersion': '2025-11-25',
       'capabilities': <String, dynamic>{},
       'clientInfo': {'name': 'Sino Bot', 'version': '1.0.0'},
     });
+    final version = initialized['protocolVersion']?.toString();
+    if (version != null) _protocolVersions[server.id] = version;
     await _notify(server, 'notifications/initialized');
     final tools = await _request(server, 'tools/list');
     return (tools['tools'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((t) => McpTool(
@@ -90,6 +97,7 @@ class SinoMcpClient {
 
   Future<void> disconnect(McpServerConfig server) async {
     final session = _sessions.remove(server.id);
+    _protocolVersions.remove(server.id);
     if (session == null) return;
     try {
       await _http.delete(Uri.parse(server.endpoint), headers: {'mcp-session-id': session});
