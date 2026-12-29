@@ -69,18 +69,55 @@ jobs:
           fi
           "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
             -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
-            -noP4 -platform=IOS -clientconfig=Shipping -build -cook -stage -pak -archive \
+            -noP4 -platform=IOS -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/ios" "${ARGS[@]}"
           find artifacts/ios -type f \( -name '*.ipa' -o -name '*.app' \) -print
-      - name: Verify IPA output
+      - name: Export signed and unsigned IPAs
         shell: bash
         run: |
           set -euo pipefail
-          find artifacts/ios -type f -name '*.ipa' -print -quit | grep -q . || { echo "::error::No IPA was produced. Check UE iOS packaging and signing configuration."; exit 1; }
-      - uses: actions/upload-artifact@v4
+          mkdir -p artifacts/ios/signed artifacts/ios/unsigned "$RUNNER_TEMP/luqfootball-ipa"
+          SOURCE_IPA="$(find artifacts/ios -maxdepth 2 -type f -name '*.ipa' ! -path '*/signed/*' ! -path '*/unsigned/*' -print -quit)"
+          if [[ -n "$SOURCE_IPA" ]]; then
+            cp "$SOURCE_IPA" artifacts/ios/signed/LuqFootball-signed.ipa
+            unzip -q "$SOURCE_IPA" -d "$RUNNER_TEMP/luqfootball-ipa"
+          else
+            APP_PATH="$(find artifacts/ios -type d -name '*.app' -print -quit)"
+            if [[ -z "$APP_PATH" ]]; then
+              echo "::error::Unreal produced neither an IPA nor an .app bundle."
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/luqfootball-ipa/Payload"
+            cp -R "$APP_PATH" "$RUNNER_TEMP/luqfootball-ipa/Payload/LuqFootball.app"
+          fi
+          APP_PATH="$(find "$RUNNER_TEMP/luqfootball-ipa/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          if [[ -z "$APP_PATH" ]]; then
+            echo "::error::IPA did not contain Payload/*.app."
+            exit 1
+          fi
+          if [[ -n "${IOS_P12_BASE64:-}" && -n "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
+            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+            echo "Signed IPA signature verification passed."
+          else
+            echo "::warning::Signing credentials were not configured; no signed IPA can be delivered."
+            rm -f artifacts/ios/signed/LuqFootball-signed.ipa
+          fi
+          codesign --remove-signature "$APP_PATH" || true
+          (cd "$RUNNER_TEMP/luqfootball-ipa" && /usr/bin/zip -qr "$GITHUB_WORKSPACE/artifacts/ios/unsigned/LuqFootball-unsigned.ipa" Payload)
+          test -s artifacts/ios/unsigned/LuqFootball-unsigned.ipa
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
         with:
-          name: LuqFootball-iOS-IPA
-          path: artifacts/ios/**/*.ipa
+          name: LuqFootball-iOS-Unsigned-IPA
+          path: artifacts/ios/unsigned/LuqFootball-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload signed IPA
+        if: ${{ hashFiles('artifacts/ios/signed/LuqFootball-signed.ipa') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuqFootball-iOS-Signed-IPA
+          path: artifacts/ios/signed/LuqFootball-signed.ipa
           if-no-files-found: error
           retention-days: 14
       - name: Clean signing material
