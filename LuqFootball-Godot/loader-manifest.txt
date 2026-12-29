@@ -1,0 +1,8 @@
+# Runtime-critical and visual resources checked before packaging.
+Scenes/Main.tscn
+Scripts/Match.gd
+Scripts/PlayerCharacter.gd
+Scripts/NetworkSession.gd
+Assets/luqfootball_logo.svg
+Assets/player.glb
+Assets/ball.glb
