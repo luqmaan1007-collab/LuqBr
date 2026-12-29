@@ -18,19 +18,68 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
+    env:
+      UE_ROOT: ${{ runner.temp }}/UnrealEngine
+      ANDROID_HOME: ${{ runner.temp }}/android-sdk
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Unreal and Android toolchain
+
+      - name: Check available runner storage
         shell: bash
         run: |
           set -euo pipefail
-          test -f "LuqFootball/LuqFootball.uproject"
-          test -n "${UE_ROOT:-}" || { echo "::error::GitHub-hosted runners do not include Unreal Engine 5.4. Supply an authorized UE 5.4 installation through UE_ROOT or use a runner that has UE installed."; exit 1; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
-          test -n "${ANDROID_HOME:-}" || { echo "::error::ANDROID_HOME is required."; exit 1; }
-          test -d "$ANDROID_HOME/platform-tools" || { echo "::error::Android platform-tools missing."; exit 1; }
-          test -n "${JAVA_HOME:-}" || { echo "::error::JAVA_HOME is required."; exit 1; }
+          AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          echo "Available storage: ${AVAILABLE_MB} MB"
+          if (( AVAILABLE_MB < 70000 )); then
+            echo "::error::The standard GitHub-hosted runner does not have enough free disk space to download and compile Unreal Engine 5.9. A GitHub-hosted larger runner with at least 70 GB free is required."
+            exit 1
+          fi
+
+      - name: Download public Unreal Engine 5.9 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$UE_ROOT"
+          curl --fail --location --retry 5 --retry-delay 3 \
+            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/release \
+            -o "$RUNNER_TEMP/unreal-engine-5.9.tar.gz"
+          tar -xzf "$RUNNER_TEMP/unreal-engine-5.9.tar.gz" --strip-components=1 -C "$UE_ROOT"
+          test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
+
+      - name: Download Unreal Engine dependencies
+        shell: bash
+        working-directory: ${{ runner.temp }}/UnrealEngine
+        run: |
+          set -euo pipefail
+          ./Setup.sh
+          ./GenerateProjectFiles.sh
+
+      - name: Build Unreal Engine editor
+        shell: bash
+        working-directory: ${{ runner.temp }}/UnrealEngine
+        run: |
+          set -euo pipefail
+          make -j2 UnrealEditor
+
+      - name: Set up Java and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Validate Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
+          test -d "$ANDROID_HOME/platform-tools"
+
       - name: Build Android Shipping APK
         shell: bash
         run: |
@@ -40,8 +89,9 @@ jobs:
             -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
           mkdir -p artifacts/android/final
-          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \;
+          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \\;
           test -n "$(find artifacts/android/final -type f -name '*.apk' -print -quit)" || { echo "::error::Unreal did not produce an APK."; exit 1; }
+
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
