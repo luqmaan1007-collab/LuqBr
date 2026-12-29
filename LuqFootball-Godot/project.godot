@@ -13,7 +13,7 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/handheld/orientation=0
 
-[rendering]
+[autoload]\nNetworkSession="*res://Scripts/NetworkSession.gd"\n\n[rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
