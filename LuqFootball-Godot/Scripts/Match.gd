@@ -242,8 +242,8 @@ func _build_pitch_markings() -> void:
     _circle_lines("CenterCircle", Vector3(0, 0.045, 0), 9.15, 64, white, 0.11)
     _circle_lines("CenterSpotRing", Vector3(0, 0.05, 0), 0.22, 20, white, 0.08)
     for side in [-1.0, 1.0]:
-        var penalty_x := side * (FIELD_LENGTH / 2.0 - 16.5)
-        var six_x := side * (FIELD_LENGTH / 2.0 - 5.5)
+        var penalty_x: float = float(side) * (FIELD_LENGTH / 2.0 - 16.5)
+        var six_x: float = float(side) * (FIELD_LENGTH / 2.0 - 5.5)
         _line("PenaltyBoxSideA", Vector3(side * (FIELD_LENGTH / 2.0 - 8.25), 0.04, -20.16), Vector3(16.5, 0.04, 0.11), white)
         _line("PenaltyBoxSideB", Vector3(side * (FIELD_LENGTH / 2.0 - 8.25), 0.04, 20.16), Vector3(16.5, 0.04, 0.11), white)
         _line("PenaltyBoxFront", Vector3(side * (FIELD_LENGTH / 2.0 - 16.5), 0.04, 0), Vector3(0.11, 0.04, 40.32), white)
