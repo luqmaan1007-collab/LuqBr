@@ -45,8 +45,9 @@ func _ready() -> void:
     multiplayer.server_disconnected.connect(_on_network_disconnected)
 
 func _physics_process(delta: float) -> void:
-    if match_running:
-        match_time += delta
+    if not match_running:
+        return
+    match_time += delta
     _move_player(delta)
     _move_opponent(delta)
     ball_action_cooldown = maxf(0.0, ball_action_cooldown - delta)
@@ -358,8 +359,10 @@ func tackle_ball() -> void:
 
 func _return_to_menu() -> void:
     match_running = false
-    if NetworkSession.is_online():
+    if NetworkSession.is_online() or multiplayer.multiplayer_peer != null:
         NetworkSession.close_session()
+    if is_instance_valid(ball):
+        ball.freeze = true
     if is_instance_valid(hud_layer):
         hud_layer.visible = false
     if is_instance_valid(menu_layer):
@@ -659,6 +662,12 @@ func _build_main_menu() -> void:
     layout.add_child(footer)
 
 func _start_match() -> void:
+    home_score = 0
+    away_score = 0
+    match_time = 0.0
+    _reset_positions()
+    if is_instance_valid(ball):
+        ball.freeze = false
     match_running = true
     if is_instance_valid(menu_layer):
         menu_layer.visible = false
