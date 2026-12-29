@@ -1,5 +1,6 @@
 #include "luq/Cloth.hpp"
 #include "luq/Animation.hpp"
+#include "luq/Backend.hpp"
 #include <cassert>
 #include <cmath>
 int main() {
@@ -9,6 +10,18 @@ int main() {
     assert(cloth.vertices().size()==144);
     assert(std::abs(cloth.vertices().front().position.y-before.y)<0.00001f);
     assert(cloth.wrinkleEnergy()>=0.0f);
+
+    luq::Cloth collisionCloth({8,8,0.05f});
+    collisionCloth.setColliders({luq::ClothCollider::sphere({0.10f,1.35f,0.0f},0.12f),
+                                 luq::ClothCollider::capsule({0.25f,1.1f,0.0f},{0.25f,1.4f,0.0f},0.08f)});
+    for(int i=0;i<10;++i) collisionCloth.step(1.0f/60.0f,10);
+    for(const auto& v:collisionCloth.vertices()) {
+        auto p=v.position;
+        float sphereDistance=std::sqrt((p.x-0.10f)*(p.x-0.10f)+(p.y-1.35f)*(p.y-1.35f)+p.z*p.z);
+        assert(sphereDistance>0.10f);
+    }
+    assert(luq::queryBackend(luq::GraphicsAPI::Metal).api==luq::GraphicsAPI::Metal);
+    assert(luq::queryBackend(luq::GraphicsAPI::Vulkan).api==luq::GraphicsAPI::Vulkan);
 
     luq::Skeleton skeleton;
     skeleton.joints.push_back({"root",-1,{},luq::Mat4::identity()});

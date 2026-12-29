@@ -1,0 +1,17 @@
+#version 450
+layout(local_size_x=128) in;
+struct Particle { vec4 position; vec4 previous; vec4 normal; };
+layout(std430,binding=0) buffer Particles { Particle particles[]; };
+layout(std430,binding=1) readonly buffer Spheres { vec4 spheres[]; };
+layout(push_constant) uniform Params { uint particleCount; uint colliderCount; float particleRadius; } params;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=params.particleCount) return;
+    vec3 p=particles[id].position.xyz;
+    for(uint i=0;i<params.colliderCount;i++) {
+        vec3 delta=p-spheres[i].xyz;
+        float d=length(delta),minimum=spheres[i].w+params.particleRadius;
+        if(d<minimum) p=spheres[i].xyz+normalize(delta+vec3(0.00001))*minimum;
+    }
+    particles[id].position.xyz=p;
+}

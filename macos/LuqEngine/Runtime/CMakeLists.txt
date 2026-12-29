@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(LuqRuntime VERSION 0.2.0 LANGUAGES CXX)
+project(LuqRuntime VERSION 0.3.0 LANGUAGES CXX)
 
 option(LUQ_BUILD_TESTS "Build runtime tests" ON)
 option(LUQ_ENABLE_METAL "Compile Apple Metal shader sources into the app bundle" OFF)
@@ -8,6 +8,7 @@ add_library(luq_runtime STATIC
     src/Runtime.cpp
     src/Cloth.cpp
     src/Animation.cpp
+    src/Backend.cpp
 )
 target_include_directories(luq_runtime PUBLIC include)
 target_compile_features(luq_runtime PUBLIC cxx_std_20)

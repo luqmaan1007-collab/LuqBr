@@ -1,16 +1,18 @@
 # LuqEngine Shared Runtime
 
-This directory is the beginning of a shared C++20 runtime intended to be consumed by native front ends on macOS, iOS, Android and Windows. The goal is one scene, animation, physics and asset pipeline with platform-specific rendering and packaging layers.
+This directory contains the shared C++20 runtime foundation for native front ends on macOS, iOS, Android and Windows.
 
-## Current implementation
+## Implemented in this milestone
 
-- Portable C++20 runtime library and CMake build.
+- Portable C++20 runtime and CMake test target.
 - PBR material and light data contracts.
-- Cloth particle/constraint simulation with stretch and bend constraints, pinned edges, wind, normals and wrinkle-energy measurement. The current C++ solver is a CPU reference implementation.
-- Metal compute kernels for cloth integration and four-weight skeletal vertex skinning.
-- Vulkan GLSL compute kernels for cloth integration and skeletal vertex skinning.
-- Skeleton hierarchy data model, animation clip/track data model and animator timing interface.
-- Runtime render-device abstraction for platform backends.
+- CPU cloth reference solver with stretch and bend constraints, pinned edges, wind, normals and wrinkle-energy measurement.
+- Cloth collision against moving sphere and capsule colliders. Supply capsules/spheres each frame from the animated character rig to approximate body collision.
+- Cloth self-collision using a spatial hash broad phase and local particle separation. Immediate mesh-neighbor pairs are excluded to avoid fighting structural constraints.
+- Metal and Vulkan compute shader sources for particle integration and sphere collision.
+- GPU skinning shader sources for Metal and Vulkan.
+- Skeletal hierarchy and animation sampling data structures.
+- A graphics backend contract for buffer allocation, uploads, readback and cloth compute dispatch.
 
 ## Build and test
 
@@ -20,21 +22,18 @@ cmake --build build --config Release
 ctest --test-dir build --output-on-failure
 ```
 
-## Target strategy
+## Backend status
 
-| Target | Graphics backend | Packaging |
+| Target | Intended API | Current state |
 | --- | --- | --- |
-| macOS | Metal | .app / .dmg |
-| iOS | Metal | .app archive / .ipa |
-| Android | Vulkan, with GLES fallback planned | .so / .apk |
-| Windows | Direct3D 12 or Vulkan | .dll / .exe |
+| macOS / iOS | Metal | Shader kernels and backend contract; native device/command-queue/pipeline implementation still required |
+| Android / Linux | Vulkan | GLSL kernels and backend contract; Vulkan device/swapchain/pipeline implementation still required |
+| Windows | Direct3D 12 | Backend contract only; D3D12 device, descriptor, command-list and pipeline implementation still required |
 
-The shared C++ runtime is designed to compile on all four target families. Rendering backends, platform input/audio/window adapters, asset import, and app packaging still need to be implemented and integrated before this is a complete one-click cross-platform game engine. The Metal and Vulkan shader files are shader starting points; they are not yet dispatched by a production render backend.
+The API contract is not itself a production renderer. The current CMake build does not claim that these GPU shaders are compiled or dispatched by a production backend. The platform adapters must implement GraphicsBackend and connect to the editor viewport before GPU rendering can be called complete.
 
-## Character asset pipeline
+## Cloth and characters
 
-Use glTF 2.0 / GLB as the interchange format for skinned characters, PBR materials, skeletons and animation clips. Keep vertex influences to four joints for the current GPU skinning kernels. High-quality character appearance also requires authored or licensed meshes, normal/roughness maps, physically based lighting, tone mapping, environment probes, shadows and animation retargeting. The shader snippets here are not a complete AAA character renderer.
+Character rigs should export animated collision capsules/spheres each frame. The CPU solver supports those colliders and a spatial-hash self-collision pass. The current collision pass is a stable baseline, not a finished production cloth system: it does not yet support triangle-mesh collision, continuous collision detection, tearing, friction, or a GPU self-collision broad phase.
 
-## GPU cloth roadmap
-
-The Metal and Vulkan compute kernels provide the first GPU integration pass. A complete GPU cloth pipeline must add constraint solving, self-collision, collision against animated characters, tearing controls, stable substeps, buffer synchronization and renderer integration. The current CPU solver is the deterministic fallback and test reference.
+Use glTF 2.0 / GLB for skinned characters, PBR materials, skeletons and animation clips. High-quality character rendering also requires authored or licensed meshes, normal/roughness maps, physically based lighting, tone mapping, environment probes, shadows, animation retargeting and platform GPU backends.
