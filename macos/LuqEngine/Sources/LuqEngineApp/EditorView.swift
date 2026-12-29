@@ -536,9 +536,9 @@ final class EditorModel: ObservableObject {
 
     func build() {
         if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
-            run(["bash","-lc","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
+            run(["bash","-c","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
-            run(["bash","-lc","swift build -c debug"])
+            run(["bash","-c","swift build -c debug"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("gradlew").path) {
             run(["./gradlew","assembleDebug"])
         } else {
@@ -602,7 +602,9 @@ final class EditorModel: ObservableObject {
         let binary = engineRoot.appendingPathComponent("bin/luqengine-mcp")
         let fallback = engineRoot.appendingPathComponent(".build/release/luqengine-mcp")
         let executable = fm.isExecutableFile(atPath: binary.path) ? binary.path : fallback.path
-        return "{\"mcpServers\":{\"luqengine\":{\"command\":\"" + executable + "\",\"args\":[],\"env\":{\"LUQENGINE_WORKSPACE\":\"" + projectURL.path + "\"}}}}"
+        let config: [String: Any] = ["mcpServers": ["luqengine": ["command": executable, "args": [], "env": ["LUQENGINE_WORKSPACE": projectURL.path]]]]
+        guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys]) else { return "{}" }
+        return String(data: data, encoding: .utf8) ?? "{}"
     }
 
     func log(_ text: String) {
