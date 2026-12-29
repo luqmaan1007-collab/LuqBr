@@ -7,11 +7,13 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
-#include "FootballAIController.h"\n#include "FootballClothWrinkleComponent.h"
+#include "FootballAIController.h"
+#include "FootballClothWrinkleComponent.h"
 
 AFootballPlayerCharacter::AFootballPlayerCharacter()
 {
-    ClothWrinkle = CreateDefaultSubobject<UFootballClothWrinkleComponent>(TEXT("ClothWrinkleResponse"));\n    bReplicates = true;
+    ClothWrinkle = CreateDefaultSubobject<UFootballClothWrinkleComponent>(TEXT("ClothWrinkleResponse"));
+    bReplicates = true;
     SetReplicateMovement(true);
     GetCapsuleComponent()->InitCapsuleSize(38.0f, 92.0f);
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
