@@ -304,14 +304,19 @@ class Handler(BaseHTTPRequestHandler):
                 {"role": "system", "content": "You are Qwen, LuqMind's private quality reviewer. Review the draft for relevance to the user's request, factual or logical mistakes, accidental nonsense, corrupted fragments, language switching, and obvious omissions. Do not answer the user. Do not rewrite the draft. Return ONLY compact JSON: {\"pass\":true|false,\"issues\":[\"short issue\"],\"notes\":\"concise private correction guidance\"}. Set pass=true only when the draft is coherent and suitable to send. Do not flag harmless style choices. Preserve the user's language."},
                 {"role": "user", "content": "Latest user request:\\n" + latest_prompt[-5000:] + "\\n\\nRecent context:\\n" + json.dumps(messages[-8:], ensure_ascii=False)[:8000] + "\\n\\nLuqMind draft to review (not to rewrite):\\n" + draft[-12000:]}
             ]
+            review_status = "unavailable"
             try:
-                review_raw = qwen_chat(review_messages, max_tokens=192)
-                candidate = review_raw.strip().replace("```json", "").replace("```", "").strip()
+                review_timeout = max(5, min(int(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "45")), 90))
+                review_raw = qwen_chat(review_messages, max_tokens=192, timeout=review_timeout)
+                candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
                 start = candidate.find("{")
                 end = candidate.rfind("}")
-                review = json.loads(candidate[start:end + 1]) if start >= 0 and end > start else {}
-                if review.get("pass") is False and review.get("issues"):
-                    notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]))[:3000]
+                review = json.loads(candidate[start:end + 1]) if start >= 0 and end > start else None
+                if not isinstance(review, dict) or not isinstance(review.get("pass"), bool):
+                    raise ValueError("Qwen returned an invalid review response.")
+                if review.get("pass") is False:
+                    issues = review.get("issues") if isinstance(review.get("issues"), list) else []
+                    notes = str(review.get("notes") or "; ".join(str(item) for item in issues[:5]) or "Review the draft for coherence and relevance.")[:3000]
                     self._event("agent.stage", {"stage": "reviewing", "label": "LuqMind is applying Qwen's feedback"})
                     repair_messages = list(messages)
                     repair_messages.insert(0, {"role": "system", "content": "You are LuqMind, the primary assistant. Qwen privately reviewed your draft and found issues. Correct the draft using the review notes, but independently verify the notes and keep the original intent. You alone write the final response. Preserve all code blocks byte-for-byte, and never invent facts or tool results. Respond in the user's language.\n\nPrivate Qwen review notes:\n" + notes})
@@ -320,13 +325,16 @@ class Handler(BaseHTTPRequestHandler):
                         final_answer = repaired
                         self._event("assistant.replace", {"content": final_answer})
                         self._event("agent.review_repaired", {"reviewer": "qwen"})
+                        review_status = "repaired"
                     else:
                         self._event("agent.review_passed", {"reviewer": "qwen", "note": "Qwen flagged the draft, but LuqMind's safe correction check rejected the proposed repair."})
+                        review_status = "flagged_no_safe_repair"
                 else:
                     self._event("agent.review_passed", {"reviewer": "qwen"})
+                    review_status = "passed"
             except Exception as exc:
                 self._event("agent.review_unavailable", {"reviewer": "qwen", "message": str(exc)[:240]})
-            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "reviewed_by": "qwen", "generated_characters": len(final_answer)})
+            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "review_status": review_status, "generated_characters": len(final_answer)})
             self.wfile.write(b"data: [DONE]\\n\\n")
             self.wfile.flush()
             return
