@@ -23,7 +23,7 @@ jobs:
       IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
-    runs-on: [self-hosted, macOS, ARM64, UnrealEngine5, Xcode]
+    runs-on: macos-latest
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to an installed Unreal Engine directory."; exit 1; }
+          test -n "${UE_ROOT:-}" || { echo "::error::GitHub-hosted macOS runners do not include Unreal Engine 5.4. Supply an authorized UE 5.4 installation through UE_ROOT or use a runner that has UE installed."; exit 1; }
           test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
           xcodebuild -version
       - name: Prepare signing credentials
