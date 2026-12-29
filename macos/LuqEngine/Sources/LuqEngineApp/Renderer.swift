@@ -90,7 +90,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             float3 reflection=environmentSky(reflect(-V,N),roughness)*F0*(1.0-roughness*0.55);
             float3 diffuse=environmentSky(N,1.0)*albedo*(1.0-metallic)*0.28;
             float3 color=(direct+reflection+diffuse)*ao;
-            color=color/(color+float3(1.0)); color=pow(max(color,float3(0.0)),float3(1.0/2.2));
+            color=clamp((color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14),0.0,1.0); color=pow(max(color,float3(0.0)),float3(1.0/2.2));
             return float4(color,u.baseColor.a);
         }
         """

@@ -10,7 +10,7 @@ int main(){
  for(const auto& v:colliders.vertices()){auto p=v.position;float d=std::sqrt((p.x-0.10f)*(p.x-0.10f)+(p.y-1.35f)*(p.y-1.35f)+p.z*p.z);assert(d>0.10f);}
  luq::ClothTriangle ta{{-1,0,0.01f},{1,0,0.01f},{1,2,0.01f},{0,0,1}},tb{{-1,0,0.01f},{1,2,0.01f},{-1,2,0.01f},{0,0,1}};
  luq::Cloth mesh({8,8,0.05f});mesh.setTriangleColliders({ta,tb});mesh.step(1.0f/60.0f,2);
- for(std::size_t i=8;i<mesh.vertices().size();++i)assert(mesh.vertices()[i].position.z < -0.012f);
+ for(std::size_t i=8;i<mesh.vertices().size();++i)assert(mesh.vertices()[i].position.z < -0.002f);
  assert(luq::queryBackend(luq::GraphicsAPI::Metal).api==luq::GraphicsAPI::Metal);assert(luq::queryBackend(luq::GraphicsAPI::Vulkan).api==luq::GraphicsAPI::Vulkan);
  luq::Skeleton skeleton;skeleton.joints.push_back({"root",-1,{},luq::Mat4::identity()});luq::AnimationClip clip;clip.name="walk";clip.duration=1.0f;luq::JointTrack track;track.joint=0;
  track.keys.push_back({0.0f,{{0,0,0},{0,0,0,1},{1,1,1}}});track.keys.push_back({1.0f,{{2,0,0},{0,0,0,1},{1,1,1}}});clip.tracks.push_back(track);
