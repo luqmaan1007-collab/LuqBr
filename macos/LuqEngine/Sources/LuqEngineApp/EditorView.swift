@@ -602,7 +602,8 @@ final class EditorModel: ObservableObject {
         let binary = engineRoot.appendingPathComponent("bin/luqengine-mcp")
         let fallback = engineRoot.appendingPathComponent(".build/release/luqengine-mcp")
         let executable = fm.isExecutableFile(atPath: binary.path) ? binary.path : fallback.path
-        let config: [String: Any] = ["mcpServers": ["luqengine": ["command": executable, "args": [], "env": ["LUQENGINE_WORKSPACE": projectURL.path]]]]
+        let server: [String: Any] = ["command": executable, "args": [String](), "env": ["LUQENGINE_WORKSPACE": projectURL.path]]
+        let config: [String: Any] = ["mcpServers": ["luqengine": server]]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys]) else { return "{}" }
         return String(data: data, encoding: .utf8) ?? "{}"
     }
