@@ -634,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             local_ready = not isinstance(self.server.model, UnavailableModel)
-            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing", "qwen_partner": local_helper_status()})
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing", "local_helper": local_helper_status()})
             return
         if path == "/auth/me":
             if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
@@ -694,7 +694,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, permission_status(hashlib.sha256(self._bearer().encode()).hexdigest()[:24]))
             return
         if path == "/v1/capabilities":
-            self._json(200, {"model": "luqmind-v1", "qwen_partner": local_helper_status(), "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
+            self._json(200, {"model": "luqmind-v1", "local_helper": local_helper_status(), "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
             return
         if path == "/auth/me":
             token = self._bearer()
