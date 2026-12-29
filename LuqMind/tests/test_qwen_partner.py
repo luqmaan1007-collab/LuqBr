@@ -31,6 +31,7 @@ class QwenPartnerTests(unittest.TestCase):
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["model"], "qwen3:4b")
         self.assertFalse(payload["stream"])
+        self.assertFalse(payload["think"])
         self.assertNotIn("timeout", urlopen.call_args.kwargs)
 
     @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen3:4b", "LUQMIND_QWEN_VISION_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
