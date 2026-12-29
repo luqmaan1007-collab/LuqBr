@@ -48,7 +48,11 @@ func close_session() -> void:
     _set_status("Offline")
 
 func is_online() -> bool:
-    return multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+    if multiplayer.multiplayer_peer == null:
+        return false
+    if multiplayer.is_server():
+        return multiplayer.get_peers().size() > 0
+    return multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func is_host() -> bool:
     return multiplayer.is_server() and multiplayer.multiplayer_peer != null
