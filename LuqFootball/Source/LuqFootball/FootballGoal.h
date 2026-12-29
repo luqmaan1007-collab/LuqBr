@@ -11,6 +11,7 @@ class LUQFOOTBALL_API AFootballGoal : public AActor
 
 public:
     AFootballGoal();
+    void SetScoringTeam(int32 TeamIndex) { ScoringTeam = FMath::Clamp(TeamIndex, 0, 1); }
 protected:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<class UBoxComponent> Trigger;
