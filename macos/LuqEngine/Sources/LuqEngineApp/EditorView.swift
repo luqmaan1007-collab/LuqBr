@@ -224,7 +224,14 @@ struct EditorView: View {
             Divider().padding(.vertical, 4)
             Button { model.createScene() } label: { Label("New Scene", systemImage: "plus.rectangle") }
             Button { model.importAssets() } label: { Label("Import Assets…", systemImage: "square.and.arrow.down") }
-            Button { model.addObject("mesh") } label: { Label("Create 3D Model", systemImage: "cube.transparent") }
+            Menu {
+                Button("Cube") { model.addObject("mesh", mesh: "cube") }
+                Button("Sphere") { model.addObject("mesh", mesh: "sphere") }
+                Button("Cylinder") { model.addObject("mesh", mesh: "cylinder") }
+                Button("Cone") { model.addObject("mesh", mesh: "cone") }
+                Button("Torus") { model.addObject("mesh", mesh: "torus") }
+                Button("Capsule") { model.addObject("mesh", mesh: "capsule") }
+            } label: { Label("Create 3D Model", systemImage: "cube.transparent") }
             Spacer()
         }.padding(10)
     }
@@ -413,11 +420,13 @@ final class EditorModel: ObservableObject {
     }
 
     func makeStarter(at url: URL, name: String) throws {
-        if fm.fileExists(atPath: url.appendingPathComponent("\(name).lino-project").path) { return }
+        if fm.fileExists(atPath: url.appendingPathComponent("project.lino").path) { return }
         for folder in ["Scenes","Scripts","Assets/Imported","Materials","Build"] {
             try fm.createDirectory(at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
         }
+        let packageID = "com.lino.games." + name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }.reduce(into: "") { $0.append($1) }.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         let manifest: [String: Any] = ["format":"lino-project","version":1,"name":name,"engine":"Lino",
+            "package":["identifier":packageID,"version":"1.0.0","entryScene":"Scenes/Main.luqscene"],
             "rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true],
             "gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60]]
         let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Main","objects":[
@@ -426,7 +435,7 @@ final class EditorModel: ObservableObject {
             ["id":"ground","name":"Ground","type":"mesh","mesh":"builtin:plane"],
             ["id":"player","name":"Player","type":"character","controller":"Scripts/PlayerController.cpp","position":[0,1,0]],
             ["id":"objective","name":"First Objective","type":"trigger","position":[0,0.5,-5]]]]
-        try writeJSON(manifest, url.appendingPathComponent("\(name).lino-project"))
+        try writeJSON(manifest, url.appendingPathComponent("project.lino"))
         try writeJSON(scene, url.appendingPathComponent("Scenes/Main.luqscene"))
         let cpp = "#include <algorithm>\nnamespace game {\nstruct PlayerInput { float x; float z; bool jump; };\nstruct PlayerState { float x=0,y=0,z=0,vy=0; bool grounded=true; };\nvoid update(PlayerState& p,const PlayerInput& i,float dt){p.x+=i.x*4.5f*dt;p.z+=i.z*4.5f*dt;if(i.jump&&p.grounded){p.vy=5;p.grounded=false;}p.vy-=9.81f*dt;p.y+=p.vy*dt;if(p.y<0){p.y=0;p.vy=0;p.grounded=true;}}\n}\n"
         try cpp.write(to: url.appendingPathComponent("Scripts/PlayerController.cpp"), atomically: true, encoding: .utf8)
@@ -466,21 +475,30 @@ final class EditorModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.title = "Open Lino project"
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
-        guard let entries = try? fm.contentsOfDirectory(atPath: folder.path),
-              entries.contains(where: { $0.hasSuffix(".lino-project") }) else {
-            log("The selected folder does not contain a .lino-project file.")
-            return
-        }
-        projectURL = folder
-        projectName = folder.lastPathComponent
-        refreshFiles()
-        refreshSceneObjects()
-        selectedFile = nil
-        editorText = ""
-        status = "Opened " + projectName
-        log("Opened " + folder.path)
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.folder, .zip]
+        guard panel.runModal() == .OK, let selected = panel.url else { return }
+        do {
+            var folder = selected
+            if selected.pathExtension.lowercased() == "zip" {
+                let destination = fm.temporaryDirectory.appendingPathComponent("LinoImport-" + UUID().uuidString, isDirectory: true)
+                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                process.arguments = ["-x", "-k", selected.path, destination.path]
+                try process.run()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else { throw NSError(domain: "Lino", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not extract the project ZIP."]) }
+                let enumerator = fm.enumerator(at: destination, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+                var manifest: URL?
+                while let item = enumerator?.nextObject() as? URL {
+                    if item.lastPathComponent == "project.lino" { manifest = item; break }
+                }
+                guard let manifest else { throw NSError(domain: "Lino", code: 5, userInfo: [NSLocalizedDescriptionKey: "The ZIP does not contain project.lino."]) }
+                folder = manifest.deletingLastPathComponent()
+            }
+            try openProjectFolder(folder)
+        } catch { log("Project import failed: " + error.localizedDescription) }
     }
 
     func openProject(at url: URL) {
@@ -490,7 +508,8 @@ final class EditorModel: ObservableObject {
 
     func openProjectFolder(_ folder: URL) throws {
         let manifestURL = folder.appendingPathComponent("project.lino")
-        guard let data = try? Data(contentsOf: manifestURL), let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (manifest["format"] as? String) == "lino-project" else { throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain a valid project.lino package manifest."]) }
+        guard let data = try? Data(contentsOf: manifestURL), let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (manifest["format"] as? String) == "lino-project",
+              let package = manifest["package"] as? [String: Any], let identifier = package["identifier"] as? String, !identifier.isEmpty else { throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain a valid project.lino package manifest with a package identifier."]) }
         projectURL = folder
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
         refreshFiles()
@@ -681,6 +700,10 @@ final class EditorModel: ObservableObject {
     }
 
     func build() {
+        guard fm.fileExists(atPath: projectURL.appendingPathComponent("project.lino").path) else {
+            log("Build stopped: project.lino package manifest is missing.")
+            return
+        }
         if let project = (try? fm.contentsOfDirectory(atPath: projectURL.path))?.first(where: { $0.hasSuffix(".csproj") }) {
             run(["dotnet", "build", project, "-c", "Debug"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
@@ -708,9 +731,9 @@ final class EditorModel: ObservableObject {
             return
         }
         var args = [script.path,exportTarget.rawValue]
-        if exportTarget == .dmg { args.append("") } else { args.append(projectURL.path) }
+        args.append(exportTarget == .dmg ? "" : projectURL.path)
         args.append(destination.path)
-        run(args, directory: engineRoot, extraEnvironment: ["LUQENGINE_APP_PATH":Bundle.main.bundleURL.path])
+        run(args, directory: engineRoot, extraEnvironment: ["LINO_APP_PATH":Bundle.main.bundleURL.path, "LUQENGINE_APP_PATH":Bundle.main.bundleURL.path])
     }
 
     func run(_ arguments: [String], directory: URL? = nil, extraEnvironment: [String:String] = [:]) {
