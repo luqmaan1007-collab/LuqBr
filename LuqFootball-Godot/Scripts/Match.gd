@@ -34,12 +34,14 @@ var match_camera: Camera3D
 var commentator_enabled := true
 var commentator_language := "en"
 var commentary_cooldown := 0.0
+var world_ready := false
 
 func _ready() -> void:
     match_running = false
     _build_main_menu()
     await get_tree().process_frame
     await _build_world()
+    world_ready = true
     _build_hud()
     _reset_positions()
     ball.freeze = true
@@ -794,6 +796,9 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
 
 
 func _start_match() -> void:
+    if not world_ready:
+        _commentate("The stadium is still being prepared. One moment.")
+        return
     home_score = 0
     away_score = 0
     match_time = 0.0
