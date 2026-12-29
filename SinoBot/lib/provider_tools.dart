@@ -7,19 +7,6 @@ class SinoProviderTools {
   final SinoOAuth oauth;
   final http.Client _http;
 
-  Future<Map<String, dynamic>> _google(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
-    final token = await oauth.token('google');
-    if (token == null || token.isEmpty) throw Exception('Connect Google first.');
-    final response = await _http.openUrl(method, Uri.https('gmail.googleapis.com', path));
-    response.headers.set('authorization', 'Bearer $token');
-    response.headers.set('content-type', 'application/json');
-    if (body != null) response.write(jsonEncode(body));
-    final result = await response.close();
-    final text = await result.transform(utf8.decoder).join();
-    if (result.statusCode < 200 || result.statusCode >= 300) throw Exception('Google API returned HTTP ${result.statusCode}: $text');
-    return text.isEmpty ? <String, dynamic>{} : jsonDecode(text) as Map<String, dynamic>;
-  }
-
   Future<Map<String, dynamic>> gmailMessages({String query = 'in:anywhere', int limit = 10}) async {
     final token = await oauth.token('google');
     if (token == null || token.isEmpty) throw Exception('Connect Google first.');
