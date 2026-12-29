@@ -69,6 +69,7 @@ export function StudioPage(){
  const [voiceTone,setVoiceTone]=useState(()=>Number(localStorage.getItem("luqmind_voice_tone")||"1"))
  const [voiceRate,setVoiceRate]=useState(()=>Number(localStorage.getItem("luqmind_voice_rate")||"1"))
  const [voiceListening,setVoiceListening]=useState(false)
+ const voiceReplyRef=useRef(false)
  const recognitionRef=useRef<any>(null)
  const [plugins,setPlugins]=useState<Plugin[]>([])
  const [pluginId,setPluginId]=useState("roblox-studio-bridge")
@@ -267,11 +268,11 @@ export function StudioPage(){
   if(!Recognition){setVoiceNotice("Voice input is not supported in this browser. Try Chrome.");return}
   if(recognitionRef.current){recognitionRef.current.stop();recognitionRef.current=null}
   const recognition=new Recognition()
-  recognition.lang="sv-SE"
+  recognition.lang=navigator.language||"sv-SE"
   recognition.continuous=false
   recognition.interimResults=false
   recognition.maxAlternatives=1
-  recognition.onstart=()=>{setVoiceListening(true);setVoiceEnabled(true);setVoiceNotice("Listening… speak now")}
+  recognition.onstart=()=>{setVoiceListening(true);voiceReplyRef.current=true;setVoiceEnabled(true);setVoiceNotice("Listening… speak now")}
   recognition.onresult=(event:any)=>{
    const transcript=String(event.results?.[0]?.[0]?.transcript||"").trim()
    if(transcript){setPrompt(transcript);setVoiceNotice("You: "+transcript);void send(transcript)}
@@ -380,7 +381,7 @@ export function StudioPage(){
    }
    if(!assistantText)assistantText="I couldn't produce a response. The current model may not have followed the agent instruction format."
    setMessages(current=>current.map(item=>item.id===assistant.id&&!item.content?{...item,content:assistantText}:item))
-   if(voiceEnabled)speakMessage(assistantText)
+   if(voiceEnabled||voiceReplyRef.current)speakMessage(assistantText)
    try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{setActivity(current=>[...current,"Reply created, but chat history could not be saved."])}
   }catch(error){assistantText=error instanceof Error?error.message:String(error);if(!uploadsCompleted&&filesToUpload.length)setSelectedFiles(current=>[...filesToUpload,...current]);setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText}:item));try{await saveConversation(conversationId,[...next.slice(0,-1),{...assistant,content:assistantText}])}catch{}}
   finally{setBusy(false);inputRef.current?.focus()}
@@ -433,7 +434,7 @@ export function StudioPage(){
   </aside>
   {mobileMenu&&<button className="mobile-backdrop" onClick={()=>setMobileMenu(false)} aria-label="Close menu"/>}
   <main className="chat-app">
-   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={()=>setSettingsOpen(true)} title="Voice settings" aria-label="Voice settings"><Settings2 size={17}/></button><button className="icon-btn" onClick={()=>{setVoiceEnabled(value=>!value);if(voiceEnabled){window.speechSynthesis?.cancel();setVoiceNotice("")}}} title={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"} aria-label={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"}>{voiceEnabled?<Volume2 size={17}/>:<VolumeX size={17}/>}</button><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button>{!OFFLINE_MODE&&<><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></>}</div></header>
+   <header className="chat-topbar"><button className="icon-btn menu-toggle" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="model-select"><span className="logo-dot"><Sparkles size={13}/></span><strong>LuqMind</strong><span className="model-version">Model</span><ChevronDown size={14}/></div><div className="topbar-actions"><span className="connection-state"><i className={status==="Ready"||status==="Local model ready"?"online":""}/>{status}</span><button className="icon-btn" onClick={()=>setSettingsOpen(true)} title="Voice settings" aria-label="Voice settings"><Settings2 size={17}/></button><button className="icon-btn" onClick={()=>{setVoiceEnabled(value=>{voiceReplyRef.current=!value;return !value});if(voiceEnabled){window.speechSynthesis?.cancel();setVoiceNotice("")}}} title={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"} aria-label={voiceEnabled?"Turn off spoken replies":"Turn on spoken replies"}>{voiceEnabled?<Volume2 size={17}/>:<VolumeX size={17}/>}</button><button className="icon-btn" onClick={openPlugins} title="Plugins"><Plug size={17}/></button>{!OFFLINE_MODE&&<><button className="icon-btn" onClick={()=>{setApiOpen(true);void loadApiKeys().catch(error=>setAuthError(String(error)))}} title="API Manager"><KeyRound size={17}/></button><button className="icon-btn" onClick={()=>void signOut()} title="Sign out"><LogOut size={17}/></button></>}</div></header>
    <section className="conversation">
     {messages.length===1&&<div className="hero"><div className="hero-mark"><Sparkles size={25}/></div><h1>What can I help you with?</h1><p>{status==="Local model unavailable"?"Chat runs on LuqMind's own trained model. No external AI provider is used.":"Ask naturally. I'll choose the tools I need."}</p><div className="suggestions"><button onClick={()=>setPrompt("Build me a responsive website and show me a preview.")}><FileCode2 size={16}/> Build a website</button><button onClick={()=>setPrompt("Create a 3D low-poly character model.")}><Sparkles size={16}/> Create a 3D model</button><button onClick={()=>setPrompt("Help me build a game with sound effects.")}><Activity size={16}/> Make a game</button></div></div>}
     <div className="messages">
