@@ -133,7 +133,7 @@ Use an empty toolCalls array when finished. Do not invent tool names or server I
       lastReply = await router.reply(prompt: instruction, agentName: agent.name,
         instructions: agent.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
       var raw = lastReply.text.trim();
-      raw = raw.replaceFirst(RegExp(r'^\s*\`\`\`(?:json)?\s*'), '').replaceFirst(RegExp(r'\s*\`\`\`\s*$'), '');
+      raw = raw.replaceFirst(RegExp(r'^\s*```(?:json)?\s*'), '').replaceFirst(RegExp(r'\s*```\s*$'), '');
       Map<String, dynamic>? plan;
       try {
         final decoded = jsonDecode(raw);
