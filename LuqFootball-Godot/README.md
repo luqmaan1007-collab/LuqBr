@@ -8,6 +8,7 @@ LuqFootball is moving to Godot 4.8 stable using GDScript. The project is indepen
 - Main scene: `Scenes/Main.tscn`
 - Script: `Scripts/Match.gd`
 - Renderer: Mobile-compatible GL Compatibility
+- CI: GitHub Actions downloads the matching Godot 4.8 export templates and Android SDK automatically
 - Targets: Android APK and iOS Xcode project
 
 The current prototype creates a 3D pitch, goals, ball physics, player and opponent movement, basic teammate formations, score/time HUD, passing, shooting, sprint, keyboard controls, and touch drag movement. It is an early prototype using generated primitive geometry, not a finished FC Mobile-scale game. Realistic character assets and animation, full 22-player tactical AI, online multiplayer/matchmaking, local controller support, and device testing remain future work.
