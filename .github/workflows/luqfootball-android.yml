@@ -18,18 +18,20 @@ concurrency:
 jobs:
   package:
     runs-on: [self-hosted, Linux, X64, UnrealEngine5, Android]
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Unreal installation
+      - name: Validate Unreal and Android toolchain
         shell: bash
         run: |
           set -euo pipefail
           test -f "LuqFootball/LuqFootball.uproject"
-          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to an installed Unreal Engine directory on this runner."; exit 1; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found under UE_ROOT."; exit 1; }
+          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to the installed Unreal Engine 5.4 directory."; exit 1; }
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
           test -n "${ANDROID_HOME:-}" || { echo "::error::ANDROID_HOME is required."; exit 1; }
-      - name: Build and package APK
+          test -d "$ANDROID_HOME/platform-tools" || { echo "::error::Android platform-tools missing."; exit 1; }
+          test -n "${JAVA_HOME:-}" || { echo "::error::JAVA_HOME is required."; exit 1; }
+      - name: Build Android Shipping APK
         shell: bash
         run: |
           set -euo pipefail
@@ -37,10 +39,13 @@ jobs:
             -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
             -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
-          find artifacts/android -type f -name '*.apk' -print -quit | grep -q . || { echo "::error::Unreal did not produce an APK."; exit 1; }
-      - uses: actions/upload-artifact@v4
+          mkdir -p artifacts/android/final
+          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \;
+          test -n "$(find artifacts/android/final -type f -name '*.apk' -print -quit)" || { echo "::error::Unreal did not produce an APK."; exit 1; }
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
         with:
           name: LuqFootball-Android-APK
-          path: artifacts/android/**/*.apk
+          path: artifacts/android/final/*.apk
           if-no-files-found: error
           retention-days: 14
