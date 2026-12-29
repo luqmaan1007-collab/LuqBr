@@ -4,6 +4,7 @@ const FIELD_LENGTH := 104.0
 const FIELD_WIDTH := 68.0
 const PLAYER_SPEED := 8.0
 const SPRINT_SPEED := 12.5
+const TacticalAI = preload("res://Scripts/FootballTacticalAI.gd")
 
 var home_score := 0
 var away_score := 0
@@ -53,6 +54,9 @@ var replay_camera_origin := Vector3.ZERO
 var replay_camera_target := Vector3.ZERO
 
 var world_building := false
+var tactical_ai = TacticalAI.new()
+var home_formation := "4-3-3"
+var away_formation := "4-3-3"
 var startup_status_label: Label
 var network_signals_connected := false
 
@@ -130,8 +134,7 @@ func _physics_process(delta: float) -> void:
         return
     _record_replay_frame()
     _move_player(delta)
-    _move_opponent(delta)
-    _move_teammate_ai(delta)
+    _move_team_ai(delta)
     ball_action_cooldown = maxf(0.0, ball_action_cooldown - delta)
     if NetworkSession.is_online():
         if NetworkSession.is_host():
@@ -203,16 +206,19 @@ func _build_world() -> void:
     _make_goal(1)
     await get_tree().process_frame
 
-    home_player = _make_player("HomePlayer", Vector3(-12, 1.1, 0), Color(0.08, 0.25, 0.95))
-    away_player = _make_player("AwayPlayer", Vector3(12, 1.1, 0), Color(0.9, 0.08, 0.07))
+    var home_slots: Array = TacticalAI.FORMATIONS[home_formation]
+    var away_slots: Array = TacticalAI.FORMATIONS[away_formation]
+    home_player = _make_player("HomePlayer", home_slots[9], Color(0.08, 0.25, 0.95), true, "outfield", 9)
+    away_player = _make_player("AwayPlayer", away_slots[9] * Vector3(-1, 1, -1), Color(0.9, 0.08, 0.07), false, "outfield", 9)
     player = home_player
     opponent = away_player
     for i in range(10):
-        var role := "goalkeeper" if i == 0 else "outfield"
-        var home_pos := Vector3(-48.0, 1.1, 0.0) if i == 0 else Vector3(-27.0 + float((i - 1) % 4) * 8.0, 1.1, -22.0 + float((i - 1) / 4) * 14.0)
-        var away_pos := Vector3(48.0, 1.1, 0.0) if i == 0 else Vector3(27.0 - float((i - 1) % 4) * 8.0, 1.1, 22.0 - float((i - 1) / 4) * 14.0)
-        _make_player("Home" + role.capitalize(), home_pos, Color(0.08, 0.25, 0.95), false, role)
-        _make_player("Away" + role.capitalize(), away_pos, Color(0.9, 0.08, 0.07), false, role)
+        var slot := i if i < 9 else 10
+        var role := "goalkeeper" if slot == 0 else "outfield"
+        var home_pos: Vector3 = home_slots[slot]
+        var away_pos: Vector3 = away_slots[slot] * Vector3(-1, 1, -1)
+        _make_player("HomeSlot%d" % slot, home_pos, Color(0.08, 0.25, 0.95), false, role, slot)
+        _make_player("AwaySlot%d" % slot, away_pos, Color(0.9, 0.08, 0.07), false, role, slot)
 
     ball = RigidBody3D.new()
     ball.name = "Football"
@@ -336,7 +342,7 @@ func _build_stadium() -> void:
         for row in range(8):
             _make_box("EndSeatTier", Vector3(end * (53.2 + row * 0.5), 1.0 + row * 0.72, 0), Vector3(0.55, 0.42, 74), seat_b if row % 2 == 0 else seat_a)
 
-func _make_player(label: String, pos: Vector3, color: Color, controllable := true, role := "outfield") -> CharacterBody3D:
+func _make_player(label: String, pos: Vector3, color: Color, controllable := true, role := "outfield", formation_slot := 9) -> CharacterBody3D:
     var body := CharacterBody3D.new()
     body.name = label
     body.position = pos
@@ -352,6 +358,8 @@ func _make_player(label: String, pos: Vector3, color: Color, controllable := tru
     body.set_meta("controllable", controllable)
     body.set_meta("home_team", label.begins_with("Home"))
     body.set_meta("role", role)
+    body.set_meta("formation_slot", formation_slot)
+    body.set_meta("ai_action_cooldown", 0.0)
     body.set_meta("spawn_position", pos)
     body.add_to_group("footballers")
     add_child(body)
@@ -437,57 +445,110 @@ func _move_player(delta: float) -> void:
     if player.has_method("set_motion"):
         player.set_motion(direction.length(), speed > PLAYER_SPEED)
 
-func _move_opponent(delta: float) -> void:
-    if not is_instance_valid(opponent) or not is_instance_valid(ball):
-        return
-    if NetworkSession.is_online():
-        return
-    var target := ball.global_position
-    target.y = opponent.global_position.y
-    var direction := target - opponent.global_position
-    if direction.length() > 1.4:
-        opponent.velocity.x = direction.normalized().x * 5.8 * ai_difficulty
-        opponent.velocity.z = direction.normalized().z * 5.8 * ai_difficulty
-        opponent.move_and_slide()
-    if direction.length() < 2.8 and ball_action_cooldown <= 0.0:
-        var attack := Vector3(-1.0, 0.0, 0.0) if opponent == away_player else Vector3(1.0, 0.0, 0.0)
-        _kick(attack + Vector3(0, 0, randf_range(-0.18, 0.18)), 13.0, 0.18)
-        ball_action_cooldown = 0.8
-    if direction.length() > 0.1:
-        opponent.rotation.y = atan2(-direction.x, -direction.z)
-    if opponent.has_method("set_motion"):
-        opponent.set_motion(minf(direction.length() / (5.2 * ai_difficulty), 1.0), false)
-
-func _move_teammate_ai(delta: float) -> void:
+func _move_team_ai(delta: float) -> void:
     if not is_instance_valid(ball) or NetworkSession.is_online():
         return
-    for node in get_tree().get_nodes_in_group("footballers"):
-        var teammate := node as CharacterBody3D
-        if teammate == null or teammate == player or teammate == opponent or teammate.get_meta("controllable", false):
+    var home_players: Array = []
+    var away_players: Array = []
+    for value in get_tree().get_nodes_in_group("footballers"):
+        var footballer := value as CharacterBody3D
+        if footballer == null:
             continue
-        var is_home: bool = teammate.get_meta("home_team", true)
-        var role: String = teammate.get_meta("role", "outfield")
-        var target: Vector3 = teammate.get_meta("spawn_position", teammate.global_position)
-        if role == "goalkeeper":
-            var goal_x := -48.0 if is_home else 48.0
-            target = Vector3(goal_x, teammate.global_position.y, clampf(ball.global_position.z * 0.62, -3.0, 3.0))
+        if footballer.get_meta("home_team", false):
+            home_players.append(footballer)
         else:
-            var ball_on_team_half := ball.global_position.x < 5.0 if is_home else ball.global_position.x > -5.0
-            if ball_on_team_half:
-                target = teammate.global_position.lerp(ball.global_position, 0.38)
-        var offset := target - teammate.global_position
+            away_players.append(footballer)
+    _update_ai_team(home_players, true, delta)
+    _update_ai_team(away_players, false, delta)
+
+func _update_ai_team(team_players: Array, is_home: bool, delta: float) -> void:
+    var chaser := tactical_ai.choose_pressing_player(team_players, ball.global_position, player if is_home else null)
+    for value in team_players:
+        var footballer := value as CharacterBody3D
+        if footballer == null or footballer == player:
+            continue
+        var cooldown := maxf(0.0, float(footballer.get_meta("ai_action_cooldown", 0.0)) - delta)
+        footballer.set_meta("ai_action_cooldown", cooldown)
+        var slot := int(footballer.get_meta("formation_slot", 9))
+        var is_goalkeeper: bool = footballer.get_meta("role", "outfield") == "goalkeeper"
+        var target: Vector3 = tactical_ai.get_formation_position(slot, is_home, ball.global_position)
+        var is_pressing := footballer == chaser
+        if is_pressing:
+            target = ball.global_position
+            target.y = 1.1
+        var offset := target - footballer.global_position
         offset.y = 0.0
         var distance := offset.length()
-        if distance > (0.8 if role == "goalkeeper" else 2.4):
-            var speed := 3.4 if role == "goalkeeper" else 4.6
-            teammate.velocity.x = offset.normalized().x * speed
-            teammate.velocity.z = offset.normalized().z * speed
-            teammate.move_and_slide()
-            teammate.rotation.y = atan2(-offset.x, -offset.z)
-            if teammate.has_method("set_motion"):
-                teammate.set_motion(0.65, false)
-        elif teammate.has_method("set_motion"):
-            teammate.set_motion(0.0, false)
+        var speed := 6.2 if is_pressing else 4.5
+        if is_goalkeeper:
+            speed = 5.0
+        if distance > (0.55 if is_goalkeeper else 1.0):
+            var movement := offset.normalized()
+            footballer.velocity.x = movement.x * speed
+            footballer.velocity.z = movement.z * speed
+            footballer.velocity.y = 0.0
+            footballer.move_and_slide()
+            footballer.rotation.y = atan2(-movement.x, -movement.z)
+            if footballer.has_method("set_motion"):
+                footballer.set_motion(clampf(distance / 3.0, 0.0, 1.0), speed > 5.5)
+        elif footballer.has_method("set_motion"):
+            footballer.set_motion(0.0, false)
+        if is_goalkeeper:
+            _update_goalkeeper(footballer, is_home, cooldown)
+        elif is_pressing and footballer.global_position.distance_to(ball.global_position) < 2.0 and cooldown <= 0.0:
+            _ai_play_ball(footballer, team_players, is_home)
+            footballer.set_meta("ai_action_cooldown", 0.9)
+
+func _ai_play_ball(actor: CharacterBody3D, team_players: Array, is_home: bool) -> void:
+    var attack_sign := 1.0 if is_home else -1.0
+    var goal_distance := absf((52.0 * attack_sign) - ball.global_position.x)
+    var shot_lane := absf(ball.global_position.z) < 17.0
+    if goal_distance < 25.0 and shot_lane:
+        var shot_direction := Vector3(attack_sign, 0.22, -ball.global_position.z * 0.012)
+        ball.apply_central_impulse(shot_direction.normalized() * 18.0)
+        if actor.has_method("play_kick"):
+            actor.play_kick()
+        _commentate("A chance from the edge of the box!")
+        return
+    var receiver: CharacterBody3D
+    var best_score := -INF
+    for value in team_players:
+        var candidate := value as CharacterBody3D
+        if candidate == null or candidate == actor or candidate.get_meta("role", "outfield") == "goalkeeper":
+            continue
+        var forward_distance := (candidate.global_position.x - actor.global_position.x) * attack_sign
+        if forward_distance < 2.0:
+            continue
+        var score := forward_distance - actor.global_position.distance_to(candidate.global_position) * 0.28
+        if score > best_score:
+            best_score = score
+            receiver = candidate
+    var direction := Vector3(attack_sign, 0.08, 0.0)
+    if receiver != null:
+        direction = receiver.global_position - ball.global_position
+        direction.y = 0.12
+    ball.apply_central_impulse(direction.normalized() * (10.5 if receiver != null else 7.5))
+    if actor.has_method("play_kick"):
+        actor.play_kick()
+
+func _update_goalkeeper(keeper: CharacterBody3D, is_home: bool, cooldown: float) -> void:
+    if not is_instance_valid(ball):
+        return
+    var attack_sign := 1.0 if is_home else -1.0
+    var goal_x := -51.0 if is_home else 51.0
+    var ball_velocity := ball.linear_velocity
+    var predicted_z := ball.global_position.z
+    if absf(ball_velocity.x) > 0.1:
+        var time_to_line := (goal_x - ball.global_position.x) / ball_velocity.x
+        if time_to_line > 0.0 and time_to_line < 2.0:
+            predicted_z += ball_velocity.z * time_to_line
+    var save_z := clampf(predicted_z, -3.0, 3.0)
+    if keeper.global_position.distance_to(ball.global_position) < 2.25 and ball.global_position.y < 2.1 and cooldown <= 0.0:
+        var clear_direction := Vector3(attack_sign, 0.22, signf(ball.global_position.z - keeper.global_position.z) * 0.2)
+        ball.apply_central_impulse(clear_direction.normalized() * 7.0)
+        keeper.set_meta("ai_action_cooldown", 1.15)
+        if keeper.has_method("play_kick"):
+            keeper.play_kick()
 
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
