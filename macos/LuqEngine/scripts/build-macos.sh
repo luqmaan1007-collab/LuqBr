@@ -3,10 +3,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 swift build -c release
-APP="$ROOT/dist/LuqEngine.app"
+APP="$ROOT/dist/Lino.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine/bin" "$APP/Contents/Resources/Engine/scripts" "$APP/Contents/Resources/Engine/Integrations"
-cp ".build/release/LuqEngine" "$APP/Contents/MacOS/LuqEngine"
+cp ".build/release/Lino" "$APP/Contents/MacOS/LuqEngine"
 cp ".build/release/luqengine-mcp" "$APP/Contents/Resources/Engine/bin/luqengine-mcp"
 cp scripts/export.sh scripts/build-macos.sh "$APP/Contents/Resources/Engine/scripts/"
 cp -R Integrations/. "$APP/Contents/Resources/Engine/Integrations/"
@@ -17,10 +17,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-<key>CFBundleName</key><string>LuqEngine</string>
-<key>CFBundleDisplayName</key><string>LuqEngine</string>
-<key>CFBundleIdentifier</key><string>com.luqbr.luqengine</string>
-<key>CFBundleExecutable</key><string>LuqEngine</string>
+<key>CFBundleName</key><string>Lino</string>
+<key>CFBundleDisplayName</key><string>Lino</string>
+<key>CFBundleIdentifier</key><string>com.luqbr.lino</string>
+<key>CFBundleExecutable</key><string>Lino</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
