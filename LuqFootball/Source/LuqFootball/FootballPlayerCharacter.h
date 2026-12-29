@@ -1,0 +1,44 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "FootballPlayerCharacter.generated.h"
+
+UCLASS()
+class LUQFOOTBALL_API AFootballPlayerCharacter : public ACharacter
+{
+    GENERATED_BODY()
+
+public:
+    AFootballPlayerCharacter();
+    virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void MoveFromTouch(FVector2D Stick);
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void SetSprinting(bool bEnabled);
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void PassBall();
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void ShootBall();
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void Tackle();
+
+protected:
+    UPROPERTY(EditDefaultsOnly, Category="Football|Movement")
+    float WalkSpeed = 420.0f;
+    UPROPERTY(EditDefaultsOnly, Category="Football|Movement")
+    float SprintSpeed = 650.0f;
+    UPROPERTY(EditDefaultsOnly, Category="Football|Ball")
+    float PassImpulse = 1150.0f;
+    UPROPERTY(EditDefaultsOnly, Category="Football|Ball")
+    float ShotImpulse = 2200.0f;
+    UPROPERTY(EditDefaultsOnly, Category="Football|Ball")
+    float BallReach = 190.0f;
+
+    UFUNCTION(Server, Reliable)
+    void ServerKickBall(float Impulse, float Lift);
+    UFUNCTION(Server, Reliable)
+    void ServerTackle();
+    class AFootballBall* FindNearbyBall() const;
+};
