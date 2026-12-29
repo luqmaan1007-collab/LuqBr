@@ -2,6 +2,7 @@
 #include "Runtime.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 
 namespace luq {
@@ -22,4 +23,5 @@ public:
     virtual bool dispatchClothIntegration(BufferHandle particles, std::uint32_t count, float dt, float damping, float gravity, float wind) = 0;
 };
 BackendInfo queryBackend(GraphicsAPI api) noexcept;
+std::unique_ptr<GraphicsBackend> createGraphicsBackend(GraphicsAPI api);
 }
