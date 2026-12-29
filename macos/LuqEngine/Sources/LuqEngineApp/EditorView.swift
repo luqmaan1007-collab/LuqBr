@@ -28,10 +28,10 @@ struct EditorView: View {
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
                 Button { model.playing.toggle() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
-                Button("Build", systemImage: "hammer") { model.build() }.disabled(model.busy)
-                Button("Export", systemImage: "shippingbox") { exportSheet = true }.tint(.cyan)
+                Button { model.build() } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
+                Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
-                Button("AI / MCP", systemImage: "sparkles") { mcpSheet = true }.tint(.purple)
+                Button { mcpSheet = true } label: { Label("AI / MCP", systemImage: "sparkles") }.tint(.purple)
                 Button { showConsole.toggle() } label: { Image(systemName: "terminal") }
                 Button { showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
                 if model.busy { ProgressView().controlSize(.small) }
