@@ -92,7 +92,8 @@ func runTask(_ task:String) throws -> String {
 func createGame(_ raw:String) throws -> String {
     let name=safeName(raw,"NewGame")
     let gameRoot=try resolve(name,missing:true)
-    let project:[String:Any]=["format":"luqproject","version":1,"name":name,"engine":"LuqEngine","rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true,"environmentLighting":true],"gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60,"input":"action-map"]]
+    let packageID = "com.lino.games." + name.lowercased()
+    let project:[String:Any]=["format":"lino-project","version":1,"name":name,"engine":"Lino","package":["identifier":packageID,"version":"1.0.0","entryScene":"Scenes/Main.luqscene"],"rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true,"environmentLighting":true],"gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60,"input":"action-map"]]
     let scene:[String:Any]=["format":"luqscene","version":1,"name":"Main","objects":[
         ["id":"camera-main","name":"Main Camera","type":"camera","position":[0,2.2,6],"target":[0,1,0]],
         ["id":"sun","name":"Sun","type":"directional_light","intensity":4.0,"shadows":true],
@@ -105,7 +106,7 @@ func createGame(_ raw:String) throws -> String {
     try fm.createDirectory(at:gameRoot.appendingPathComponent("Scenes"),withIntermediateDirectories:true)
     try fm.createDirectory(at:gameRoot.appendingPathComponent("Scripts"),withIntermediateDirectories:true)
     try fm.createDirectory(at:gameRoot.appendingPathComponent("Assets"),withIntermediateDirectories:true)
-    try pd.write(to:gameRoot.appendingPathComponent("\(name).luqproject"),options:.atomic)
+    try pd.write(to:gameRoot.appendingPathComponent("project.lino"),options:.atomic)
     try sd.write(to:gameRoot.appendingPathComponent("Scenes/Main.luqscene"),options:.atomic)
     let controller = """
     #include <algorithm>
@@ -122,13 +123,14 @@ func createGame(_ raw:String) throws -> String {
     }
     """
     try writeGameFile(gameRoot,"Scripts/PlayerController.cpp",controller)
-    let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\n"
+    let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\nadd_executable(Game Scripts/LinoGame.cpp)\ntarget_link_libraries(Game PRIVATE " + name + "Logic)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\ntarget_compile_features(Game PRIVATE cxx_std_20)\n"
     try writeGameFile(gameRoot,"CMakeLists.txt",cmake)
+    try writeGameFile(gameRoot,"Scripts/LinoGame.cpp","#include <iostream>\nint main(){std::cout << \"Lino game booted.\\n\";return 0;}\n")
     try writeGameFile(gameRoot,"GAME_DESIGN.md","# \(name)\n\nDefine the core loop, player abilities, enemies, levels, progression, UI, audio and accessibility here.\n\n## Implementation checklist\n\n- Player movement, camera and input\n- Interaction and objective progression\n- Enemy and obstacle behaviours\n- Save/load and settings\n- UI, pause, win and game-over flows\n- Audio and asset integration\n- Build, test and platform export\n")
     try writeGameFile(gameRoot,"Assets/README.md","# Assets\n\nUse glTF 2.0 / GLB for meshes and animation, PNG/JPEG for textures, HDR for environment maps and OGG/WAV for audio. Record licences for every external asset.\n")
     try writeGameFile(gameRoot,"ASSET_LICENSES.md","# Asset licences\n\nRecord source URL, author, licence identifier and attribution requirements for every third-party asset.\n")
-    try writeGameFile(gameRoot,"README.md","# \(name)\n\nLuqEngine game project scaffold. The project descriptor, starter scene and player-controller source are ready for MCP-driven development. The current engine runtime is evolving; this scaffold does not imply all scene components are executable yet.\n")
-    return "Created \(name)/ with a LuqEngine descriptor, starter scene, player controller source, game design checklist, asset folder and licence register. Continue by implementing game systems with read_file/write_file/apply_patch, then validate with run_task."
+    try writeGameFile(gameRoot,"README.md","# \(name)\n\nLino game project scaffold. The project descriptor, starter scene and player-controller source are ready for MCP-driven development. The current engine runtime is evolving; this scaffold does not imply all scene components are executable yet.\n")
+    return "Created \(name)/ with a Lino project.lino package, starter scene, player controller source, game design checklist, asset folder and licence register. Continue by implementing game systems with read_file/write_file/apply_patch, then validate with run_task."
 }
 func writeGameFile(_ folder:URL,_ path:String,_ content:String) throws {
     let folderPath=folder.standardizedFileURL.path
