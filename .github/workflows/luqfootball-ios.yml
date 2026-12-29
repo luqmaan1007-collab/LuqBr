@@ -37,7 +37,8 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
 
       - name: Import and validate project
-        run: "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
+        run: |
+          "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
 
       - name: Export iOS Xcode project
         run: |
