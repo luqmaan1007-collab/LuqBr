@@ -28,7 +28,7 @@ struct EditorView: View {
                 Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
-                Button { model.playing.toggle() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
+                Button { model.togglePreview() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
                 Button { model.build() } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
@@ -69,7 +69,14 @@ struct EditorView: View {
                                 Spacer()
                                 Text("METAL • PBR PREVIEW").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
-                            MetalViewport()
+                            ZStack(alignment: .topLeading) {
+                                MetalViewport()
+                                Text(model.playing ? "PREVIEW MODE" : "EDITOR MODE")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .padding(7)
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
+                                    .padding(10)
+                            }
                             HStack {
                                 Label("Perspective", systemImage: "camera").foregroundStyle(.secondary)
                                 Spacer()
@@ -191,7 +198,7 @@ struct EditorView: View {
                     Button("Physics Body") { model.addObject("rigid_body") }
                 } label: { Image(systemName: "plus.circle") }
             }.padding(.horizontal, 10).padding(.top, 12)
-            ForEach(["Main Camera","Sun","Ground","Player","First Objective"], id: \.self) { name in
+            ForEach(model.sceneObjects, id: \.self) { name in
                 Button {
                     model.selectedObject = name
                     tab = "Viewport"
@@ -332,6 +339,7 @@ final class EditorModel: ObservableObject {
     @Published var busy = false
     @Published var playing = false
     @Published var selectedObject = "Player"
+    @Published var sceneObjects = ["Main Camera","Sun","Ground","Player","First Objective"]
     @Published var metallic = 0.15
     @Published var roughness = 0.42
     @Published var exportTarget: EngineExport = .dmg
@@ -345,6 +353,7 @@ final class EditorModel: ObservableObject {
         do {
             try makeStarter(at: base, name: "StarterGame")
             refreshFiles()
+            refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
         } catch { log(error.localizedDescription) }
     }
@@ -420,6 +429,7 @@ final class EditorModel: ObservableObject {
         projectURL = folder
         projectName = folder.lastPathComponent
         refreshFiles()
+        refreshSceneObjects()
         selectedFile = nil
         editorText = ""
         status = "Opened " + projectName
@@ -501,6 +511,7 @@ final class EditorModel: ObservableObject {
             scene["objects"] = objects
             try writeJSON(scene, url)
             refreshFiles()
+            refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
             selectedObject = name
             log("Added " + name)
@@ -525,6 +536,21 @@ final class EditorModel: ObservableObject {
             }
             refreshFiles()
         } catch { log(error.localizedDescription) }
+    }
+
+    func refreshSceneObjects() {
+        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        guard let data = try? Data(contentsOf: url),
+              let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let objects = scene["objects"] as? [[String: Any]] else { return }
+        let names = objects.compactMap { $0["name"] as? String }
+        if !names.isEmpty { sceneObjects = names }
+    }
+
+    func togglePreview() {
+        playing.toggle()
+        status = playing ? "Viewport preview mode" : "Editor mode"
+        log(playing ? "Preview mode selected. The current viewport displays the renderer demo; scene gameplay execution is not yet integrated." : "Returned to editor mode.")
     }
 
     func saveBrief() {
