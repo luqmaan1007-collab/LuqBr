@@ -8,6 +8,7 @@ var move_amount := 0.0
 var sprinting := false
 var kick_time := 0.0
 var model_instance: Node3D
+var player_skeleton: Skeleton3D
 var animation_player: AnimationPlayer
 var animation_tree: AnimationTree
 var state_playback: AnimationNodeStateMachinePlayback
@@ -43,6 +44,12 @@ func _load_rigged_model() -> void:
     model_instance.scale = Vector3(stature, stature, stature)
     add_child(model_instance)
     animation_player = _find_animation_player(model_instance)
+    player_skeleton = _find_skeleton(model_instance)
+    if animation_player == null:
+        animation_player = AnimationPlayer.new()
+        animation_player.name = "PlayerAnimationPlayer"
+        animation_player.root_node = NodePath("..")
+        model_instance.add_child(animation_player)
     _apply_player_appearance()
     _build_animation_tree()
 
@@ -51,6 +58,15 @@ func _find_animation_player(root: Node) -> AnimationPlayer:
         return root as AnimationPlayer
     for child in root.get_children():
         var found := _find_animation_player(child)
+        if found != null:
+            return found
+    return null
+
+func _find_skeleton(root: Node) -> Skeleton3D:
+    if root is Skeleton3D:
+        return root as Skeleton3D
+    for child in root.get_children():
+        var found := _find_skeleton(child)
         if found != null:
             return found
     return null
@@ -86,7 +102,7 @@ func _recolor_meshes(root: Node, kit_color: Color, skin_color: Color, hair_color
                 surface_material = mesh_instance.mesh.surface_get_material(surface_index) if mesh_instance.mesh != null else null
             if surface_material == null:
                 continue
-            var material_name := surface_material.resource_name.to_lower()
+            var material_name := (surface_material.resource_name + " " + mesh_instance.name).to_lower()
             var replacement := surface_material.duplicate() as StandardMaterial3D
             if replacement == null:
                 continue
@@ -117,7 +133,10 @@ func _build_animation_tree() -> void:
         return
     var clips := animation_player.get_animation_list()
     if clips.is_empty():
-        push_warning("LuqFootball: player.glb contains no animation clips.")
+        _create_procedural_animations()
+        clips = animation_player.get_animation_list()
+    if clips.is_empty():
+        push_warning("LuqFootball: player.glb has no usable animation clips or recognized humanoid bones.")
         return
     var idle_clip := _find_animation_clip(PackedStringArray(["idle", "stand", "rest"]))
     var run_clip := _find_animation_clip(PackedStringArray(["run", "jog", "sprint", "walk"]))
@@ -164,6 +183,90 @@ func _build_animation_tree() -> void:
     if state_playback != null:
         state_playback.start(idle_state)
         current_state = idle_state
+
+func _create_procedural_animations() -> void:
+    if player_skeleton == null or player_skeleton.get_bone_count() == 0:
+        push_warning("LuqFootball: player.glb contains no Skeleton3D for procedural animation.")
+        return
+    var library := animation_player.get_animation_library("")
+    if library == null:
+        library = AnimationLibrary.new()
+        animation_player.add_animation_library("", library)
+    var idle := _make_procedural_animation("idle", 1.6, "idle")
+    var run := _make_procedural_animation("run", 0.82, "run")
+    var kick := _make_procedural_animation("kick", 0.68, "kick")
+    if idle.get_track_count() > 0:
+        library.add_animation("idle", idle)
+    if run.get_track_count() > 0:
+        library.add_animation("run", run)
+    if kick.get_track_count() > 0:
+        library.add_animation("kick", kick)
+
+func _make_procedural_animation(animation_name: String, duration: float, style: String) -> Animation:
+    var animation := Animation.new()
+    animation.resource_name = animation_name
+    animation.length = duration
+    animation.loop_mode = Animation.LOOP_NONE if style == "kick" else Animation.LOOP_LINEAR
+    animation.step = 1.0 / 30.0
+    var left_upper := _find_bone_index("left", "upper_leg")
+    var right_upper := _find_bone_index("right", "upper_leg")
+    var left_lower := _find_bone_index("left", "lower_leg")
+    var right_lower := _find_bone_index("right", "lower_leg")
+    var left_arm_index := _find_bone_index("left", "upper_arm")
+    var right_arm_index := _find_bone_index("right", "upper_arm")
+    var spine_index := _find_bone_index("", "spine")
+    if style == "idle":
+        _add_bone_rotation_track(animation, spine_index, Vector3.RIGHT, PackedFloat32Array([0.0, -0.025, 0.0, 0.025, 0.0]), duration)
+    elif style == "run":
+        _add_bone_rotation_track(animation, left_upper, Vector3.RIGHT, PackedFloat32Array([0.0, 0.62, 0.0, -0.62, 0.0]), duration)
+        _add_bone_rotation_track(animation, right_upper, Vector3.RIGHT, PackedFloat32Array([0.0, -0.62, 0.0, 0.62, 0.0]), duration)
+        _add_bone_rotation_track(animation, left_lower, Vector3.RIGHT, PackedFloat32Array([0.12, 0.42, 0.12, 0.02, 0.12]), duration)
+        _add_bone_rotation_track(animation, right_lower, Vector3.RIGHT, PackedFloat32Array([0.12, 0.02, 0.12, 0.42, 0.12]), duration)
+        _add_bone_rotation_track(animation, left_arm_index, Vector3.RIGHT, PackedFloat32Array([0.0, -0.35, 0.0, 0.35, 0.0]), duration)
+        _add_bone_rotation_track(animation, right_arm_index, Vector3.RIGHT, PackedFloat32Array([0.0, 0.35, 0.0, -0.35, 0.0]), duration)
+    elif style == "kick":
+        _add_bone_rotation_track(animation, right_upper, Vector3.RIGHT, PackedFloat32Array([0.0, -0.25, -1.05, -0.72, 0.0]), duration)
+        _add_bone_rotation_track(animation, right_lower, Vector3.RIGHT, PackedFloat32Array([0.0, 0.12, 0.82, 0.38, 0.0]), duration)
+        _add_bone_rotation_track(animation, left_upper, Vector3.RIGHT, PackedFloat32Array([0.0, 0.12, 0.18, 0.08, 0.0]), duration)
+        _add_bone_rotation_track(animation, left_arm_index, Vector3.RIGHT, PackedFloat32Array([0.0, -0.18, -0.28, 0.12, 0.0]), duration)
+        _add_bone_rotation_track(animation, right_arm_index, Vector3.RIGHT, PackedFloat32Array([0.0, 0.18, 0.25, -0.12, 0.0]), duration)
+    return animation
+
+func _find_bone_index(side: String, part: String) -> int:
+    if player_skeleton == null:
+        return -1
+    for bone_index in range(player_skeleton.get_bone_count()):
+        var bone_name := player_skeleton.get_bone_name(bone_index).to_lower()
+        var compact := bone_name.replace("_", "").replace(".", "").replace("-", "").replace(" ", "")
+        var side_match := side.is_empty() or compact.contains(side) or (side == "left" and compact.begins_with("l")) or (side == "right" and compact.begins_with("r"))
+        var part_match := false
+        if part == "upper_leg":
+            part_match = compact.contains("upperleg") or compact.contains("thigh") or compact.contains("upleg")
+        elif part == "lower_leg":
+            part_match = compact.contains("lowerleg") or compact.contains("shin") or compact.contains("calf")
+        elif part == "upper_arm":
+            part_match = compact.contains("upperarm") or compact.contains("armupper") or compact.contains("bicep")
+        elif part == "spine":
+            part_match = compact.contains("spine") or compact.contains("chest") or compact.contains("torso")
+        if side_match and part_match:
+            return bone_index
+    return -1
+
+func _add_bone_rotation_track(animation: Animation, bone_index: int, axis: Vector3, angles: PackedFloat32Array, duration: float) -> void:
+    if bone_index < 0 or player_skeleton == null:
+        return
+    var bone_name := player_skeleton.get_bone_name(bone_index)
+    var skeleton_path := model_instance.get_path_to(player_skeleton)
+    var track_path := NodePath("%s:%s" % [String(skeleton_path), String(bone_name)])
+    var track_index := animation.add_track(Animation.TYPE_ROTATION_3D)
+    animation.track_set_path(track_index, track_path)
+    animation.track_set_interpolation_type(track_index, Animation.INTERPOLATION_CUBIC)
+    var rest_rotation := player_skeleton.get_bone_rest(bone_index).basis.get_rotation_quaternion()
+    var key_count := mini(angles.size(), 5)
+    for key_index in range(key_count):
+        var time := duration * float(key_index) / float(key_count - 1)
+        var rotation := rest_rotation * Quaternion(axis, angles[key_index])
+        animation.rotation_track_insert_key(track_index, time, rotation)
 
 func _add_animation_transition(machine: AnimationNodeStateMachine, from_state: StringName, to_state: StringName) -> void:
     var transition := AnimationNodeStateMachineTransition.new()
