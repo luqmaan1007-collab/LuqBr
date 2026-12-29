@@ -46,7 +46,12 @@ class _SinoBotAppState extends State<SinoBotApp> {
   String status = 'Ready';
   bool busy = false;
 
-  SinoAgent? get selected => agents.where((a) => a.id == selectedId).firstOrNull ?? (agents.isEmpty ? null : agents.first);
+  SinoAgent? get selected {
+    for (final agent in agents) {
+      if (agent.id == selectedId) return agent;
+    }
+    return agents.isEmpty ? null : agents.first;
+  }
 
   @override
   void initState() { super.initState(); load(); }
@@ -158,7 +163,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: ink,
       colorScheme: ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
       useMaterial3: true,
-      cardTheme: CardTheme(color: panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+      cardTheme: CardThemeData(color: panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
       inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: panel2, border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none))),
     home: Scaffold(
       body: SafeArea(child: IndexedStack(index: tab, children: [chatPage(), agentsPage(), pluginsPage(), settingsPage()])),
