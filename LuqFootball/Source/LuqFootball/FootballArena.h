@@ -17,5 +17,4 @@ protected:
     TObjectPtr<class UStaticMeshComponent> Pitch;
     UPROPERTY(VisibleAnywhere)
     TArray<TObjectPtr<class UStaticMeshComponent>> StadiumGeometry;
-    void AddBlock(const TCHAR* Name, const FVector& Location, const FVector& Scale);
 };
