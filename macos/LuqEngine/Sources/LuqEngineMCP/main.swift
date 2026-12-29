@@ -122,6 +122,8 @@ func createGame(_ raw:String) throws -> String {
     }
     """
     try writeGameFile(gameRoot,"Scripts/PlayerController.cpp",controller)
+    let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\n"
+    try writeGameFile(gameRoot,"CMakeLists.txt",cmake)
     try writeGameFile(gameRoot,"GAME_DESIGN.md","# \(name)\n\nDefine the core loop, player abilities, enemies, levels, progression, UI, audio and accessibility here.\n\n## Implementation checklist\n\n- Player movement, camera and input\n- Interaction and objective progression\n- Enemy and obstacle behaviours\n- Save/load and settings\n- UI, pause, win and game-over flows\n- Audio and asset integration\n- Build, test and platform export\n")
     try writeGameFile(gameRoot,"Assets/README.md","# Assets\n\nUse glTF 2.0 / GLB for meshes and animation, PNG/JPEG for textures, HDR for environment maps and OGG/WAV for audio. Record licences for every external asset.\n")
     try writeGameFile(gameRoot,"ASSET_LICENSES.md","# Asset licences\n\nRecord source URL, author, licence identifier and attribution requirements for every third-party asset.\n")
