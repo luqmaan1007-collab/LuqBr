@@ -1,39 +1,15 @@
 # LuqEngine Shared Runtime
 
-This directory contains the shared C++20 runtime foundation for native front ends on macOS, iOS, Android and Windows.
+The C++20 runtime now has a native Metal cloth-compute backend and an optional native Vulkan cloth-compute backend.
 
-## Implemented in this milestone
+## Metal
+On Apple platforms the backend creates an MTLDevice and command queue, compiles the cloth integration kernel, allocates shared GPU buffers, uploads and reads back particle data, and dispatches the compute pipeline.
 
-- Portable C++20 runtime and CMake test target.
-- PBR material and light data contracts.
-- CPU cloth reference solver with stretch and bend constraints, pinned edges, wind, normals and wrinkle-energy measurement.
-- Cloth collision against moving sphere and capsule colliders. Supply capsules/spheres each frame from the animated character rig to approximate body collision.
-- Cloth self-collision using a spatial hash broad phase and local particle separation. Immediate mesh-neighbor pairs are excluded to avoid fighting structural constraints.
-- Metal and Vulkan compute shader sources for particle integration and sphere collision.
-- GPU skinning shader sources for Metal and Vulkan.
-- Skeletal hierarchy and animation sampling data structures.
-- A graphics backend contract for buffer allocation, uploads, readback and cloth compute dispatch.
+## Vulkan
+When CMake finds both the Vulkan SDK and glslc, it compiles the GLSL cloth kernel to SPIR-V. The backend creates a Vulkan instance, selects a compute queue, creates a device, allocates host-visible storage buffers, builds a compute pipeline and descriptor set, and dispatches the cloth integration kernel. Without those SDK components, the factory returns unavailable.
 
-## Build and test
+## Direct3D 12
+A native D3D12 backend is not implemented yet; the factory remains unavailable rather than falsely reporting a working device.
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-ctest --test-dir build --output-on-failure
-```
-
-## Backend status
-
-| Target | Intended API | Current state |
-| --- | --- | --- |
-| macOS / iOS | Metal | Shader kernels and backend contract; native device/command-queue/pipeline implementation still required |
-| Android / Linux | Vulkan | GLSL kernels and backend contract; Vulkan device/swapchain/pipeline implementation still required |
-| Windows | Direct3D 12 | Backend contract only; D3D12 device, descriptor, command-list and pipeline implementation still required |
-
-The API contract is not itself a production renderer. The current CMake build does not claim that these GPU shaders are compiled or dispatched by a production backend. The platform adapters must implement GraphicsBackend and connect to the editor viewport before GPU rendering can be called complete.
-
-## Cloth and characters
-
-Character rigs should export animated collision capsules/spheres each frame. The CPU solver supports those colliders and a spatial-hash self-collision pass. The current collision pass is a stable baseline, not a finished production cloth system: it does not yet support triangle-mesh collision, continuous collision detection, tearing, friction, or a GPU self-collision broad phase.
-
-Use glTF 2.0 / GLB for skinned characters, PBR materials, skeletons and animation clips. High-quality character rendering also requires authored or licensed meshes, normal/roughness maps, physically based lighting, tone mapping, environment probes, shadows, animation retargeting and platform GPU backends.
+## Scope
+These are compute backends, not finished game renderers. Swapchain presentation, render passes, PBR material binding, GPU skinning dispatch, shadows, post-processing, frame graph, asset streaming and editor viewport integration remain outstanding. CPU cloth supports sphere/capsule character colliders and spatial-hash self-collision; GPU self-collision and triangle-mesh collision remain outstanding.
