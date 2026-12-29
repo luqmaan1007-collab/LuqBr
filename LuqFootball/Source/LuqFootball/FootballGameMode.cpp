@@ -1,9 +1,11 @@
 #include "FootballGameMode.h"
+#include "FootballGameState.h"
 #include "Net/UnrealNetwork.h"
 
 AFootballGameMode::AFootballGameMode()
 {
     PrimaryActorTick.bCanEverTick = true;
+    GameStateClass = AFootballGameState::StaticClass();
 }
 
 void AFootballGameMode::StartMatch()
