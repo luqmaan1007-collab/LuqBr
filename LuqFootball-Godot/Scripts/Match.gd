@@ -17,18 +17,35 @@ var score_label: Label
 var joystick_origin := Vector2.ZERO
 var joystick_vector := Vector2.ZERO
 var joystick_finger := -1
+var home_player: CharacterBody3D
+var away_player: CharacterBody3D
+var network_status_label: Label
+var host_ip_input: LineEdit
+var snapshot_clock := 0.0
+var state_clock := 0.0
+var local_player_id := 1
+var ball_action_cooldown := 0.0
 
 func _ready() -> void:
     _build_world()
     _build_hud()
     _reset_positions()
+    NetworkSession.status_changed.connect(_on_network_status)
+    multiplayer.connected_to_server.connect(_on_network_connected)
+    multiplayer.peer_connected.connect(_on_network_peer_connected)
+    multiplayer.server_disconnected.connect(_on_network_disconnected)
 
 func _physics_process(delta: float) -> void:
     if match_running:
         match_time += delta
     _move_player(delta)
     _move_opponent(delta)
-    _check_goal()
+    ball_action_cooldown = maxf(0.0, ball_action_cooldown - delta)
+    if NetworkSession.is_online():
+        if NetworkSession.is_host():
+            _broadcast_snapshot(delta)
+    else:
+        _check_goal()
 
 func _process(_delta: float) -> void:
     if is_instance_valid(score_label):
@@ -60,8 +77,10 @@ func _build_world() -> void:
     _make_goal(-1)
     _make_goal(1)
 
-    player = _make_player("HomePlayer", Vector3(-12, 1.1, 0), Color(0.08, 0.25, 0.95))
-    opponent = _make_player("AwayPlayer", Vector3(12, 1.1, 0), Color(0.9, 0.08, 0.07))
+    home_player = _make_player("HomePlayer", Vector3(-12, 1.1, 0), Color(0.08, 0.25, 0.95))
+    away_player = _make_player("AwayPlayer", Vector3(12, 1.1, 0), Color(0.9, 0.08, 0.07))
+    player = home_player
+    opponent = away_player
     for i in range(9):
         _make_player("HomeTeammate", Vector3(-25 + (i % 3) * 8, 1.1, -24 + (i / 3) * 12), Color(0.08, 0.25, 0.95), false)
         _make_player("AwayTeammate", Vector3(25 - (i % 3) * 8, 1.1, 24 - (i / 3) * 12), Color(0.9, 0.08, 0.07), false)
@@ -90,13 +109,8 @@ func _make_player(label: String, pos: Vector3, color: Color, controllable := tru
     var body := CharacterBody3D.new()
     body.name = label
     body.position = pos
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.52
-    capsule.height = 2.0
-    var mesh := MeshInstance3D.new()
-    mesh.mesh = capsule
-    mesh.material_override = _material(color)
-    body.add_child(mesh)
+    body.set_script(load("res://Scripts/PlayerCharacter.gd"))
+    body.call_deferred("configure", color)
     var shape := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
     capsule_shape.radius = 0.52
@@ -168,9 +182,13 @@ func _move_player(delta: float) -> void:
     player.position.z = clampf(player.position.z, -FIELD_WIDTH / 2.0 + 1, FIELD_WIDTH / 2.0 - 1)
     if direction.length() > 0.1:
         player.rotation.y = atan2(direction.x, direction.z)
+    if player.has_method("set_motion"):
+        player.set_motion(direction.length(), speed > PLAYER_SPEED)
 
 func _move_opponent(delta: float) -> void:
     if not is_instance_valid(opponent) or not is_instance_valid(ball):
+        return
+    if NetworkSession.is_online():
         return
     var target := ball.global_position
     target.y = opponent.global_position.y
@@ -183,18 +201,42 @@ func _move_opponent(delta: float) -> void:
         _kick(Vector3.RIGHT, 10.5, 0.16)
     if direction.length() > 0.1:
         opponent.rotation.y = atan2(direction.x, direction.z)
+    if opponent.has_method("set_motion"):
+        opponent.set_motion(minf(direction.length() / 5.2, 1.0), false)
 
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
         ball.apply_central_impulse((direction.normalized() + Vector3.UP * lift).normalized() * power)
 
 func pass_ball() -> void:
-    if player.global_position.distance_to(ball.global_position) < 3.5:
-        _kick(-player.global_transform.basis.z, 8.0, 0.08)
+    if NetworkSession.is_online() and not NetworkSession.is_host():
+        rpc_id(1, "request_ball_action", "pass")
+        if player.has_method("play_kick"):
+            player.play_kick()
+        return
+    _perform_ball_action(player, "pass")
 
 func shoot_ball() -> void:
-    if player.global_position.distance_to(ball.global_position) < 4.0:
-        _kick(Vector3(1, 0.28, 0.12), 19.0, 0.24)
+    if NetworkSession.is_online() and not NetworkSession.is_host():
+        rpc_id(1, "request_ball_action", "shoot")
+        if player.has_method("play_kick"):
+            player.play_kick()
+        return
+    _perform_ball_action(player, "shoot")
+
+func _perform_ball_action(actor: CharacterBody3D, action: String) -> void:
+    if ball_action_cooldown > 0.0 or not is_instance_valid(actor) or not is_instance_valid(ball):
+        return
+    if actor.global_position.distance_to(ball.global_position) > (3.8 if action == "pass" else 4.2):
+        return
+    if action == "pass":
+        _kick(-actor.global_transform.basis.z, 8.0, 0.08)
+    elif action == "shoot":
+        var goal_direction := Vector3(1, 0.28, 0.12) if actor == home_player else Vector3(-1, 0.28, -0.12)
+        _kick(goal_direction, 19.0, 0.24)
+    ball_action_cooldown = 0.32
+    if actor.has_method("play_kick"):
+        actor.play_kick()
 
 func _check_goal() -> void:
     if ball.global_position.x > 53:
@@ -254,12 +296,135 @@ func _build_hud() -> void:
     sprint_button.toggled.connect(func(value: bool): sprinting = value)
     layer.add_child(sprint_button)
 
+    host_ip_input = LineEdit.new()
+    host_ip_input.placeholder_text = "Host IP"
+    host_ip_input.text = "127.0.0.1"
+    host_ip_input.anchor_left = 0.02
+    host_ip_input.anchor_right = 0.18
+    host_ip_input.anchor_top = 0.02
+    host_ip_input.anchor_bottom = 0.09
+    layer.add_child(host_ip_input)
+
+    var host_button := _make_button("HOST")
+    host_button.anchor_left = 0.19
+    host_button.anchor_right = 0.28
+    host_button.anchor_top = 0.02
+    host_button.anchor_bottom = 0.09
+    host_button.pressed.connect(func(): NetworkSession.host_game())
+    layer.add_child(host_button)
+
+    var join_button := _make_button("JOIN")
+    join_button.anchor_left = 0.29
+    join_button.anchor_right = 0.38
+    join_button.anchor_top = 0.02
+    join_button.anchor_bottom = 0.09
+    join_button.pressed.connect(func(): NetworkSession.join_game(host_ip_input.text))
+    layer.add_child(join_button)
+
+    network_status_label = Label.new()
+    network_status_label.text = "OFFLINE"
+    network_status_label.anchor_left = 0.02
+    network_status_label.anchor_right = 0.42
+    network_status_label.anchor_top = 0.10
+    network_status_label.anchor_bottom = 0.15
+    network_status_label.add_theme_font_size_override("font_size", 16)
+    layer.add_child(network_status_label)
+
 func _make_button(label: String) -> Button:
     var button := Button.new()
     button.text = label
     button.add_theme_font_size_override("font_size", 20)
     button.focus_mode = Control.FOCUS_NONE
     return button
+
+
+func _on_network_status(message: String) -> void:
+    if is_instance_valid(network_status_label):
+        network_status_label.text = message
+    if NetworkSession.is_online():
+        local_player_id = 1 if NetworkSession.is_host() else 2
+        _refresh_player_roles()
+        ball.freeze = not NetworkSession.is_host()
+    else:
+        local_player_id = 1
+        if is_instance_valid(ball):
+            ball.freeze = false
+        _refresh_player_roles()
+
+func _on_network_connected() -> void:
+    local_player_id = 2
+    _refresh_player_roles()
+    ball.freeze = true
+
+func _on_network_peer_connected(_id: int) -> void:
+    _refresh_player_roles()
+
+func _on_network_disconnected() -> void:
+    local_player_id = 1
+    _refresh_player_roles()
+    if is_instance_valid(ball):
+        ball.freeze = false
+
+func _refresh_player_roles() -> void:
+    if local_player_id == 1:
+        player = home_player
+        opponent = away_player
+    else:
+        player = away_player
+        opponent = home_player
+
+func _send_client_state(delta: float) -> void:
+    state_clock += delta
+    if state_clock < 0.04 or not is_instance_valid(player):
+        return
+    state_clock = 0.0
+    rpc_id(1, "submit_client_state", player.global_position, player.rotation.y, player.velocity)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func submit_client_state(position: Vector3, yaw: float, velocity: Vector3) -> void:
+    if not NetworkSession.is_host() or not is_instance_valid(away_player):
+        return
+    if multiplayer.get_remote_sender_id() <= 1:
+        return
+    var safe_position := Vector3(
+        clampf(position.x, -FIELD_LENGTH / 2.0 + 1.0, FIELD_LENGTH / 2.0 - 1.0),
+        1.1,
+        clampf(position.z, -FIELD_WIDTH / 2.0 + 1.0, FIELD_WIDTH / 2.0 - 1.0)
+    )
+    away_player.global_position = away_player.global_position.lerp(safe_position, 0.7)
+    away_player.rotation.y = yaw
+    away_player.velocity = velocity
+    if away_player.has_method("set_motion"):
+        away_player.set_motion(Vector2(velocity.x, velocity.z).length() / SPRINT_SPEED, Vector2(velocity.x, velocity.z).length() > PLAYER_SPEED)
+
+func _broadcast_snapshot(delta: float) -> void:
+    snapshot_clock += delta
+    if snapshot_clock < 0.05:
+        return
+    snapshot_clock = 0.0
+    rpc("apply_snapshot", home_player.global_position, home_player.rotation.y, away_player.global_position, away_player.rotation.y, ball.global_position, ball.linear_velocity, home_score, away_score, match_time)
+
+@rpc("authority", "call_remote", "unreliable")
+func apply_snapshot(home_pos: Vector3, home_yaw: float, away_pos: Vector3, away_yaw: float, ball_pos: Vector3, ball_velocity: Vector3, home_goals: int, away_goals: int, elapsed_time: float) -> void:
+    if not NetworkSession.is_online() or NetworkSession.is_host():
+        return
+    home_player.global_position = home_player.global_position.lerp(home_pos, 0.75)
+    home_player.rotation.y = home_yaw
+    away_player.global_position = away_player.global_position.lerp(away_pos, 0.75)
+    away_player.rotation.y = away_yaw
+    ball.global_position = ball_pos
+    ball.linear_velocity = ball_velocity
+    home_score = home_goals
+    away_score = away_goals
+    match_time = elapsed_time
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_ball_action(action: String) -> void:
+    if not NetworkSession.is_host() or action not in ["pass", "shoot"]:
+        return
+    if multiplayer.get_remote_sender_id() != 2:
+        return
+    _perform_ball_action(away_player, action)
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
