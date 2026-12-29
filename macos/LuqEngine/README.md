@@ -1,18 +1,28 @@
 # LuqEngine
 
-LuqEngine is an experimental lightweight native macOS 3D engine foundation built with Swift, SwiftUI and Metal.
+LuqEngine is an experimental lightweight native macOS editor with a new shared C++20 runtime foundation targeting macOS, iOS, Android and Windows.
 
-## Current foundation
+## Editor and AI foundation
 
-- Native macOS editor shell with scene and asset panels.
-- Metal-backed animated 3D preview.
+- SwiftUI editor shell and Metal viewport prototype.
 - MCP server over stdio with scene creation, cloth setup configuration and project inspection tools.
-- Position-based cloth simulation module with Verlet integration, stretch/bend constraints, pinning, gravity, wind and floor collision.
-- Wrinkle/strain energy metric for material and wrinkle pipeline experimentation.
-- Export command-line entry points for DMG, APK, IPA and EXE game projects.
-- GitHub Actions macOS build and app artifact packaging.
+- ChatGPT and Claude MCP setup guides in `Integrations/`.
 
-## Build the editor and MCP server
+## Shared runtime foundation
+
+See [Runtime/README.md](Runtime/README.md).
+
+- Portable C++20 library with CMake and cross-platform build tests.
+- Shared scene/render-device contracts, PBR material data and light data.
+- Cloth CPU reference solver with stretch/bend constraints, pinning, wind, normals and wrinkle-energy measurement.
+- Metal compute shader starting points for cloth integration and four-influence skeletal skinning.
+- Vulkan compute shader starting points for cloth integration and skeletal skinning.
+- Skeleton hierarchy and animation clip/track data structures with animator timing interface.
+- Metal PBR fragment shader starting point.
+
+These are engine foundations, not a finished AAA renderer. The compute shaders are not yet dispatched by a production GPU backend. The current animator does not yet evaluate animation tracks into final joint matrices. The current cloth GPU shader is an integration pass; GPU constraint iterations, self-collision, character collision and runtime mesh synchronization remain to be implemented.
+
+## Build the macOS editor and MCP server
 
 ```sh
 cd macos/LuqEngine
@@ -20,7 +30,18 @@ swift build -c release
 swift run -c release LuqEngine
 ```
 
-## Export targets
+## Build the shared runtime
+
+```sh
+cd macos/LuqEngine/Runtime
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure
+```
+
+GitHub Actions builds and tests the shared C++ library on macOS, Windows and Linux, cross-compiles Android arm64 and builds an iOS simulator library. This verifies the shared core compiles; it does not yet produce complete playable game packages for all platforms.
+
+## Export adapters
 
 ```sh
 ./scripts/export.sh dmg
@@ -29,27 +50,22 @@ swift run -c release LuqEngine
 ./scripts/export.sh exe /path/to/windows-cmake-project
 ```
 
-- **DMG:** packages the native macOS editor app using Apple's `hdiutil`.
-- **APK:** builds a supplied Android Gradle project with its release task. Android SDK and signing configuration must be installed/configured.
-- **IPA:** archives a supplied iOS Xcode project and exports using its `ExportOptions.plist`. Apple signing certificates and provisioning profiles are required.
-- **EXE:** configures and builds a supplied CMake project for Windows. A Windows-capable compiler/toolchain is required. Unsigned cross-build output must be tested on Windows.
+- **DMG:** packages the native macOS editor.
+- **APK:** builds a supplied Android Gradle project.
+- **IPA:** archives a supplied iOS Xcode project; Apple signing and provisioning are required.
+- **EXE:** builds a supplied CMake project with a Windows-capable toolchain.
 
-Important: the current Swift/Metal editor is macOS-only. The APK, IPA and EXE export adapters build compatible game projects supplied for those targets; they do not yet port the Swift/Metal editor or automatically translate one game build to every platform. A shared cross-platform runtime is a planned engine milestone.
+The APK, IPA and EXE adapters package compatible supplied projects. They do not yet package a LuqEngine game from a single shared game project. A unified asset pipeline, platform input/audio/window layers, production Metal/Vulkan/D3D12 render backends, animation evaluation, physics integration and platform app shells are still required for true one-project exports.
 
-## Cloth simulation
+## Cloth prototype
 
-`Sources/LuqEngineApp/ClothSimulation.swift` provides a CPU position-based dynamics prototype. It is an initial simulation core, not yet GPU accelerated and not yet integrated as a rendered mesh in the viewport. It includes configurable grid resolution, Verlet motion, stretch and bend constraints, pinned top edge, gravity, wind and floor collision.
-
-## AI integrations
-
-See [ChatGPT MCP setup](Integrations/CHATGPT.md) and [Claude Desktop setup](Integrations/CLAUDE.md). The MCP server uses local stdio JSON-RPC. Use the absolute executable path and set the working directory to the project being edited.
+`Sources/LuqEngineApp/ClothSimulation.swift` is the earlier Swift CPU prototype. `Runtime/src/Cloth.cpp` is the shared C++ CPU reference solver. Metal and Vulkan shader source is in `Runtime/shaders/`.
 
 ## Requirements
 
-- macOS 13 or later for the editor
-- Swift 5.9+ and Xcode Command Line Tools
-- Android SDK/Gradle for APK exports
-- Xcode and Apple signing assets for IPA exports
-- CMake plus a Windows toolchain for EXE exports
+- macOS 13+, Swift 5.9+ and Xcode Command Line Tools for the editor.
+- CMake 3.24+ and a C++20 compiler for the shared runtime.
+- Android SDK/NDK for Android cross-compilation and Gradle for APK packaging.
+- Xcode and Apple signing assets for IPA packaging.
 
-LuqEngine is an early engine foundation, not yet a complete AAA engine. Production PBR, global illumination, skeletal animation, GPU cloth, collision-grade self-collision, audio, physics, asset importers, profiling and shared cross-platform runtime remain future work.
+LuqEngine remains an early-stage engine project. It is not yet a commercial AAA engine, and its cross-platform runtime is currently a compile-tested foundation rather than a complete cross-platform game runtime.
