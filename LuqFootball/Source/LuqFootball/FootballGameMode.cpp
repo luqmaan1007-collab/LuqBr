@@ -4,6 +4,7 @@
 #include "FootballBall.h"
 #include "FootballPlayerCharacter.h"
 #include "GameFramework/PlayerStart.h"
+#include "FootballAIController.h"
 #include "Net/UnrealNetwork.h"
 
 AFootballGameMode::AFootballGameMode()
@@ -28,7 +29,13 @@ void AFootballGameMode::BeginPlay()
 
     AFootballPlayerCharacter* AIPlayer = GetWorld()->SpawnActor<AFootballPlayerCharacter>(
         AFootballPlayerCharacter::StaticClass(), FVector(850.0f, 0.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), SpawnParams);
-    if (AIPlayer) AIPlayer->SpawnDefaultController();
+    if (AIPlayer)
+    {
+        AIPlayer->AIControllerClass = AFootballAIController::StaticClass();
+        AIPlayer->AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+        AIPlayer->SpawnDefaultController();
+    }
+    StartMatch();
 }
 
 void AFootballGameMode::StartMatch()
