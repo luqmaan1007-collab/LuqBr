@@ -45,9 +45,34 @@ var away_team_name := "NORTHBRIDGE FC"
 var league_name := "LUQ PREMIER LEAGUE"
 var match_duration_seconds := 300.0
 
+var world_building := false
+var startup_status_label: Label
+var network_signals_connected := false
+
 func _ready() -> void:
     match_running = false
     _build_main_menu()
+    startup_status_label = Label.new()
+    startup_status_label.name = "StartupStatus"
+    startup_status_label.anchor_left = 0.18
+    startup_status_label.anchor_right = 0.82
+    startup_status_label.anchor_top = 0.88
+    startup_status_label.anchor_bottom = 0.96
+    startup_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    startup_status_label.add_theme_font_size_override("font_size", 17)
+    startup_status_label.add_theme_color_override("font_color", Color(0.55, 1.0, 0.72))
+    startup_status_label.visible = false
+    menu_layer.add_child(startup_status_label)
+
+func _ensure_world_ready() -> bool:
+    if world_ready:
+        return true
+    if world_building:
+        return false
+    world_building = true
+    if is_instance_valid(startup_status_label):
+        startup_status_label.text = "PREPARING STADIUM — PLEASE WAIT"
+        startup_status_label.visible = true
     await get_tree().process_frame
     await _build_world()
     world_ready = true
@@ -55,11 +80,17 @@ func _ready() -> void:
     _reset_positions()
     ball.freeze = true
     hud_layer.visible = false
-    NetworkSession.status_changed.connect(_on_network_status)
-    multiplayer.connected_to_server.connect(_on_network_connected)
-    multiplayer.peer_connected.connect(_on_network_peer_connected)
-    multiplayer.server_disconnected.connect(_on_network_disconnected)
+    if not network_signals_connected:
+        NetworkSession.status_changed.connect(_on_network_status)
+        multiplayer.connected_to_server.connect(_on_network_connected)
+        multiplayer.peer_connected.connect(_on_network_peer_connected)
+        multiplayer.server_disconnected.connect(_on_network_disconnected)
+        network_signals_connected = true
+    world_building = false
+    if is_instance_valid(startup_status_label):
+        startup_status_label.visible = false
     _commentate("Welcome to LuqFootball. The stadium is ready.")
+    return true
 
 func _physics_process(delta: float) -> void:
     if matchmaking_active:
@@ -918,7 +949,7 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
 
 
 func _start_quick_match() -> void:
-    if not world_ready:
+    if not await _ensure_world_ready():
         return
     matchmaking_active = true
     matchmaking_elapsed = 0.0
@@ -966,8 +997,7 @@ func _decode_lan_host_code(code: String) -> String:
     return "%d.%d.%d.%d" % [a, b, c, d]
 
 func _start_match() -> void:
-    if not world_ready:
-        _commentate("The stadium is still being prepared. One moment.")
+    if not await _ensure_world_ready():
         return
     home_score = 0
     away_score = 0
