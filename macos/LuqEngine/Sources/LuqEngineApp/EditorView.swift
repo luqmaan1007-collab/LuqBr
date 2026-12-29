@@ -482,6 +482,24 @@ final class EditorModel: ObservableObject {
         log("Opened " + folder.path)
     }
 
+    func openProject(at url: URL) {
+        let folder = url.lastPathComponent == "project.lino" ? url.deletingLastPathComponent() : url
+        do { try openProjectFolder(folder) } catch { log(error.localizedDescription) }
+    }
+
+    func openProjectFolder(_ folder: URL) throws {
+        let manifestURL = folder.appendingPathComponent("project.lino")
+        guard let data = try? Data(contentsOf: manifestURL), let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (manifest["format"] as? String) == "lino-project" else { throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain a valid project.lino package manifest."]) }
+        projectURL = folder
+        projectName = manifest["name"] as? String ?? folder.lastPathComponent
+        refreshFiles()
+        refreshSceneObjects()
+        selectedFile = nil
+        editorText = ""
+        status = "Opened " + projectName
+        log("Opened " + folder.path)
+    }
+
     func refreshFiles() {
         var list: [String] = []
         if let e = fm.enumerator(at: projectURL, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles,.skipsPackageDescendants]) {
@@ -521,12 +539,13 @@ final class EditorModel: ObservableObject {
         } catch { log("Save failed: " + error.localizedDescription) }
     }
 
-    func createScript() {
-        let path = "Scripts/NewScript.swift"
+    func createScript(language: String = "cpp") {
+        let path = language == "cs" ? "Scripts/NewScript.cs" : "Scripts/NewScript.cpp"
         let url = projectURL.appendingPathComponent(path)
         if !fm.fileExists(atPath: url.path) {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? "import Foundation\n\nstruct NewScript {\n    func update(deltaTime: Double) {\n    }\n}\n".write(to: url, atomically: true, encoding: .utf8)
+            let source = language == "cs" ? "namespace LinoGame;\n\npublic sealed class NewScript\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n" : "#include <cstdint>\n\nnamespace lino {\nstruct NewScript {\n    void update(float deltaTime) {\n    }\n};\n}\n"
+            try? source.write(to: url, atomically: true, encoding: .utf8)
         }
         refreshFiles()
         openFile(path)
@@ -546,14 +565,14 @@ final class EditorModel: ObservableObject {
         } catch { log(error.localizedDescription) }
     }
 
-    func addObject(_ type: String) {
+    func addObject(_ type: String, mesh: String = "cube") {
         let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
         do {
             let data = try Data(contentsOf: url)
             guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             var objects = scene["objects"] as? [[String: Any]] ?? []
             let name = type.capitalized + " " + String(objects.count + 1)
-            objects.append(["id":UUID().uuidString,"name":name,"type":type,"position":[0,1,0]])
+            objects.append(["id":UUID().uuidString,"name":name,"type":type,"mesh":mesh,"position":[0,1,0]])
             scene["objects"] = objects
             try writeJSON(scene, url)
             refreshFiles()
@@ -661,7 +680,10 @@ final class EditorModel: ObservableObject {
     }
 
     func build() {
-        if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
+        if fm.fileExists(atPath: projectURL.appendingPathComponent("*.csproj").path) || (try? fm.contentsOfDirectory(atPath: projectURL.path).contains(where: { $0.hasSuffix(".csproj") })) == true {
+            let project = (try? fm.contentsOfDirectory(atPath: projectURL.path).first(where: { $0.hasSuffix(".csproj") })) ?? ""
+            run(["dotnet", "build", project, "-c", "Debug"])
+        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
             run(["bash","-c","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
             run(["bash","-c","swift build -c debug"])
