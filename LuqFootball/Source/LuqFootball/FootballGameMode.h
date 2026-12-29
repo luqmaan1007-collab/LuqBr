@@ -11,6 +11,7 @@ class LUQFOOTBALL_API AFootballGameMode : public AGameModeBase
 
 public:
     AFootballGameMode();
+    virtual void BeginPlay() override;
     UFUNCTION(BlueprintCallable, Category="Football|Match")
     void StartMatch();
     UFUNCTION(BlueprintCallable, Category="Football|Match")
