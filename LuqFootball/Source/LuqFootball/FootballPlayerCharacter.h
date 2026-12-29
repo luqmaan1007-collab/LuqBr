@@ -10,7 +10,7 @@ class LUQFOOTBALL_API AFootballPlayerCharacter : public ACharacter
     GENERATED_BODY()
 
 public:
-    AFootballPlayerCharacter();
+    AFootballPlayerCharacter();\n    UPROPERTY(VisibleAnywhere,BlueprintReadOnly,Category="Football|Cloth") TObjectPtr<class UFootballClothWrinkleComponent> ClothWrinkle;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
     UFUNCTION(BlueprintCallable, Category="Football|Controls")
