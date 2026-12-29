@@ -33,13 +33,14 @@ var menu_layer: CanvasLayer
 var match_camera: Camera3D
 
 func _ready() -> void:
+    match_running = false
+    _build_main_menu()
+    await get_tree().process_frame
     _build_world()
     _build_hud()
     _reset_positions()
     ball.freeze = true
-    match_running = false
     hud_layer.visible = false
-    _build_main_menu()
     NetworkSession.status_changed.connect(_on_network_status)
     multiplayer.connected_to_server.connect(_on_network_connected)
     multiplayer.peer_connected.connect(_on_network_peer_connected)
