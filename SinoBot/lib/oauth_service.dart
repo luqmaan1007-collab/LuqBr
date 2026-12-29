@@ -3,8 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class SinoOAuth {
   SinoOAuth({FlutterAppAuth? appAuth, FlutterSecureStorage? storage})
-      : _appAuth = appAuth ?? const FlutterAppAuth(),
-        _storage = storage ?? const FlutterSecureStorage();
+      : _appAuth = appAuth ?? FlutterAppAuth(),
+        _storage = storage ?? FlutterSecureStorage();
 
   final FlutterAppAuth _appAuth;
   final FlutterSecureStorage _storage;
