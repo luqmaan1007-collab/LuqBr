@@ -2,7 +2,10 @@
 #include "FootballGameState.h"
 #include "FootballArena.h"
 #include "FootballBall.h"
-#include "FootballPlayerCharacter.h"\n#include "FootballAIController.h"\n#include "FootballCareerLibrary.h"\n#include "FootballCareerSave.h"
+#include "FootballPlayerCharacter.h"
+#include "FootballAIController.h"
+#include "FootballCareerLibrary.h"
+#include "FootballCareerSave.h"
 #include "GameFramework/PlayerStart.h"
 
 AFootballGameMode::AFootballGameMode()
@@ -25,7 +28,15 @@ void AFootballGameMode::BeginPlay()
 
     AFootballPlayerCharacter* AIPlayer = GetWorld()->SpawnActor<AFootballPlayerCharacter>(
         AFootballPlayerCharacter::StaticClass(), FVector(850.0f, 0.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), SpawnParams);
-    if (AIPlayer)\n    {\n        AIPlayer->EnableAIControl();\n        if (AFootballAIController* AIController = Cast<AFootballAIController>(AIPlayer->GetController()))\n        {\n            UFootballCareerSave* Career = UFootballCareerLibrary::LoadOrCreateOfflineCareer();\n            if (Career) AIController->SetDifficultyMultiplier(Career->GetLeagueAIDifficulty());\n        }\n    }
+    if (AIPlayer)
+    {
+        AIPlayer->EnableAIControl();
+        if (AFootballAIController* AIController = Cast<AFootballAIController>(AIPlayer->GetController()))
+        {
+            UFootballCareerSave* Career = UFootballCareerLibrary::LoadOrCreateOfflineCareer();
+            if (Career) AIController->SetDifficultyMultiplier(Career->GetLeagueAIDifficulty());
+        }
+    }
     StartMatch();
 }
 
