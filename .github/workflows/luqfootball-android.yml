@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
             -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
-            -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -archive \
+            -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
           find artifacts/android -type f -name '*.apk' -print -quit | grep -q . || { echo "::error::Unreal did not produce an APK."; exit 1; }
       - uses: actions/upload-artifact@v4
