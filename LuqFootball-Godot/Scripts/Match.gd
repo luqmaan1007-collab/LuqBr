@@ -956,12 +956,12 @@ func _commentate(message: String) -> void:
             "He lines it up and takes the shot!": "Han laddar skottet och skjuter!"
         }
         spoken = translations.get(message, message)
-    var voices := DisplayServer.tts_get_voices()
+    var voices := DisplayServer.tts_get_voices_for_language(commentator_language)
     if voices.is_empty():
-        return
-    var voice_id := ""
-    for voice in voices:
-        if commentator_language in voice.get("locale", "").to_lower():
-            voice_id = voice.get("id", "")
-            break
-    DisplayServer.tts_speak(spoken, voice_id, 82, 1.0, 1.0, 0)
+        voices = DisplayServer.tts_get_voices_for_language("en")
+    if voices.is_empty():
+        var all_voices := DisplayServer.tts_get_voices()
+        if all_voices.is_empty():
+            return
+        voices.append(all_voices[0].get("id", ""))
+    DisplayServer.tts_speak(spoken, voices[0], 88, 1.0, 0.96, 0, true)
