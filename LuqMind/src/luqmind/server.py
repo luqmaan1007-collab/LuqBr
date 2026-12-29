@@ -28,7 +28,7 @@ from .data_analysis import analyze_csv_text
 from .response_review import code_blocks, detect_language, response_issues, safe_failure, greeting_response
 from .web_knowledge import enrich_messages
 from .artifact_review import BLOCKED_OUTPUT_EXTENSIONS
-from .qwen_partner import qwen_chat, qwen_status, qwen_vision
+from .qwen_partner import qwen_chat as local_helper_chat, qwen_status as local_helper_status, qwen_vision
 
 MAX_BODY = 36_000_000
 PUBLIC_MODEL = "luqmind-v1"
@@ -261,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
             {"role": "user", "content": "User request:\n" + user_text[-5000:] + "\n\nConversation context:\n" + json.dumps(messages[-8:], ensure_ascii=False)[:10000] + "\n\nLuqMind draft:\n" + original[-12000:] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
-            partner_notes = qwen_chat(partner_messages, max(128, min(token_limit, 768)))
+            partner_notes = local_helper_chat(partner_messages, max(128, min(token_limit, 768)))
         except Exception:
             partner_notes = ""
         if partner_notes:
@@ -351,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "user", "content": "User: " + latest_prompt[-1800:] + "\\nDraft: " + draft[-4000:] + "\\nLocal quality flags: " + json.dumps(issues)}
                 ]
                 try:
-                    review_raw = qwen_chat(review_messages, max_tokens=128)
+                    review_raw = local_helper_chat(review_messages, max_tokens=128)
                     candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
                     review_start = candidate.find("{")
                     review_end = candidate.rfind("}")
@@ -434,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "user", "content": "RESET THIS PLANNING STEP. Return exactly one valid JSON object, no prose and no markdown. Use either {\"tool\":\"exact_available_tool_name\",\"arguments\":{},\"done\":false} or {\"done\":true,\"summary\":\"short result\"}. Arguments must be a JSON object. Available tool names: " + json.dumps([item["name"] for item in available])}
                 ]
                 try:
-                    partner_hint = qwen_chat([
+                    partner_hint = local_helper_chat([
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose a tool, do not return JSON, and do not execute anything. Explain the user's goal in one concise planning hint and remind LuqMind to choose only from its supplied tool list and return exactly one JSON object."},
                         {"role": "user", "content": "User request:\n" + latest_prompt[-5000:] + "\n\nAvailable tool names:\n" + json.dumps([item["name"] for item in available]) + "\n\nLuqMind's invalid plan:\n" + raw[:2000]}
                     ], max(128, min(token_limit, 512)))
@@ -508,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
             if name == "sound_effect_generate" and not re.search(r"\b(sound|audio|music|ljud|ljudeffekt|musik|ljudklipp)\b", latest_prompt, re.IGNORECASE):
                 history.append({"role": "user", "content": "The user did not request sound or audio. Do not generate a sound effect. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
                 try:
-                    hint = qwen_chat([
+                    hint = local_helper_chat([
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
                         {"role": "user", "content": latest_prompt[-3000:]}
                     ], 256)
@@ -519,7 +519,7 @@ class Handler(BaseHTTPRequestHandler):
             if name == "three_d_generate" and not re.search(r"\b(3d|three[- ]dimensional|mesh|obj|glb|3d[- ]model|3d[- ]modell)\b", latest_prompt, re.IGNORECASE):
                 history.append({"role": "user", "content": "The user did not request a 3D asset. Do not generate a 3D model. Choose a tool that directly serves the user's actual request, or finish with a truthful explanation."})
                 try:
-                    hint = qwen_chat([
+                    hint = local_helper_chat([
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
                         {"role": "user", "content": latest_prompt[-3000:]}
                     ], 256)
@@ -634,7 +634,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/health":
             local_ready = not isinstance(self.server.model, UnavailableModel)
-            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing", "qwen_partner": qwen_status()})
+            self._json(200, {"status": "ok", "service": "luqmind-api", "chat_ready": local_ready, "backend": "independent_local_model" if local_ready else "local_model_missing", "qwen_partner": local_helper_status()})
             return
         if path == "/auth/me":
             if os.getenv("LUQMIND_OFFLINE_NO_AUTH", "0") == "1":
@@ -694,7 +694,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, permission_status(hashlib.sha256(self._bearer().encode()).hexdigest()[:24]))
             return
         if path == "/v1/capabilities":
-            self._json(200, {"model": "luqmind-v1", "qwen_partner": qwen_status(), "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
+            self._json(200, {"model": "luqmind-v1", "qwen_partner": local_helper_status(), "media_providers": provider_status(), "agent": {"model_directed_tool_selection": True, "max_steps": 12}, "roblox_permissions_configured": bool(os.getenv("LUQMIND_ROBLOX_PERMISSIONS", "[]") != "[]")})
             return
         if path == "/auth/me":
             token = self._bearer()
@@ -1051,7 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         result = qwen_vision(image_base64, mime_type, prompt)
                     except Exception as local_error:
-                        raise RuntimeError("Configured vision provider failed: " + str(provider_error) + ". Local Qwen vision fallback failed: " + str(local_error)) from local_error
+                        raise RuntimeError("Configured vision provider failed: " + str(provider_error) + ". Local vision model fallback failed: " + str(local_error)) from local_error
                 self._json(200, result)
             except Exception as exc:
                 self._json(400, {"error": {"message": str(exc), "type": "vision_error"}})
