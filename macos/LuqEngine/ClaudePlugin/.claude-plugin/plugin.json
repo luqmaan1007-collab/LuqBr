@@ -1,0 +1,8 @@
+{
+  "name": "lino-engine",
+  "version": "1.0.0",
+  "description": "Claude Code integration for the Lino game engine, project files, scene authoring, procedural models, C++ and C# source, and engine builds.",
+  "author": {
+    "name": "Lino"
+  }
+}
