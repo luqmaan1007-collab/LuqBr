@@ -23,6 +23,7 @@ public:
     void ShootBall();
     UFUNCTION(BlueprintCallable, Category="Football|Controls")
     void Tackle();
+    void EnableAIControl();
 
 protected:
     UPROPERTY(EditDefaultsOnly, Category="Football|Movement")
