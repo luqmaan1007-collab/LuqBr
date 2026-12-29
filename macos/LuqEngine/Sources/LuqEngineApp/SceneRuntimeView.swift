@@ -138,6 +138,16 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             return node
         case "character":
             geometry = SCNCapsule(capRadius: 0.34, height: 1.75)
+        case "mesh" where mesh == "sphere":
+            geometry = SCNSphere(radius: 0.6)
+        case "mesh" where mesh == "cylinder":
+            geometry = SCNCylinder(radius: 0.5, height: 1.2)
+        case "mesh" where mesh == "cone":
+            geometry = SCNCone(topRadius: 0, bottomRadius: 0.6, height: 1.2)
+        case "mesh" where mesh == "torus":
+            geometry = SCNTorus(ringRadius: 0.55, pipeRadius: 0.18)
+        case "mesh" where mesh == "capsule":
+            geometry = SCNCapsule(capRadius: 0.35, height: 1.3)
         case "trigger":
             geometry = SCNSphere(radius: 0.45)
         case "directional_light", "point_light":
