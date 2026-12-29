@@ -949,7 +949,8 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
 
 
 func _start_quick_match() -> void:
-    if not await _ensure_world_ready():
+    var prepared: bool = await _ensure_world_ready()
+    if not prepared:
         return
     matchmaking_active = true
     matchmaking_elapsed = 0.0
@@ -997,7 +998,8 @@ func _decode_lan_host_code(code: String) -> String:
     return "%d.%d.%d.%d" % [a, b, c, d]
 
 func _start_match() -> void:
-    if not await _ensure_world_ready():
+    var prepared: bool = await _ensure_world_ready()
+    if not prepared:
         return
     home_score = 0
     away_score = 0
