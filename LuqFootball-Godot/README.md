@@ -1,27 +1,27 @@
 # LuqFootball — Godot edition
 
-LuqFootball is moving to Godot 4.8 stable using GDScript. The project is independent of Unity and contains no Unity license or account dependency. Godot is open-source and does not require a Unity license, Unity Hub activation, or Unity account to build.
+LuqFootball is a Godot 4.8 3D football prototype for Android and iOS, with desktop controls for development.
 
-## Project
+## Visual and gameplay update
 
-- Engine: Godot 4.8 stable
-- Main scene: `Scenes/Main.tscn`
-- Script: `Scripts/Match.gd`
-- Renderer: Mobile-compatible GL Compatibility
-- CI: GitHub Actions downloads the matching Godot 4.8 export templates and Android SDK automatically
-- Targets: Android APK and iOS Xcode project
+- Realistic rigged player mesh imported from the public-domain soccerviewer asset set, recoloured for team kits and animated with a procedural bone rig.
+- Textured 3D football mesh from the same public-domain asset set.
+- Full-size 104 × 68 m pitch with touchlines, halfway line, centre circle, penalty areas, six-yard boxes, penalty spots, arcs, corner arcs and goals.
+- Stadium seating, floodlight towers, shadows, filmic environment lighting and a closer player-follow camera.
+- On-screen virtual joystick, pass, shoot and sprint controls, plus keyboard input.
+- Main menu includes quick match, training ground and direct 1v1 host/join.
 
-The current build adds a detailed articulated footballer made from 3D mesh parts, team-colored kits, and procedural idle, run, sprint, and kick motion. It also adds a direct 1v1 ENet host/join flow, client movement replication, server-owned ball physics and scoring, and synchronized score/time/animation state. This is an early playable networking prototype, not a finished FC Mobile-scale game: the player is still a procedural rig rather than a high-fidelity scanned/rigged GLB asset; advanced tackle, pass-specific, goalkeeper, celebration and motion-captured animations remain future work. There is no matchmaking or relay service.
+## Third-party assets
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The player and ball models are from [soccerviewer](https://github.com/andrewRowlinson/soccerviewer); the repository's third-party notices identify these converted assets as public-domain Unlicense assets derived from Google Research Football / GameplayFootball.
 
 ## Build
 
-GitHub Actions builds Android APK and an iOS Xcode project on pushes to `feat/luqfootball-mobile`. No Unity license or Unity secrets are needed.
+- Godot 4.8 stable
+- Renderer: GL Compatibility
+- Android APK and iOS Xcode project are built by GitHub Actions.
+- No Unity license or account is required.
 
-- Android workflow: `.github/workflows/luqfootball-android.yml`
-- iOS workflow: `.github/workflows/luqfootball-ios.yml`
+## Multiplayer
 
-The iOS workflow produces an Xcode project archive. An installable IPA requires Apple signing/provisioning and an Xcode archive/export step. Do not put Apple certificates or passwords in source files.
-
-## Direct 1v1 multiplayer
-
-In the match, Player 1 taps HOST. Player 2 enters the host's reachable IP address and taps JOIN. The game uses UDP port 2456. For players outside the same LAN, the host network must allow/forward UDP 2456; ENet does not provide NAT traversal, a relay, matchmaking, accounts, or invitations. The host simulates the ball and validates kick distance; player movement is currently client-reported and should be hardened with server-side input simulation before public competitive release.
+Direct ENet 1v1 host/join uses UDP port 2456. For internet matches, the host network must permit or forward UDP 2456. There is no matchmaking, relay, or NAT traversal yet.
