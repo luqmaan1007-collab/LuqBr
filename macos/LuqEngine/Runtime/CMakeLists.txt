@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(LuqRuntime VERSION 0.5.0 LANGUAGES CXX)
+project(LinoRuntime VERSION 1.0.0 LANGUAGES CXX)
 
 option(LUQ_BUILD_TESTS "Build runtime tests" ON)
 
@@ -19,6 +19,11 @@ if(APPLE)
     target_link_libraries(luq_runtime PUBLIC "-framework Foundation" "-framework Metal")
     set_source_files_properties(src/MetalBackend.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 endif()
+
+add_executable(lino-player src/LinoPlayer.cpp)
+target_link_libraries(lino-player PRIVATE luq_runtime)
+target_compile_features(lino-player PRIVATE cxx_std_20)
+set_target_properties(lino-player PROPERTIES OUTPUT_NAME "Lino")
 
 if(LUQ_BUILD_TESTS)
     enable_testing()
