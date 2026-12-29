@@ -87,9 +87,11 @@ class _SinoBotAppState extends State<SinoBotApp> {
     geminiKey = await oauth.geminiKey() ?? '';
     stripeLink = await oauth.stripePaymentLink() ?? '';
     for (var i = 0; i < mcpServers.length; i++) {
-      final token = await secure.read(key: 'mcp.token.${mcpServers[i].id}') ?? '';
+      final token = mcpServers[i].oauthClientId.isNotEmpty
+          ? (await oauth.mcpOAuthToken(mcpServers[i].id) ?? '')
+          : (await secure.read(key: 'mcp.token.${mcpServers[i].id}') ?? '');
       final s = mcpServers[i];
-      mcpServers[i] = McpServerConfig(id: s.id, name: s.name, endpoint: s.endpoint, bearerToken: token);
+      mcpServers[i] = McpServerConfig(id: s.id, name: s.name, endpoint: s.endpoint, bearerToken: token, oauthClientId: s.oauthClientId);
     }
     if (mounted) setState(() {});
     await save();
@@ -286,12 +288,14 @@ class _SinoBotAppState extends State<SinoBotApp> {
     final name = TextEditingController();
     final endpoint = TextEditingController();
     final token = TextEditingController();
+    final oauthId = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       backgroundColor: panel, title: const Text('Add MCP server'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: name, decoration: const InputDecoration(labelText: 'Server name')),
         TextField(controller: endpoint, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS endpoint', hintText: 'https://example.com/mcp')),
         TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'Bearer token (optional)')),
+        TextField(controller: oauthId, decoration: const InputDecoration(labelText: 'OAuth client ID (optional)', helperText: 'Use this for MCP OAuth 2.1 / PKCE instead of a bearer token.')),
       ])),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Connect'))]));
@@ -301,12 +305,16 @@ class _SinoBotAppState extends State<SinoBotApp> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('MCP servers must use a valid HTTPS URL.')));
       } else {
         final id = DateTime.now().microsecondsSinceEpoch.toString();
-        final server = McpServerConfig(id: id, name: name.text.trim().isEmpty ? uri.host : name.text.trim(), endpoint: uri.toString(), bearerToken: token.text.trim());
+        var accessToken = token.text.trim();
         try {
+          if (oauthId.text.trim().isNotEmpty) {
+            accessToken = await oauth.connectMcpOAuth(serverId: id, resourceUri: uri, clientId: oauthId.text.trim());
+          }
+          final server = McpServerConfig(id: id, name: name.text.trim().isEmpty ? uri.host : name.text.trim(), endpoint: uri.toString(), bearerToken: accessToken, oauthClientId: oauthId.text.trim());
           final tools = await mcp.connectAndListTools(server);
           mcpServers.add(server);
           mcpTools.addAll(tools);
-          if (server.bearerToken.isNotEmpty) await secure.write(key: 'mcp.token.$id', value: server.bearerToken);
+          if (server.bearerToken.isNotEmpty && server.oauthClientId.isEmpty) await secure.write(key: 'mcp.token.$id', value: server.bearerToken);
           await save();
           if (mounted) {
             setState(() {});
@@ -317,7 +325,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
         }
       }
     }
-    name.dispose(); endpoint.dispose(); token.dispose();
+    name.dispose(); endpoint.dispose(); token.dispose(); oauthId.dispose();
   }
 
   Future<void> invokeMcpTool(McpTool tool) async {
@@ -418,6 +426,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
           mcpServers.removeWhere((x) => x.id == s.id);
           mcpTools.removeWhere((x) => x.serverId == s.id);
           await secure.delete(key: 'mcp.token.${s.id}');
+          await oauth.disconnectMcpOAuth(s.id);
           await save(); if (mounted) setState(() {});
         })))),
       if (mcpTools.isNotEmpty) ...[
