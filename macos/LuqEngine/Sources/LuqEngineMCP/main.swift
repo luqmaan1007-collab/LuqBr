@@ -1,10 +1,5 @@
 import Foundation
-
-struct Tool: Encodable {
-    let name: String
-    let description: String
-    let inputSchema: [String: AnyCodable]
-}
+import Darwin
 
 struct AnyCodable: Encodable {
     let value: Any
@@ -26,14 +21,10 @@ func send(_ object: [String: Any]) {
     fflush(stdout)
 }
 
-func result(_ id: Any, _ value: Any) {
-    send(["jsonrpc":"2.0", "id":id, "result":value])
-}
-
+func result(_ id: Any, _ value: Any) { send(["jsonrpc":"2.0", "id":id, "result":value]) }
 func error(_ id: Any, _ code: Int, _ message: String) {
     send(["jsonrpc":"2.0", "id":id, "error":["code":code,"message":message]])
 }
-
 func textContent(_ text: String, isError: Bool = false) -> [String: Any] {
     ["content":[["type":"text","text":text]], "isError":isError]
 }
