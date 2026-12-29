@@ -41,4 +41,6 @@ protected:
     UFUNCTION(Server, Reliable)
     void ServerTackle();
     class AFootballBall* FindNearbyBall() const;
+    void MoveForward(float Value);
+    void MoveRight(float Value);
 };
