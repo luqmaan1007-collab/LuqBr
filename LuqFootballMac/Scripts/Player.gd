@@ -20,6 +20,7 @@ var ball_ref: RigidBody3D
 var skin_color := Color(0.67, 0.43, 0.30)
 var hair_color := Color(0.055, 0.035, 0.025)
 var trim_color := Color(0.92, 0.91, 0.78)
+var body_scale := 1.0
 
 func _ready() -> void:
     _build_model()
@@ -61,6 +62,7 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> Me
 func _build_model() -> void:
     visual_root = Node3D.new()
     visual_root.name = "PlayerVisual"
+    visual_root.scale = Vector3(1.0, body_scale, 1.0)
     add_child(visual_root)
 
     var skin := _material(skin_color, 0.82)
