@@ -35,11 +35,14 @@ jobs:
           test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
           xcodebuild -version
       - name: Prepare signing credentials
-        if: ${{ env.IOS_P12_BASE64 != '' && env.IOS_P12_PASSWORD != '' && env.IOS_MOBILEPROVISION_BASE64 != '' }}
         shell: bash
         env:
         run: |
           set -euo pipefail
+          if [[ -z "${IOS_P12_BASE64:-}" || -z "${IOS_P12_PASSWORD:-}" || -z "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
+            echo "iOS signing secrets are incomplete; continuing without importing signing credentials."
+            exit 0
+          fi
           KEYCHAIN="$RUNNER_TEMP/luqfootball.keychain-db"
           CERT="$RUNNER_TEMP/ios-signing.p12"
           PROFILE="$RUNNER_TEMP/profile.mobileprovision"
