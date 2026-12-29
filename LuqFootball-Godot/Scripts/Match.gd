@@ -591,19 +591,13 @@ func _build_hud() -> void:
     match_event_banner.visible = false
     layer.add_child(match_event_banner)
 
-    var pass_button := _make_button("PASS")
-    pass_button.anchor_left = 0.58
-    pass_button.anchor_right = 0.72
-    pass_button.anchor_top = 0.82
-    pass_button.anchor_bottom = 0.96
+    var pass_button := _make_round_button("PASS", Color(0.12, 0.48, 0.88), 76)
+    _place_round_button(pass_button, 0.72, 0.86)
     pass_button.pressed.connect(pass_ball)
     layer.add_child(pass_button)
 
-    var shoot_button := _make_button("SHOOT")
-    shoot_button.anchor_left = 0.74
-    shoot_button.anchor_right = 0.89
-    shoot_button.anchor_top = 0.78
-    shoot_button.anchor_bottom = 0.96
+    var shoot_button := _make_round_button("SHOOT", Color(0.08, 0.68, 0.43), 94)
+    _place_round_button(shoot_button, 0.88, 0.79)
     shoot_button.pressed.connect(shoot_ball)
     layer.add_child(shoot_button)
 
@@ -613,21 +607,23 @@ func _build_hud() -> void:
     joystick_base.anchor_right = 0.0
     joystick_base.anchor_top = 1.0
     joystick_base.anchor_bottom = 1.0
-    joystick_base.offset_left = 42
-    joystick_base.offset_top = -205
-    joystick_base.offset_right = 192
-    joystick_base.offset_bottom = -55
+    joystick_base.offset_left = 34
+    joystick_base.offset_top = -194
+    joystick_base.offset_right = 194
+    joystick_base.offset_bottom = -34
     joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var joystick_style := StyleBoxFlat.new()
     joystick_style.bg_color = Color(0.035, 0.075, 0.12, 0.62)
     joystick_style.border_color = Color(0.38, 0.82, 0.68, 0.9)
     joystick_style.set_border_width_all(2)
     joystick_style.set_corner_radius_all(75)
+    joystick_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+    joystick_style.shadow_size = 12
     joystick_base.add_theme_stylebox_override("panel", joystick_style)
     layer.add_child(joystick_base)
 
     joystick_knob = Panel.new()
-    joystick_knob.position = Vector2(45, 45)
+    joystick_knob.position = Vector2(50, 50)
     joystick_knob.size = Vector2(60, 60)
     joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var knob_style := StyleBoxFlat.new()
@@ -635,30 +631,37 @@ func _build_hud() -> void:
     knob_style.border_color = Color(0.9, 1.0, 0.96, 0.95)
     knob_style.set_border_width_all(2)
     knob_style.set_corner_radius_all(30)
+    knob_style.shadow_color = Color(0.0, 0.0, 0.0, 0.4)
+    knob_style.shadow_size = 8
     joystick_knob.add_theme_stylebox_override("panel", knob_style)
     joystick_base.add_child(joystick_knob)
 
-    var tackle_button := _make_button("TACKLE")
-    tackle_button.anchor_left = 0.76
-    tackle_button.anchor_right = 0.89
-    tackle_button.anchor_top = 0.64
-    tackle_button.anchor_bottom = 0.76
+    var joystick_hint := Label.new()
+    joystick_hint.text = "MOVE"
+    joystick_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    joystick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    joystick_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    joystick_hint.add_theme_font_size_override("font_size", 11)
+    joystick_hint.add_theme_color_override("font_color", Color(0.78, 0.9, 0.9, 0.72))
+    joystick_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    joystick_base.add_child(joystick_hint)
+
+    var tackle_button := _make_round_button("TACKLE", Color(0.86, 0.39, 0.12), 76)
+    _place_round_button(tackle_button, 0.77, 0.65)
     tackle_button.pressed.connect(tackle_ball)
     layer.add_child(tackle_button)
 
-    var menu_button := _make_button("MENU")
-    menu_button.anchor_left = 0.9
+    var menu_button := _make_button("Ⅱ")
+    menu_button.anchor_left = 0.91
     menu_button.anchor_right = 0.99
     menu_button.anchor_top = 0.02
     menu_button.anchor_bottom = 0.09
+    menu_button.add_theme_font_size_override("font_size", 24)
     menu_button.pressed.connect(_return_to_menu)
     layer.add_child(menu_button)
 
-    var sprint_button := _make_button("SPRINT")
-    sprint_button.anchor_left = 0.89
-    sprint_button.anchor_right = 0.99
-    sprint_button.anchor_top = 0.84
-    sprint_button.anchor_bottom = 0.96
+    var sprint_button := _make_round_button("SPRINT", Color(0.48, 0.31, 0.82), 68)
+    _place_round_button(sprint_button, 0.95, 0.61)
     sprint_button.toggle_mode = true
     sprint_button.toggled.connect(func(value: bool): sprinting = value)
     layer.add_child(sprint_button)
@@ -1016,26 +1019,71 @@ func _start_match() -> void:
 func _make_button(label: String) -> Button:
     var button := Button.new()
     button.text = label
-    button.add_theme_font_size_override("font_size", 20)
+    button.add_theme_font_size_override("font_size", 16)
     button.custom_minimum_size.y = 48
     button.focus_mode = Control.FOCUS_NONE
     var normal := StyleBoxFlat.new()
-    normal.bg_color = Color(0.055, 0.15, 0.19, 0.96)
-    normal.border_color = Color(0.22, 0.72, 0.55, 0.95)
-    normal.set_border_width_all(2)
+    normal.bg_color = Color(0.105, 0.12, 0.16, 0.98)
+    normal.border_color = Color(0.25, 0.30, 0.38, 0.9)
+    normal.set_border_width_all(1)
     normal.set_corner_radius_all(12)
-    normal.content_margin_left = 12
-    normal.content_margin_right = 12
+    normal.content_margin_left = 16
+    normal.content_margin_right = 16
+    normal.content_margin_top = 8
+    normal.content_margin_bottom = 8
     var hover := normal.duplicate() as StyleBoxFlat
-    hover.bg_color = Color(0.08, 0.27, 0.23, 1.0)
+    hover.bg_color = Color(0.17, 0.21, 0.26, 1.0)
+    hover.border_color = Color(0.25, 0.78, 0.57, 1.0)
     var pressed := normal.duplicate() as StyleBoxFlat
-    pressed.bg_color = Color(0.12, 0.42, 0.31, 1.0)
+    pressed.bg_color = Color(0.08, 0.43, 0.29, 1.0)
+    pressed.border_color = Color(0.35, 0.91, 0.66, 1.0)
     button.add_theme_stylebox_override("normal", normal)
     button.add_theme_stylebox_override("hover", hover)
     button.add_theme_stylebox_override("pressed", pressed)
-    button.add_theme_color_override("font_color", Color(0.94, 1.0, 0.97))
+    button.add_theme_stylebox_override("focus", hover)
+    button.add_theme_color_override("font_color", Color(0.91, 0.93, 0.96))
     button.add_theme_color_override("font_hover_color", Color.WHITE)
+    button.add_theme_color_override("font_pressed_color", Color.WHITE)
     return button
+
+func _make_round_button(label: String, accent: Color, diameter: float) -> Button:
+    var button := Button.new()
+    button.text = label
+    button.custom_minimum_size = Vector2(diameter, diameter)
+    button.size = Vector2(diameter, diameter)
+    button.focus_mode = Control.FOCUS_NONE
+    button.add_theme_font_size_override("font_size", 13 if diameter < 85 else 15)
+    var normal := StyleBoxFlat.new()
+    normal.bg_color = Color(accent.r, accent.g, accent.b, 0.94)
+    normal.border_color = Color(0.94, 0.97, 1.0, 0.92)
+    normal.set_border_width_all(2)
+    normal.set_corner_radius_all(int(diameter * 0.5))
+    normal.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+    normal.shadow_size = 10
+    normal.content_margin_left = 4
+    normal.content_margin_right = 4
+    var hover := normal.duplicate() as StyleBoxFlat
+    hover.bg_color = accent.lightened(0.16)
+    var pressed := normal.duplicate() as StyleBoxFlat
+    pressed.bg_color = accent.darkened(0.2)
+    button.add_theme_stylebox_override("normal", normal)
+    button.add_theme_stylebox_override("hover", hover)
+    button.add_theme_stylebox_override("pressed", pressed)
+    button.add_theme_color_override("font_color", Color.WHITE)
+    button.add_theme_color_override("font_hover_color", Color.WHITE)
+    button.add_theme_color_override("font_pressed_color", Color.WHITE)
+    return button
+
+func _place_round_button(button: Control, x_anchor: float, y_anchor: float) -> void:
+    var diameter := button.custom_minimum_size.x
+    button.anchor_left = x_anchor
+    button.anchor_right = x_anchor
+    button.anchor_top = y_anchor
+    button.anchor_bottom = y_anchor
+    button.offset_left = -diameter * 0.5
+    button.offset_right = diameter * 0.5
+    button.offset_top = -diameter * 0.5
+    button.offset_bottom = diameter * 0.5
 
 
 func _on_network_status(message: String) -> void:
