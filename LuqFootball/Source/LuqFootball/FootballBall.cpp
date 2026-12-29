@@ -9,6 +9,7 @@ AFootballBall::AFootballBall()
     Collision = CreateDefaultSubobject<USphereComponent>(TEXT("BallCollision"));
     SetRootComponent(Collision);
     Collision->InitSphereRadius(11.0f);
+    Collision->SetCollisionObjectType(ECC_PhysicsBody);
     Collision->SetSimulatePhysics(true);
     Collision->SetEnableGravity(true);
     Collision->SetIsReplicated(true);
