@@ -1,6 +1,6 @@
 # LuqFootball — Godot edition
 
-LuqFootball is moving to Godot 4.8 using GDScript. Godot is open-source and does not require a Unity license, Unity Hub activation, or Unity account to build.
+LuqFootball is moving to Godot 4.8 stable using GDScript. The project is independent of Unity and contains no Unity license or account dependency. Godot is open-source and does not require a Unity license, Unity Hub activation, or Unity account to build.
 
 ## Project
 
