@@ -35,3 +35,24 @@ Set runner labels as documented in the workflow files. Android packaging additio
 3. Team/squad data, menus, save model and offline modes.
 4. Dedicated-server networking, matchmaking, friends and server-validated results.
 5. Mobile optimization, real device testing, Android/iOS packaging and signing.
+
+## Implemented C++ gameplay building blocks
+
+- `AFootballPlayerCharacter`: replicated character movement, touch-stick movement entry point, sprint toggle, pass and shot requests routed through server RPCs, and a basic forward tackle dash.
+- `AFootballBall`: replicated physics body with authority-checked impulse and reset methods.
+- `AFootballGoal`: server-side ball overlap detection with a one-score guard.
+- `AFootballGameState`: replicated home/away score.
+- `AFootballAIController`: basic server-side ball pursuit and kick behavior. This is a prototype opponent, not the six requested difficulty levels or tactical team AI.
+- `UFootballPlayerCard`: data asset schema for fictional player cards and football attributes.
+- `UFootballSquadSave`: local save-game data structure for club, formation, starting lineup, substitutes and earned coins.
+
+The default virtual joystick is enabled. The character exposes `MoveFromTouch`, `SetSprinting`, `PassBall`, `ShootBall` and `Tackle` for a future UMG touch-control widget. The gameplay still needs authored player/stadium meshes, animations, a playable map, a configured GameMode pawn class, and UI assets before it can be launched as a complete match.
+
+## Current technical limitations
+
+- The AI currently pursues the nearest ball and kicks; it does not yet reason about formations, teammates, possession or difficulty.
+- Goal actors are single-use triggers and must be reset/replaced when restarting a match.
+- The tackle implementation is a short forward movement impulse, not a full tackle animation or possession steal.
+- Player cards and squad save types are data foundations; pack opening, chemistry, progression, secure inventory and cloud sync are not implemented.
+- There is no production matchmaking, friend service, dedicated server deployment, chat moderation or authoritative account backend in this branch.
+- No real 3D assets or cooked game map are included yet.
