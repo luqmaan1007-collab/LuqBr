@@ -2,6 +2,7 @@ import AppKit
 import MetalKit
 import SwiftUI
 
+@MainActor
 struct EditorView: View {
     @StateObject private var model = EditorModel()
     @State private var newName = "MyGame"
