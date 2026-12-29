@@ -1,10 +1,10 @@
-name: LuqFootball Android
+name: LuqFootball Unity Android
 
 on:
   push:
     branches: [feat/luqfootball-mobile]
     paths:
-      - "LuqFootball/**"
+      - "LuqFootball-Unity/**"
       - ".github/workflows/luqfootball-android.yml"
   workflow_dispatch:
 
@@ -12,90 +12,50 @@ permissions:
   contents: read
 
 concurrency:
-  group: luqfootball-android
+  group: luqfootball-unity-android
   cancel-in-progress: true
 
 jobs:
-  package:
-    runs-on: ${{ vars.UE_LINUX_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 360
-    env:
-      UE_ROOT: ${{ github.workspace }}/UnrealEngine
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Check available runner storage
+      - name: Validate Unity license configuration
         shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         run: |
-          set -euo pipefail
-          AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
-          echo "Available storage: ${AVAILABLE_MB} MB"
-          if (( AVAILABLE_MB < 80000 )); then
-            echo "::error::Unreal Engine 5.4 source setup and Android packaging need a Linux runner with about 80 GB free. Configure the repository Actions variable UE_LINUX_RUNNER with the label of an available GitHub-hosted The current runner has insufficient free disk space."
+          if [[ -z "${UNITY_LICENSE:-}" ]]; then
+            echo "::error::Add the Unity license file contents as the repository Actions secret UNITY_LICENSE. See LuqFootball-Unity/README.md."
             exit 1
           fi
 
-      - name: Download public Unreal Engine 5.4 source
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$UE_ROOT"
-          curl --fail --location --retry 5 --retry-delay 3 \
-            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/5.4 \
-            -o "$RUNNER_TEMP/unreal-engine-5.4.tar.gz"
-          tar -xzf "$RUNNER_TEMP/unreal-engine-5.4.tar.gz" --strip-components=1 -C "$UE_ROOT"
-          rm -f "$RUNNER_TEMP/unreal-engine-5.4.tar.gz"
-          test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
-
-      - name: Download Unreal Engine dependencies
-        shell: bash
-        working-directory: ${{ github.workspace }}/UnrealEngine
-        run: |
-          set -euo pipefail
-          ./Setup.sh
-          ./GenerateProjectFiles.sh
-
-      - name: Build Unreal Engine editor
-        shell: bash
-        working-directory: ${{ github.workspace }}/UnrealEngine
-        run: |
-          set -euo pipefail
-          make -j2 UnrealEditor
-
-      - name: Set up Java and Android SDK
-        uses: actions/setup-java@v4
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         with:
-          distribution: temurin
-          java-version: "17"
+          projectPath: LuqFootball-Unity
+          unityVersion: auto
+          targetPlatform: Android
+          buildsPath: build
+          buildName: LuqFootball-Android
 
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Validate Android toolchain
+      - name: Verify APK
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
-          test -d "$ANDROID_HOME/platform-tools"
+          mkdir -p artifacts/android
+          find build -type f -name '*.apk' -exec cp {} artifacts/android/LuqFootball.apk \;
+          test -s artifacts/android/LuqFootball.apk
 
-      - name: Build Android Shipping APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-            -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
-            -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -package -archive \
-            -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
-          mkdir -p artifacts/android/final
-          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \;
-          test -n "$(find artifacts/android/final -type f -name '*.apk' -print -quit)" || { echo "::error::Unreal did not produce an APK."; exit 1; }
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: LuqFootball-Android-APK
-          path: artifacts/android/final/*.apk
+          name: LuqFootball-Unity-Android-APK
+          path: artifacts/android/LuqFootball.apk
           if-no-files-found: error
           retention-days: 14
