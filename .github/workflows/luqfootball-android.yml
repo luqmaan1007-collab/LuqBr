@@ -53,6 +53,9 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$RUNNER_TEMP/godot/template-unpack"
           cp -R "$RUNNER_TEMP/godot/template-unpack/templates/." "$HOME/.local/share/godot/export_templates/4.8.stable/"
 
+      - name: Validate bundled assets with Rust loader helper
+        run: cargo run --release --manifest-path LuqFootball-Godot/rust-loader/Cargo.toml -- "$GITHUB_WORKSPACE/LuqFootball-Godot" "loader-manifest.txt"
+
       - name: Import and validate project
         run: |
           "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
