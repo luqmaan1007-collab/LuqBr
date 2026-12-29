@@ -35,6 +35,15 @@ var commentator_enabled := true
 var commentator_language := "en"
 var commentary_cooldown := 0.0
 var world_ready := false
+var matchmaking_active := false
+var matchmaking_elapsed := 0.0
+var matchmaking_banner: Label
+var match_event_banner: Label
+var event_banner_time := 0.0
+var home_team_name := "LUQ FC"
+var away_team_name := "NORTHBRIDGE FC"
+var league_name := "LUQ PREMIER LEAGUE"
+var match_duration_seconds := 300.0
 
 func _ready() -> void:
     match_running = false
@@ -53,9 +62,22 @@ func _ready() -> void:
     _commentate("Welcome to LuqFootball. The stadium is ready.")
 
 func _physics_process(delta: float) -> void:
+    if matchmaking_active:
+        matchmaking_elapsed += delta
+        if is_instance_valid(matchmaking_banner):
+            matchmaking_banner.text = "SEARCHING FOR OPPONENT  •  %02d:%02d" % [int(matchmaking_elapsed) / 60, int(matchmaking_elapsed) % 60]
+        if matchmaking_elapsed >= 45.0:
+            matchmaking_active = false
+            if is_instance_valid(matchmaking_banner):
+                matchmaking_banner.text = "NO MATCH FOUND  •  MATCHMAKING SERVICE NOT CONNECTED"
+        return
     if not match_running:
         return
     commentary_cooldown = maxf(0.0, commentary_cooldown - delta)
+    if event_banner_time > 0.0:
+        event_banner_time = maxf(0.0, event_banner_time - delta)
+        if event_banner_time == 0.0 and is_instance_valid(match_event_banner):
+            match_event_banner.visible = false
     match_time += delta
     _move_player(delta)
     _move_opponent(delta)
@@ -73,7 +95,11 @@ func _process(delta: float) -> void:
     _update_match_camera(delta)
     if is_instance_valid(score_label):
         var total := int(match_time)
-        score_label.text = "%d  -  %d     %02d:%02d" % [home_score, away_score, total / 60, total % 60]
+        var remaining := maxi(0, int(match_duration_seconds) - total)
+        score_label.text = "%s   %d  -  %d   %s" % [home_team_name, home_score, away_score, away_team_name]
+        var clock := hud_layer.find_child("MatchClock", true, false) as Label
+        if clock != null:
+            clock.text = "%02d:%02d" % [remaining / 60, remaining % 60]
 
 func _build_world() -> void:
     await get_tree().process_frame
@@ -374,6 +400,7 @@ func tackle_ball() -> void:
 
 func _return_to_menu() -> void:
     match_running = false
+    matchmaking_active = false
     if NetworkSession.is_online() or multiplayer.multiplayer_peer != null:
         NetworkSession.close_session()
     if is_instance_valid(ball):
@@ -418,11 +445,20 @@ func _check_goal() -> void:
     if ball.global_position.x > 53:
         home_score += 1
         _commentate("What a finish! The home side finds the net!")
+        _show_match_event("GOAL!  " + home_team_name)
         _reset_positions()
     elif ball.global_position.x < -53:
         away_score += 1
         _commentate("Goal for the away team! Brilliant football!")
+        _show_match_event("GOAL!  " + away_team_name)
         _reset_positions()
+
+func _show_match_event(message: String) -> void:
+    if not is_instance_valid(match_event_banner):
+        return
+    match_event_banner.text = message
+    match_event_banner.visible = true
+    event_banner_time = 3.0
 
 func _reset_positions() -> void:
     if is_instance_valid(ball):
@@ -438,17 +474,91 @@ func _build_hud() -> void:
     var layer := CanvasLayer.new()
     hud_layer = layer
     add_child(layer)
-    var panel := PanelContainer.new()
-    panel.anchor_left = 0.37
-    panel.anchor_right = 0.63
-    panel.offset_top = 12
-    panel.offset_bottom = 70
-    layer.add_child(panel)
+
+    var scoreboard := PanelContainer.new()
+    scoreboard.anchor_left = 0.23
+    scoreboard.anchor_right = 0.77
+    scoreboard.anchor_top = 0.015
+    scoreboard.anchor_bottom = 0.125
+    layer.add_child(scoreboard)
+    var score_row := HBoxContainer.new()
+    score_row.alignment = BoxContainer.ALIGNMENT_CENTER
+    score_row.add_theme_constant_override("separation", 14)
+    scoreboard.add_child(score_row)
+
+    var league_badge := Label.new()
+    league_badge.text = "🏆"
+    league_badge.name = "LeagueBadge"
+    league_badge.add_theme_font_size_override("font_size", 25)
+    score_row.add_child(league_badge)
+
+    var home_name := Label.new()
+    home_name.text = home_team_name
+    home_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    home_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    home_name.add_theme_font_size_override("font_size", 17)
+    score_row.add_child(home_name)
+
     score_label = Label.new()
+    score_label.custom_minimum_size.x = 205
     score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    score_label.add_theme_font_size_override("font_size", 28)
-    panel.add_child(score_label)
+    score_label.add_theme_font_size_override("font_size", 25)
+    score_row.add_child(score_label)
+
+    var away_name := Label.new()
+    away_name.text = away_team_name
+    away_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    away_name.add_theme_font_size_override("font_size", 17)
+    score_row.add_child(away_name)
+
+    var clock_panel := PanelContainer.new()
+    clock_panel.anchor_left = 0.79
+    clock_panel.anchor_right = 0.91
+    clock_panel.anchor_top = 0.025
+    clock_panel.anchor_bottom = 0.115
+    layer.add_child(clock_panel)
+    var clock := Label.new()
+    clock.name = "MatchClock"
+    clock.text = "05:00"
+    clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    clock.add_theme_font_size_override("font_size", 25)
+    clock_panel.add_child(clock)
+
+    var league_label := Label.new()
+    league_label.text = league_name
+    league_label.anchor_left = 0.37
+    league_label.anchor_right = 0.63
+    league_label.anchor_top = 0.13
+    league_label.anchor_bottom = 0.17
+    league_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    league_label.add_theme_font_size_override("font_size", 11)
+    league_label.add_theme_color_override("font_color", Color(0.75, 0.86, 0.82))
+    layer.add_child(league_label)
+
+    matchmaking_banner = Label.new()
+    matchmaking_banner.name = "MatchmakingBanner"
+    matchmaking_banner.anchor_left = 0.2
+    matchmaking_banner.anchor_right = 0.8
+    matchmaking_banner.anchor_top = 0.19
+    matchmaking_banner.anchor_bottom = 0.25
+    matchmaking_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    matchmaking_banner.add_theme_font_size_override("font_size", 18)
+    matchmaking_banner.add_theme_color_override("font_color", Color(0.55, 1.0, 0.72))
+    matchmaking_banner.visible = false
+    layer.add_child(matchmaking_banner)
+
+    match_event_banner = Label.new()
+    match_event_banner.name = "MatchEventBanner"
+    match_event_banner.anchor_left = 0.25
+    match_event_banner.anchor_right = 0.75
+    match_event_banner.anchor_top = 0.27
+    match_event_banner.anchor_bottom = 0.35
+    match_event_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    match_event_banner.add_theme_font_size_override("font_size", 30)
+    match_event_banner.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+    match_event_banner.visible = false
+    layer.add_child(match_event_banner)
 
     var pass_button := _make_button("PASS")
     pass_button.anchor_left = 0.58
@@ -506,8 +616,8 @@ func _build_hud() -> void:
     layer.add_child(tackle_button)
 
     var menu_button := _make_button("MENU")
-    menu_button.anchor_left = 0.88
-    menu_button.anchor_right = 0.98
+    menu_button.anchor_left = 0.9
+    menu_button.anchor_right = 0.99
     menu_button.anchor_top = 0.02
     menu_button.anchor_bottom = 0.09
     menu_button.pressed.connect(_return_to_menu)
@@ -522,40 +632,14 @@ func _build_hud() -> void:
     sprint_button.toggled.connect(func(value: bool): sprinting = value)
     layer.add_child(sprint_button)
 
-    host_ip_input = LineEdit.new()
-    host_ip_input.placeholder_text = "Host IP"
-    host_ip_input.text = "127.0.0.1"
-    host_ip_input.anchor_left = 0.02
-    host_ip_input.anchor_right = 0.18
-    host_ip_input.anchor_top = 0.02
-    host_ip_input.anchor_bottom = 0.09
-    layer.add_child(host_ip_input)
-
-    var host_button := _make_button("HOST")
-    host_button.anchor_left = 0.19
-    host_button.anchor_right = 0.28
-    host_button.anchor_top = 0.02
-    host_button.anchor_bottom = 0.09
-    host_button.pressed.connect(func(): NetworkSession.host_game())
-    layer.add_child(host_button)
-
-    var join_button := _make_button("JOIN")
-    join_button.anchor_left = 0.29
-    join_button.anchor_right = 0.38
-    join_button.anchor_top = 0.02
-    join_button.anchor_bottom = 0.09
-    join_button.pressed.connect(func(): NetworkSession.join_game(host_ip_input.text))
-    layer.add_child(join_button)
-
     network_status_label = Label.new()
     network_status_label.text = "OFFLINE"
     network_status_label.anchor_left = 0.02
-    network_status_label.anchor_right = 0.42
-    network_status_label.anchor_top = 0.10
-    network_status_label.anchor_bottom = 0.15
-    network_status_label.add_theme_font_size_override("font_size", 16)
+    network_status_label.anchor_right = 0.38
+    network_status_label.anchor_top = 0.14
+    network_status_label.anchor_bottom = 0.19
+    network_status_label.add_theme_font_size_override("font_size", 14)
     layer.add_child(network_status_label)
-
 
 func _build_main_menu() -> void:
     menu_layer = CanvasLayer.new()
@@ -834,8 +918,21 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
 
 
 func _start_quick_match() -> void:
-    ai_difficulty = 1.0
-    _start_match()
+    if not world_ready:
+        return
+    matchmaking_active = true
+    matchmaking_elapsed = 0.0
+    if is_instance_valid(menu_layer):
+        menu_layer.visible = false
+    if is_instance_valid(hud_layer):
+        hud_layer.visible = true
+    if is_instance_valid(matchmaking_banner):
+        matchmaking_banner.visible = true
+        matchmaking_banner.text = "SEARCHING FOR ONLINE OPPONENT  •  00:00"
+    if is_instance_valid(ball):
+        ball.freeze = true
+    match_running = false
+    _commentate("Searching for your next opponent.")
 
 func _create_lan_host_code() -> String:
     for address in IP.get_local_addresses():
