@@ -8,7 +8,7 @@ AFootballAIController::AFootballAIController()
     PrimaryActorTick.bCanEverTick = true;
 }
 
-void AFootballAIController::Tick(float DeltaSeconds)
+void AFootballAIController::SetDifficultyMultiplier(float Multiplier)\n{\n    DifficultyMultiplier = FMath::Clamp(Multiplier, 0.75f, 2.25f);\n}\n\nvoid AFootballAIController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!HasAuthority()) return;
@@ -17,7 +17,7 @@ void AFootballAIController::Tick(float DeltaSeconds)
 
     DecisionCooldown -= DeltaSeconds;
     if (DecisionCooldown > 0.0f) return;
-    DecisionCooldown = 0.12f;
+    DecisionCooldown = 0.12f / DifficultyMultiplier;
 
     TArray<AActor*> Balls;
     UGameplayStatics::GetAllActorsOfClass(GetWorld(), AFootballBall::StaticClass(), Balls);
@@ -38,10 +38,10 @@ void AFootballAIController::Tick(float DeltaSeconds)
     const float Distance = ToBall.Size();
     if (Distance > KickRadius)
     {
-        ControlledPawn->AddMovementInput(ToBall.GetSafeNormal(), 0.85f);
+        ControlledPawn->AddMovementInput(ToBall.GetSafeNormal(), FMath::Clamp(0.65f + DifficultyMultiplier * 0.16f, 0.0f, 1.0f));
         return;
     }
 
     const FVector Forward = ControlledPawn->GetActorForwardVector();
-    Ball->Kick((Forward + FVector::UpVector * 0.16f).GetSafeNormal(), KickPower);
+    Ball->Kick((Forward + FVector::UpVector * 0.16f).GetSafeNormal(), KickPower * DifficultyMultiplier);
 }
