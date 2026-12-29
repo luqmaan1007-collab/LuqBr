@@ -5,15 +5,15 @@ let package = Package(
     name: "Lino",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "Lino", targets: ["LinoApp"]),
-        .executable(name: "luqengine-mcp", targets: ["LinoMCP"])
+        .executable(name: "Lino", targets: ["LuqEngineApp"]),
+        .executable(name: "luqengine-mcp", targets: ["LuqEngineMCP"])
     ],
     targets: [
         .executableTarget(
-            name: "LinoApp",
-            path: "Sources/LinoApp",
+            name: "LuqEngineApp",
+            path: "Sources/LuqEngineApp",
             resources: [.process("Shaders")]
         ),
-        .executableTarget(name: "LinoMCP", path: "Sources/LinoMCP")
+        .executableTarget(name: "LuqEngineMCP", path: "Sources/LuqEngineMCP")
     ]
 )
