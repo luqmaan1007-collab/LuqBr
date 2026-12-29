@@ -20,7 +20,7 @@ class Response:
 
 
 class QwenPartnerTests(unittest.TestCase):
-    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
+    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen3:4b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
     @patch("luqmind.qwen_partner.urllib.request.urlopen")
     def test_sends_messages_to_local_ollama(self, urlopen):
         urlopen.return_value = Response({"message": {"content": "Hello from Qwen."}})
@@ -29,10 +29,11 @@ class QwenPartnerTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/chat")
         payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["model"], "qwen2.5vl:3b")
+        self.assertEqual(payload["model"], "qwen3:4b")
         self.assertFalse(payload["stream"])
+        self.assertNotIn("timeout", urlopen.call_args.kwargs)
 
-    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
+    @patch.dict("os.environ", {"LUQMIND_QWEN_URL": "http://127.0.0.1:11434", "LUQMIND_QWEN_MODEL": "qwen3:4b", "LUQMIND_QWEN_VISION_MODEL": "qwen2.5vl:3b", "LUQMIND_QWEN_ENABLED": "1"}, clear=False)
     @patch("luqmind.qwen_partner.urllib.request.urlopen")
     def test_local_vision_sends_image_to_ollama(self, urlopen):
         urlopen.return_value = Response({"message": {"content": "A red bicycle."}})
@@ -41,6 +42,7 @@ class QwenPartnerTests(unittest.TestCase):
         request = urlopen.call_args.args[0]
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(payload["messages"][0]["images"], ["aGVsbG8="])
+        self.assertEqual(payload["model"], "qwen2.5vl:3b")
 
     @patch.dict("os.environ", {"LUQMIND_QWEN_ENABLED": "0"}, clear=False)
     def test_can_disable_partner(self):
