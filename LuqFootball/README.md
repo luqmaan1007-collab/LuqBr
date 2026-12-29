@@ -81,3 +81,14 @@ These additions are code foundations and prototypes, not a finished production g
 - The 300-club fictional database is generated locally and does not require a server.
 - Offline limitations and Blueprint integration are documented in `Documentation/OFFLINE_MODE.md`.
 - Cloud saves, online accounts, matchmaking, friends, leaderboards and online purchases still require separate online services and are unavailable offline.
+
+
+## Offline career and player presentation additions
+
+- Local Unreal SaveGame persistence for an offline career profile, including match statistics, XP, player growth and trophy/club-offer data.
+- The career model can generate fictional club offers after a run of strong performances. Offers have a waiting period measured in additional matches before acceptance is enabled; offers can be rejected.
+- The active league tier provides an AI difficulty multiplier, and match setup applies it to the AI opponent's decision speed, movement intent and shot power. This is a prototype difficulty curve that needs playtesting and balancing.
+- A cloth-wrinkle response component drives a `WrinkleAmount` material scalar from movement speed and acceleration. Real wrinkle visuals require a skeletal character mesh and clothing materials with wrinkle normal/detail maps using that parameter.
+- Offline career helpers are available to Blueprint through `UFootballCareerLibrary`. Match result capture and career UI still need to be connected by the game flow.
+
+See `Documentation/OFFLINE_CAREER_AND_CLOTH.md`.
