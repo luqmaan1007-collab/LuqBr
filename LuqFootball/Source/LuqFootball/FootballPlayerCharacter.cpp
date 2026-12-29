@@ -7,6 +7,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "FootballAIController.h"
 
 AFootballPlayerCharacter::AFootballPlayerCharacter()
 {
@@ -126,6 +127,13 @@ void AFootballPlayerCharacter::ServerKickBall_Implementation(float Impulse, floa
     if (!Ball) return;
     FVector Direction = GetActorForwardVector() + FVector::UpVector * Lift;
     Ball->Kick(Direction, Impulse);
+}
+
+void AFootballPlayerCharacter::EnableAIControl()
+{
+    AIControllerClass = AFootballAIController::StaticClass();
+    AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+    SpawnDefaultController();
 }
 
 void AFootballPlayerCharacter::Tackle()
