@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "LuqEngine",
+    name: "Lino",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "LuqEngine", targets: ["LuqEngineApp"]),
-        .executable(name: "luqengine-mcp", targets: ["LuqEngineMCP"])
+        .executable(name: "Lino", targets: ["LinoApp"]),
+        .executable(name: "luqengine-mcp", targets: ["LinoMCP"])
     ],
     targets: [
         .executableTarget(
-            name: "LuqEngineApp",
-            path: "Sources/LuqEngineApp",
+            name: "LinoApp",
+            path: "Sources/LinoApp",
             resources: [.process("Shaders")]
         ),
-        .executableTarget(name: "LuqEngineMCP", path: "Sources/LuqEngineMCP")
+        .executableTarget(name: "LinoMCP", path: "Sources/LinoMCP")
     ]
 )
