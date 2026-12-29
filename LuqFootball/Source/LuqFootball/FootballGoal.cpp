@@ -20,7 +20,9 @@ AFootballGoal::AFootballGoal()
 void AFootballGoal::OnGoalOverlap(UPrimitiveComponent*, AActor* OtherActor,
     UPrimitiveComponent*, int32, bool, const FHitResult&)
 {
-    if (!HasAuthority() || !Cast<AFootballBall>(OtherActor)) return;
+    if (!HasAuthority() || bGoalAlreadyScored || !Cast<AFootballBall>(OtherActor)) return;
+    bGoalAlreadyScored = true;
+    Trigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     if (AFootballGameState* State = GetWorld()->GetGameState<AFootballGameState>())
         State->AddGoal(ScoringTeam);
 }
