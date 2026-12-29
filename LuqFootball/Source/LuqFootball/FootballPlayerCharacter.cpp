@@ -3,6 +3,11 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "UObject/ConstructorHelpers.h"
+#include "FootballAIController.h"
 
 AFootballPlayerCharacter::AFootballPlayerCharacter()
 {
@@ -13,6 +18,40 @@ AFootballPlayerCharacter::AFootballPlayerCharacter()
     GetCharacterMovement()->BrakingDecelerationWalking = 1800.0f;
     GetCharacterMovement()->bOrientRotationToMovement = true;
     bUseControllerRotationYaw = false;
+    AIControllerClass = AFootballAIController::StaticClass();
+    AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
+    USpringArmComponent* CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("GameplayCameraBoom"));
+    CameraBoom->SetupAttachment(GetRootComponent());
+    CameraBoom->TargetArmLength = 1150.0f;
+    CameraBoom->SetRelativeRotation(FRotator(-58.0f, 0.0f, 0.0f));
+    CameraBoom->bEnableCameraLag = true;
+    CameraBoom->CameraLagSpeed = 5.0f;
+
+    UCameraComponent* GameplayCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("GameplayCamera"));
+    GameplayCamera->SetupAttachment(CameraBoom);
+    GameplayCamera->bUsePawnControlRotation = false;
+
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> BodyMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> HeadMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    if (BodyMesh.Succeeded())
+    {
+        UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PrototypeBody"));
+        Body->SetupAttachment(GetRootComponent());
+        Body->SetStaticMesh(BodyMesh.Object);
+        Body->SetRelativeLocation(FVector(0.0f, 0.0f, 92.0f));
+        Body->SetRelativeScale3D(FVector(0.32f, 0.32f, 0.82f));
+        Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    }
+    if (HeadMesh.Succeeded())
+    {
+        UStaticMeshComponent* Head = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PrototypeHead"));
+        Head->SetupAttachment(GetRootComponent());
+        Head->SetStaticMesh(HeadMesh.Object);
+        Head->SetRelativeLocation(FVector(0.0f, 0.0f, 174.0f));
+        Head->SetRelativeScale3D(FVector(0.23f));
+        Head->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    }
 }
 
 void AFootballPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
