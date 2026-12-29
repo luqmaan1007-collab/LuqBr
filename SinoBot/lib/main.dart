@@ -270,33 +270,173 @@ class _SinoBotAppState extends State<SinoBotApp> {
     ])),
   ]);
 
-  Widget pluginsPage() {
-    final items = [
-      ('Web research', 'Search public web information', Icons.travel_explore),
-      ('Shopping', 'Product discovery and price comparison', Icons.shopping_bag_outlined),
-      ('Gmail', 'Email search, drafts and sending', Icons.mail_outline),
-      ('Google Calendar', 'Events and schedules', Icons.calendar_month_outlined),
-      ('GitHub', 'Repositories, issues and pull requests', Icons.code),
-      ('Files', 'Documents and local files', Icons.folder_open),
-      ('Browser automation', 'Navigate sites and fill forms', Icons.language),
-      ('MCP servers', 'Connect compatible tool servers', Icons.hub_outlined),
-    ];
-    return Column(children: [
-      header('Plugin marketplace', 'Choose tools and permissions for your agents'),
-      Expanded(child: ListView(padding: const EdgeInsets.all(15), children: [
-        Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF28223F), borderRadius: BorderRadius.circular(16)),
-          child: const Text('This is the plugin catalogue and permission-selection foundation. Real account access requires provider OAuth/API setup. A toggle does not falsely mark an account as connected.', style: TextStyle(height: 1.4, color: Colors.white70))),
-        const SizedBox(height: 8),
-        ...items.map((p) => Card(child: SwitchListTile(
-          value: plugins.contains(p.$1),
-          onChanged: (v) async { if (v) { plugins.add(p.$1); } else { plugins.remove(p.$1); } await save(); refresh(); },
-          secondary: CircleAvatar(backgroundColor: panel2, child: Icon(p.$3, color: accent)),
-          title: Text(p.$1, style: const TextStyle(fontWeight: FontWeight.w600)), subtitle: Text(p.$2)))),
-      ])),
-    ]);
+  Future<void> connectAccount(String provider) async {
+    try {
+      final ok = provider == 'google' ? await oauth.connectGoogle() : await oauth.connectGitHub();
+      if (ok && mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${provider == 'google' ? 'Google' : 'GitHub'} connected securely.')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Connection failed: $e')));
+    }
   }
 
-  Widget settingsPage() => ListView(children: [
+  Future<void> addMcpServer() async {
+    final name = TextEditingController();
+    final endpoint = TextEditingController();
+    final token = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('Add MCP server'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Server name')),
+        TextField(controller: endpoint, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS endpoint', hintText: 'https://example.com/mcp')),
+        TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'Bearer token (optional)')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Connect'))]));
+    if (ok == true) {
+      final uri = Uri.tryParse(endpoint.text.trim());
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('MCP servers must use a valid HTTPS URL.')));
+      } else {
+        final id = DateTime.now().microsecondsSinceEpoch.toString();
+        final server = McpServerConfig(id: id, name: name.text.trim().isEmpty ? uri.host : name.text.trim(), endpoint: uri.toString(), bearerToken: token.text.trim());
+        try {
+          final tools = await mcp.connectAndListTools(server);
+          mcpServers.add(server);
+          mcpTools.addAll(tools);
+          if (server.bearerToken.isNotEmpty) await secure.write(key: 'mcp.token.$id', value: server.bearerToken);
+          await save();
+          if (mounted) {
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Connected ${server.name}: ${tools.length} tools discovered.')));
+          }
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('MCP connection failed: $e')));
+        }
+      }
+    }
+    name.dispose(); endpoint.dispose(); token.dispose();
+  }
+
+  Future<void> invokeMcpTool(McpTool tool) async {
+    final server = mcpServers.where((s) => s.id == tool.serverId).firstOrNull;
+    if (server == null) return;
+    final args = TextEditingController(text: '{}');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: Text('Run ${tool.name}'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tool.description),
+        const SizedBox(height: 10),
+        TextField(controller: args, minLines: 3, maxLines: 8, decoration: const InputDecoration(labelText: 'JSON arguments')),
+        const SizedBox(height: 8),
+        const Text('This sends a request to the connected MCP server. Review the arguments before running.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Approve and run'))]));
+    if (ok == true) {
+      try {
+        final decoded = jsonDecode(args.text);
+        if (decoded is! Map<String, dynamic>) throw const FormatException('Arguments must be a JSON object.');
+        final result = await mcp.callTool(server, tool.name, decoded);
+        if (mounted) showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+          backgroundColor: panel, title: Text('${tool.name} result'),
+          content: SingleChildScrollView(child: SelectableText(const JsonEncoder.withIndent('  ').convert(result))),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))]));
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Tool failed: $e')));
+      }
+    }
+    args.dispose();
+  }
+
+  Future<void> configureGeminiKey() async {
+    final input = TextEditingController(text: geminiKey);
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('Gemini API key'),
+      content: TextField(controller: input, obscureText: true, decoration: const InputDecoration(hintText: 'Paste your Google AI Studio API key')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save securely'))]));
+    if (ok == true) {
+      geminiKey = input.text.trim();
+      await oauth.saveGeminiKey(geminiKey);
+      if (mounted) setState(() {});
+    }
+    input.dispose();
+  }
+
+  Future<void> configureStripeLink() async {
+    final input = TextEditingController(text: stripeLink);
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('Stripe Payment Link'),
+      content: TextField(controller: input, keyboardType: TextInputType.url, decoration: const InputDecoration(hintText: 'https://buy.stripe.com/...')),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save'))]));
+    if (ok == true) {
+      final uri = Uri.tryParse(input.text.trim());
+      if (uri != null && uri.scheme == 'https' && (uri.host == 'buy.stripe.com' || uri.host == 'checkout.stripe.com')) {
+        stripeLink = uri.toString();
+        await oauth.saveStripePaymentLink(stripeLink);
+        if (mounted) setState(() {});
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid Stripe Payment Link from your Stripe Dashboard.')));
+      }
+    }
+    input.dispose();
+  }
+
+  Future<void> openStripeCheckout() async {
+    final uri = Uri.tryParse(stripeLink);
+    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Stripe Checkout.')));
+    }
+  }
+
+  Widget pluginsPage() => Column(children: [
+    header('Connections & tools', 'Real OAuth accounts and MCP tool servers', action: IconButton(onPressed: addMcpServer, icon: const Icon(Icons.add_link))),
+    Expanded(child: ListView(padding: const EdgeInsets.all(15), children: [
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF28223F), borderRadius: BorderRadius.circular(16)),
+        child: const Text('Connect accounts to authorize Sino Bot. OAuth tokens are stored in the device secure storage. Review every tool call before running it.', style: TextStyle(height: 1.4, color: Colors.white70))),
+      const SizedBox(height: 10),
+      Card(child: ListTile(leading: const Icon(Icons.g_mobiledata, size: 32, color: mint), title: const Text('Google / Gmail / Calendar'),
+        subtitle: Text(oauth.googleClientId.isEmpty ? 'OAuth client ID not configured' : 'Client configured · consent required'),
+        trailing: FilledButton(onPressed: oauth.googleClientId.isEmpty ? null : () => connectAccount('google'), child: const Text('Connect')))),
+      Card(child: ListTile(leading: const Icon(Icons.code, color: accent), title: const Text('GitHub'),
+        subtitle: Text(oauth.githubClientId.isEmpty ? 'OAuth App client ID not configured' : 'Client configured · consent required'),
+        trailing: FilledButton(onPressed: oauth.githubClientId.isEmpty ? null : () => connectAccount('github'), child: const Text('Connect')))),
+      const SizedBox(height: 12),
+      Row(children: [const Expanded(child: Text('MCP servers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+        TextButton.icon(onPressed: addMcpServer, icon: const Icon(Icons.add), label: const Text('Add server'))]),
+      if (mcpServers.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No MCP servers connected. Add a Streamable HTTP MCP endpoint.'))),
+      ...mcpServers.map((s) => Card(child: ListTile(
+        leading: const CircleAvatar(backgroundColor: panel2, child: Icon(Icons.hub_outlined, color: mint)),
+        title: Text(s.name), subtitle: Text(s.endpoint, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async {
+          await mcp.disconnect(s);
+          mcpServers.removeWhere((x) => x.id == s.id);
+          mcpTools.removeWhere((x) => x.serverId == s.id);
+          await secure.delete(key: 'mcp.token.${s.id}');
+          await save(); if (mounted) setState(() {});
+        })))),
+      if (mcpTools.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        const Text('Discovered tools', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        ...mcpTools.map((t) => Card(child: ListTile(
+          leading: const Icon(Icons.build_circle_outlined, color: accent),
+          title: Text(t.name), subtitle: Text(t.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: IconButton(icon: const Icon(Icons.play_arrow), onPressed: () => invokeMcpTool(t))))),
+      ],
+      const SizedBox(height: 12),
+      Card(child: ListTile(leading: const Icon(Icons.shopping_bag_outlined, color: mint),
+        title: const Text('Stripe Checkout'),
+        subtitle: Text(stripeLink.isEmpty ? 'Add your Stripe Payment Link in Settings' : 'Payment Link configured'),
+        trailing: FilledButton(onPressed: stripeLink.isEmpty ? configureStripeLink : openStripeCheckout,
+          child: Text(stripeLink.isEmpty ? 'Set up' : 'Checkout')))),
+    ])),
+  ]);
+
+    Widget settingsPage() => ListView(children: [
     header('Settings', 'AI providers, privacy and app preferences'),
     Card(child: ListTile(leading: const CircleAvatar(backgroundColor: panel2, child: Icon(Icons.memory, color: mint)),
       title: const Text('Ollama connection'), subtitle: Text(ollama.isEmpty ? 'Not connected · optional local/network model server' : ollama),
