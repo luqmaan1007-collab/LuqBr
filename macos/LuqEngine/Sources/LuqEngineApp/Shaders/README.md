@@ -1,0 +1,1 @@
+Metal shaders are currently compiled from an embedded source string in Renderer.swift so the first editor build does not depend on external shader tooling. Production render passes will move into this directory as the renderer grows.
