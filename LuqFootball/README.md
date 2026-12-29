@@ -92,3 +92,12 @@ These additions are code foundations and prototypes, not a finished production g
 - Offline career helpers are available to Blueprint through `UFootballCareerLibrary`. Match result capture and career UI still need to be connected by the game flow.
 
 See `Documentation/OFFLINE_CAREER_AND_CLOTH.md`.
+
+
+## Multiplayer and PS5 direction
+
+- Added `Documentation/MULTIPLAYER_AND_PS5.md` defining the requested Trystero peer-to-peer room flow, platform boundaries, PS5 two-controller full 11v11 couch mode, and PS5 visual/performance targets.
+- Added a high-quality Unreal scalability baseline in `Config/DefaultScalability.ini`.
+- Trystero is a JavaScript/WebRTC library, not a native Unreal C++ module or a PS5 networking SDK. The native Unreal gameplay replication bridge and platform-specific networking transport are not implemented yet.
+- Two-controller PS5 local 11v11 is a design target only: 22-player spawning, team-aware player switching, tactical teammate AI, local-player UI and controller reconnect are still required.
+- The scalability file raises quality group defaults; it does not add realistic assets or prove PS5 performance. No PS5 build or hardware test has been completed.
