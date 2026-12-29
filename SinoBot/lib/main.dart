@@ -109,13 +109,98 @@ class _SinoBotAppState extends State<SinoBotApp> {
 
   void refresh() { if (mounted) setState(() {}); }
 
+
+  Future<AiReply> executeAgentPrompt({required String prompt, required SinoAgent agent}) async {
+    if (mcpTools.isEmpty) {
+      return router.reply(prompt: prompt, agentName: agent.name, instructions: agent.instructions,
+        ollamaEndpoint: ollama, geminiApiKey: geminiKey);
+    }
+    final toolDescriptions = mcpTools.map((t) => {
+      'serverId': t.serverId, 'name': t.name, 'description': t.description, 'inputSchema': t.inputSchema,
+    }).toList();
+    var conversation = prompt;
+    AiReply? lastReply;
+    for (var round = 0; round < 4; round++) {
+      final instruction = '''
+You are an AI agent that can use connected MCP tools. Available tools:
+${const JsonEncoder.withIndent('  ').convert(toolDescriptions)}
+User task and previous tool results:
+$conversation
+Return ONLY valid JSON with this exact shape:
+{"toolCalls":[{"serverId":"server id","name":"tool name","arguments":{}}],"answer":"short answer if no more tools are needed"}
+Use an empty toolCalls array when finished. Do not invent tool names or server IDs. Never claim a tool succeeded unless its result is included. Request only the minimum permissions/actions needed.
+''';
+      lastReply = await router.reply(prompt: instruction, agentName: agent.name,
+        instructions: agent.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
+      var raw = lastReply.text.trim();
+      raw = raw.replaceFirst(RegExp(r'^\s*\`\`\`(?:json)?\s*'), '').replaceFirst(RegExp(r'\s*\`\`\`\s*$'), '');
+      Map<String, dynamic>? plan;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) plan = decoded;
+      } catch (_) {}
+      if (plan == null || plan['toolCalls'] is! List) return lastReply;
+      final calls = plan['toolCalls'] as List<dynamic>;
+      if (calls.isEmpty) {
+        final answer = plan['answer']?.toString().trim() ?? '';
+        return AiReply(text: answer.isEmpty ? lastReply.text : answer,
+          provider: lastReply.provider, model: lastReply.model);
+      }
+      final results = <String>[];
+      for (final item in calls.take(3)) {
+        if (item is! Map<String, dynamic>) continue;
+        final serverId = item['serverId']?.toString() ?? '';
+        final toolName = item['name']?.toString() ?? '';
+        final arguments = item['arguments'] is Map<String, dynamic>
+          ? item['arguments'] as Map<String, dynamic> : <String, dynamic>{};
+        McpTool? selectedTool;
+        for (final tool in mcpTools) {
+          if (tool.serverId == serverId && tool.name == toolName) { selectedTool = tool; break; }
+        }
+        McpServerConfig? selectedServer;
+        for (final server in mcpServers) {
+          if (server.id == serverId) { selectedServer = server; break; }
+        }
+        if (selectedTool == null || selectedServer == null) {
+          results.add('Tool $toolName was not available.'); continue;
+        }
+        final approved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          backgroundColor: panel, title: const Text('Agent requests a tool action'),
+          content: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('${selectedServer!.name} · ${selectedTool!.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(selectedTool.description),
+            const SizedBox(height: 8),
+            SelectableText(const JsonEncoder.withIndent('  ').convert(arguments)),
+            const SizedBox(height: 8),
+            const Text('This sends a real request to an external server. Approve only if you trust this server and these arguments.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          ])),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Deny')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Approve'))]));
+        if (approved != true) {
+          results.add('Tool $toolName was denied by the user.');
+          continue;
+        }
+        try {
+          final result = await mcp.callTool(selectedServer, toolName, arguments);
+          results.add('Tool $toolName result: ${const JsonEncoder.withIndent('  ').convert(result)}');
+        } catch (e) {
+          results.add('Tool $toolName failed: $e');
+        }
+      }
+      conversation = '$prompt\n\nTool execution results:\n${results.join('\n\n')}\n\nContinue the task. Call another tool only if necessary; otherwise return the final answer in the required JSON format.';
+    }
+    return AiReply(text: 'Agent stopped after reaching the tool-call limit.\n\n$conversation',
+      provider: lastReply?.provider ?? 'AI', model: lastReply?.model ?? 'unknown');
+  }
+
   Future<void> send(String text, {SinoAgent? agent}) async {
     final a = agent ?? selected;
     if (a == null || text.trim().isEmpty || busy) return;
     messages.add(ChatLine(text.trim(), user: true));
     busy = true; status = 'Choosing the best available model…'; refresh();
     try {
-      final r = await router.reply(prompt: text.trim(), agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
+      final r = await executeAgentPrompt(prompt: text.trim(), agent: a);
       messages.add(ChatLine(r.text, user: false, source: '${r.provider} · ${r.model}'));
       status = 'Answered by ${r.provider}';
     } catch (e) {
