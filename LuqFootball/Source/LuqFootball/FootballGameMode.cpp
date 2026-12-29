@@ -32,7 +32,7 @@ void AFootballGameMode::BeginPlay()
 void AFootballGameMode::StartMatch()
 {
     if (!HasAuthority()) return;
-    if (AFootballGameState* State = GetGameState<AFootballGameState>()) State->StartMatchClock();
+    if (AFootballGameState* State = GetWorld()->GetGameState<AFootballGameState>()) State->StartMatchClock();
 }
 
 void AFootballGameMode::StopMatch()
