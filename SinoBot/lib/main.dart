@@ -321,7 +321,8 @@ class _SinoBotAppState extends State<SinoBotApp> {
   }
 
   Future<void> invokeMcpTool(McpTool tool) async {
-    final server = mcpServers.where((s) => s.id == tool.serverId).firstOrNull;
+    McpServerConfig? server;
+    for (final item in mcpServers) { if (item.id == tool.serverId) { server = item; break; } }
     if (server == null) return;
     final args = TextEditingController(text: '{}');
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -400,10 +401,10 @@ class _SinoBotAppState extends State<SinoBotApp> {
         child: const Text('Connect accounts to authorize Sino Bot. OAuth tokens are stored in the device secure storage. Review every tool call before running it.', style: TextStyle(height: 1.4, color: Colors.white70))),
       const SizedBox(height: 10),
       Card(child: ListTile(leading: const Icon(Icons.g_mobiledata, size: 32, color: mint), title: const Text('Google / Gmail / Calendar'),
-        subtitle: Text(oauth.googleClientId.isEmpty ? 'OAuth client ID not configured' : 'Client configured · consent required'),
+        subtitle: Text(SinoOAuth.googleClientId.isEmpty ? 'OAuth client ID not configured' : 'Client configured · consent required'),
         trailing: FilledButton(onPressed: oauth.googleClientId.isEmpty ? null : () => connectAccount('google'), child: const Text('Connect')))),
       Card(child: ListTile(leading: const Icon(Icons.code, color: accent), title: const Text('GitHub'),
-        subtitle: Text(oauth.githubClientId.isEmpty ? 'OAuth App client ID not configured' : 'Client configured · consent required'),
+        subtitle: Text(SinoOAuth.githubClientId.isEmpty ? 'OAuth App client ID not configured' : 'Client configured · consent required'),
         trailing: FilledButton(onPressed: oauth.githubClientId.isEmpty ? null : () => connectAccount('github'), child: const Text('Connect')))),
       const SizedBox(height: 12),
       Row(children: [const Expanded(child: Text('MCP servers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
@@ -438,6 +439,18 @@ class _SinoBotAppState extends State<SinoBotApp> {
 
     Widget settingsPage() => ListView(children: [
     header('Settings', 'AI providers, privacy and app preferences'),
+    Card(child: ListTile(
+      leading: const Icon(Icons.auto_awesome, color: accent),
+      title: const Text('Gemini API key'),
+      subtitle: Text(geminiKey.isEmpty ? 'Not configured · add your own free-tier API key' : 'Saved securely on this device'),
+      trailing: TextButton(onPressed: configureGeminiKey, child: Text(geminiKey.isEmpty ? 'Add key' : 'Change')),
+    )),
+    Card(child: ListTile(
+      leading: const Icon(Icons.credit_card, color: mint),
+      title: const Text('Stripe Payment Link'),
+      subtitle: Text(stripeLink.isEmpty ? 'Not configured' : 'Saved securely on this device'),
+      trailing: TextButton(onPressed: configureStripeLink, child: Text(stripeLink.isEmpty ? 'Set up' : 'Change')),
+    )),
     Card(child: ListTile(leading: const CircleAvatar(backgroundColor: panel2, child: Icon(Icons.memory, color: mint)),
       title: const Text('Ollama connection'), subtitle: Text(ollama.isEmpty ? 'Not connected · optional local/network model server' : ollama),
       trailing: const Icon(Icons.chevron_right), onTap: connectOllama)),
