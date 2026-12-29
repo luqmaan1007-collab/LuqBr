@@ -31,5 +31,21 @@ int main() {
     assert(std::abs(animator.time()-0.25f)<0.0001f);
     assert(animator.skinMatrices().size()==1);
     assert(std::abs(animator.skinMatrices()[0].v[12]-0.5f)<0.0001f);
+
+    struct alignas(16) GpuParticle { float position[4]; float previous[4]; float normal[4]; };
+    for(auto api:{luq::GraphicsAPI::Metal,luq::GraphicsAPI::Vulkan,luq::GraphicsAPI::Direct3D12}) {
+        auto backend=luq::createGraphicsBackend(api);
+        if(!backend||!backend->initialize()) continue;
+        auto buffer=backend->createBuffer(sizeof(GpuParticle),true);
+        assert(buffer);
+        GpuParticle particle{{0,1,0,1},{0,1,0,1},{0,1,0,0}};
+        assert(backend->upload(buffer,&particle,sizeof(particle)));
+        assert(backend->dispatchClothIntegration(buffer,1,1.0f/60.0f,0.0f,-9.81f,0.0f));
+        GpuParticle result{};
+        assert(backend->readback(buffer,&result,sizeof(result)));
+        assert(result.position[1]<particle.position[1]);
+        assert(std::abs(result.previous[1]-particle.position[1])<0.0001f);
+        backend->destroyBuffer(buffer);
+    }
     return 0;
 }
