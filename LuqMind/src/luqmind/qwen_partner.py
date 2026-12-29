@@ -75,6 +75,7 @@ def qwen_chat(messages, max_tokens=512):
             if item.get("role") in {"system", "user", "assistant"}
         ],
         "stream": False,
+        "think": False,
         "options": {
             "temperature": 0.2,
             "num_predict": max(32, min(int(max_tokens), 256))
