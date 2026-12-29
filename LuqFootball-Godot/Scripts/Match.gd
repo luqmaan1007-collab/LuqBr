@@ -200,9 +200,12 @@ func _build_world() -> void:
     away_player = _make_player("AwayPlayer", Vector3(12, 1.1, 0), Color(0.9, 0.08, 0.07))
     player = home_player
     opponent = away_player
-    for i in range(9):
-        _make_player("HomeTeammate", Vector3(-25 + (i % 3) * 8, 1.1, -24 + (i / 3) * 12), Color(0.08, 0.25, 0.95), false)
-        _make_player("AwayTeammate", Vector3(25 - (i % 3) * 8, 1.1, 24 - (i / 3) * 12), Color(0.9, 0.08, 0.07), false)
+    for i in range(10):
+        var role := "goalkeeper" if i == 0 else "outfield"
+        var home_pos := Vector3(-48.0, 1.1, 0.0) if i == 0 else Vector3(-27.0 + float((i - 1) % 4) * 8.0, 1.1, -22.0 + float((i - 1) / 4) * 14.0)
+        var away_pos := Vector3(48.0, 1.1, 0.0) if i == 0 else Vector3(27.0 - float((i - 1) % 4) * 8.0, 1.1, 22.0 - float((i - 1) / 4) * 14.0)
+        _make_player("Home" + role.capitalize(), home_pos, Color(0.08, 0.25, 0.95), false, role)
+        _make_player("Away" + role.capitalize(), away_pos, Color(0.9, 0.08, 0.07), false, role)
 
     ball = RigidBody3D.new()
     ball.name = "Football"
@@ -326,12 +329,13 @@ func _build_stadium() -> void:
         for row in range(8):
             _make_box("EndSeatTier", Vector3(end * (53.2 + row * 0.5), 1.0 + row * 0.72, 0), Vector3(0.55, 0.42, 74), seat_b if row % 2 == 0 else seat_a)
 
-func _make_player(label: String, pos: Vector3, color: Color, controllable := true) -> CharacterBody3D:
+func _make_player(label: String, pos: Vector3, color: Color, controllable := true, role := "outfield") -> CharacterBody3D:
     var body := CharacterBody3D.new()
     body.name = label
     body.position = pos
     body.set_script(load("res://Scripts/PlayerCharacter.gd"))
     body.set("team_color", color)
+    body.set("role", role)
     var shape := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
     capsule_shape.radius = 0.52
@@ -340,6 +344,8 @@ func _make_player(label: String, pos: Vector3, color: Color, controllable := tru
     body.add_child(shape)
     body.set_meta("controllable", controllable)
     body.set_meta("home_team", label.begins_with("Home"))
+    body.set_meta("role", role)
+    body.set_meta("spawn_position", pos)
     body.add_to_group("footballers")
     add_child(body)
     return body
@@ -447,20 +453,28 @@ func _move_teammate_ai(delta: float) -> void:
         if teammate == null or teammate == player or teammate == opponent or teammate.get_meta("controllable", false):
             continue
         var is_home: bool = teammate.get_meta("home_team", true)
-        var ball_side_ok := ball.global_position.x < 8.0 if is_home else ball.global_position.x > -8.0
-        var target := ball.global_position
-        if not ball_side_ok:
-            target = teammate.global_position + Vector3(0, 0, 0)
+        var role: String = teammate.get_meta("role", "outfield")
+        var target: Vector3 = teammate.get_meta("spawn_position", teammate.global_position)
+        if role == "goalkeeper":
+            var goal_x := -48.0 if is_home else 48.0
+            target = Vector3(goal_x, teammate.global_position.y, clampf(ball.global_position.z * 0.62, -3.0, 3.0))
+        else:
+            var ball_on_team_half := ball.global_position.x < 5.0 if is_home else ball.global_position.x > -5.0
+            if ball_on_team_half:
+                target = teammate.global_position.lerp(ball.global_position, 0.38)
         var offset := target - teammate.global_position
         offset.y = 0.0
-        var speed := 4.1
-        if offset.length() > 3.0 and ball_side_ok:
+        var distance := offset.length()
+        if distance > (0.8 if role == "goalkeeper" else 2.4):
+            var speed := 3.4 if role == "goalkeeper" else 4.6
             teammate.velocity.x = offset.normalized().x * speed
             teammate.velocity.z = offset.normalized().z * speed
             teammate.move_and_slide()
             teammate.rotation.y = atan2(offset.x, offset.z)
             if teammate.has_method("set_motion"):
-                teammate.set_motion(0.7, false)
+                teammate.set_motion(0.65, false)
+        elif teammate.has_method("set_motion"):
+            teammate.set_motion(0.0, false)
 
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
@@ -563,22 +577,12 @@ func _reset_positions() -> void:
         home_player.global_position = Vector3(-12, 1.1, 0)
     if is_instance_valid(away_player):
         away_player.global_position = Vector3(12, 1.1, 0)
-    var home_index := 0
-    var away_index := 0
     for node in get_tree().get_nodes_in_group("footballers"):
         var footballer := node as CharacterBody3D
         if footballer == null or footballer == home_player or footballer == away_player:
             continue
-        if footballer.get_meta("home_team", true):
-            var hx := -25.0 + float(home_index % 3) * 8.0
-            var hz := -24.0 + float(home_index / 3) * 12.0
-            footballer.global_position = Vector3(hx, 1.1, hz)
-            home_index += 1
-        else:
-            var ax := 25.0 - float(away_index % 3) * 8.0
-            var az := 24.0 - float(away_index / 3) * 12.0
-            footballer.global_position = Vector3(ax, 1.1, az)
-            away_index += 1
+        footballer.global_position = footballer.get_meta("spawn_position", footballer.global_position)
+        footballer.velocity = Vector3.ZERO
 
 
 func _record_replay_frame() -> void:
@@ -834,7 +838,7 @@ func _build_main_menu() -> void:
     menu_layer.add_child(root)
 
     var sidebar := PanelContainer.new()
-    sidebar.custom_minimum_size.x = 250
+    sidebar.custom_minimum_size.x = 224
     var side_style := StyleBoxFlat.new()
     side_style.bg_color = Color(0.018, 0.045, 0.065, 0.98)
     side_style.border_width_right = 1
@@ -1162,17 +1166,17 @@ func _make_button(label: String) -> Button:
     elif upper_label.contains("SETTING") or upper_label.contains("BACK"):
         accent = Color(0.12, 0.68, 0.82)
     var normal := StyleBoxFlat.new()
-    normal.bg_color = Color(0.035, 0.075, 0.105, 0.98)
-    normal.border_color = Color(accent.r, accent.g, accent.b, 0.92)
-    normal.set_border_width_all(2)
-    normal.set_corner_radius_all(24)
+    normal.bg_color = Color(0.035, 0.055, 0.075, 0.98)
+    normal.border_color = Color(0.20, 0.28, 0.31, 0.85)
+    normal.set_border_width_all(1)
+    normal.set_corner_radius_all(14)
     normal.content_margin_left = 18
     normal.content_margin_right = 18
     normal.content_margin_top = 9
     normal.content_margin_bottom = 9
     var hover := normal.duplicate() as StyleBoxFlat
-    hover.bg_color = accent.darkened(0.58)
-    hover.border_color = accent.lightened(0.22)
+    hover.bg_color = Color(0.08, 0.13, 0.15, 1.0)
+    hover.border_color = accent.lightened(0.12)
     var pressed := normal.duplicate() as StyleBoxFlat
     pressed.bg_color = accent.darkened(0.25)
     pressed.border_color = Color(1.0, 1.0, 1.0, 0.95)
