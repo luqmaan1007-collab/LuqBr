@@ -25,22 +25,25 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Select Swift
+      - name: Show toolchain
         run: swift --version
       - name: Build editor and MCP server
         working-directory: macos/LuqEngine
         run: swift build -c release
-      - name: Package macOS app
-        run: bash macos/LuqEngine/scripts/build-macos.sh
+      - name: Package macOS app and DMG
+        working-directory: macos/LuqEngine
+        run: ./scripts/export.sh dmg
       - name: Smoke test MCP server
         working-directory: macos/LuqEngine
         run: |
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
           grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: LuqEngine-macOS-${{ runner.arch }}
-          path: macos/LuqEngine/dist/LuqEngine.app
+          path: |
+            macos/LuqEngine/dist/LuqEngine.app
+            macos/LuqEngine/dist/LuqEngine.dmg
           if-no-files-found: error
           retention-days: 14
