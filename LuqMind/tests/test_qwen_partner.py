@@ -45,10 +45,9 @@ class QwenPartnerTests(unittest.TestCase):
         self.assertEqual(payload["messages"][0]["images"], ["aGVsbG8="])
         self.assertEqual(payload["model"], "qwen2.5vl:3b")
 
-    @patch.dict("os.environ", {"LUQMIND_LOCAL_HELPER_ENABLED": "1"}, clear=False)
+    @patch.dict("os.environ", {"LUQMIND_LOCAL_HELPER_ENABLED": "1"}, clear=True)
     def test_defaults_to_openai_gpt_oss_model(self):
-        with patch.dict("os.environ", {"LUQMIND_LOCAL_MODEL": ""}, clear=False):
-            self.assertEqual(qwen_config()[1], "gpt-oss:20b")
+        self.assertEqual(qwen_config()[1], "gpt-oss:20b")
 
     @patch.dict("os.environ", {"LUQMIND_QWEN_ENABLED": "0"}, clear=False)
     def test_can_disable_partner(self):
