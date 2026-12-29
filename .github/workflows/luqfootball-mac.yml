@@ -1,0 +1,71 @@
+name: LuqFootball Mac Build
+
+on:
+  push:
+    branches:
+      - feat/luqfootball-mac-realistic
+    paths:
+      - "LuqFootballMac/**"
+      - ".github/workflows/luqfootball-mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: LuqFootballMac
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.8 for Apple Silicon
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_macos.arm64.zip"
+          mkdir -p "$RUNNER_TEMP/godot"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          GODOT_BIN="$(find "$RUNNER_TEMP/godot" -path "*/Contents/MacOS/Godot" -type f | head -n 1)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Install export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 -o "$RUNNER_TEMP/templates.tpz" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          mkdir -p "$RUNNER_TEMP/templates"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
+          DEST="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+          mkdir -p "$DEST"
+          cp -R "$RUNNER_TEMP/templates/templates/." "$DEST/"
+
+      - name: Import project and validate scripts
+        run: |
+          "$GODOT_BIN" --headless --editor --path . --import --quit
+
+      - name: Export macOS application
+        run: |
+          mkdir -p "$RUNNER_TEMP/export"
+          "$GODOT_BIN" --headless --path . --export-release "macOS" "$RUNNER_TEMP/export/LuqFootball.app"
+          test -d "$RUNNER_TEMP/export/LuqFootball.app"
+
+      - name: Package DMG
+        run: |
+          hdiutil create -volname "LuqFootball Mac" -srcfolder "$RUNNER_TEMP/export/LuqFootball.app" -ov -format UDZO "$RUNNER_TEMP/LuqFootball-Mac.dmg"
+
+      - name: Upload Mac build
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuqFootball-Mac
+          path: |
+            ${{ runner.temp }}/LuqFootball-Mac.dmg
+            ${{ runner.temp }}/export/LuqFootball.app
+          if-no-files-found: error
+          retention-days: 14
