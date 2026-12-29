@@ -1,34 +1,46 @@
-# LuqEngine
+# Lino
 
-LuqEngine is an experimental native macOS game editor and shared C++20 runtime. The desktop editor provides project creation/opening, a scene hierarchy, asset importing, source editing, a Metal PBR viewport, build output, export controls and an MCP setup panel.
+Lino is an experimental native macOS game editor and shared C++20 runtime. The desktop editor provides project creation and opening, ZIP import, a scene hierarchy, procedural primitive creation, asset importing, source editing, scene preview, background builds, export controls and an MCP setup panel.
 
-## Desktop workflow
+## Projects
 
-Open LuqEngine, choose New or Open, edit project source and scene files, import assets, build, and export from the editor. Build and export processes run in the background and report their output in the Output panel; users do not need to operate Terminal for the editor workflow.
+Every Lino project has a root `project.lino` JSON package manifest. It contains the project format/version, display name, stable reverse-DNS package identifier, package version, engine name and entry scene. New projects are created with this file. The macOS application registers the `.lino` extension so opening a `project.lino` file launches Lino and opens its containing project. ZIP import extracts a project and searches for its `project.lino` manifest.
 
-New projects include a LuqEngine project descriptor, starter scene, sample C++ player-controller source, CMake build target, game-design brief, asset folder and licence register.
+## Editor and languages
 
-The editor now persists selected-object position, rotation and scale to the main scene file and provides a basic draggable X/Y move gizmo. A SceneKit project-scene preview loads primitive scene objects, lights, transforms and the starter character. Play mode supports keyboard movement and jumping for the primitive character. This is an early playable preview, not yet a full scripting/physics runtime; imported mesh rendering, camera rig controls, undo/redo and full transform gizmos remain unfinished.
+- Scene hierarchy with cameras, lights, characters, physics placeholders and editable built-in cube, sphere, cylinder, cone, torus and capsule meshes.
+- Basic scene viewport and keyboard-controlled character preview.
+- Position, rotation and scale inspector fields with a basic drag move gizmo.
+- Source editor for C++ (`.cpp`, `.h`, `.hpp`) and C# (`.cs`, `.csproj`) source.
+- C++ projects build through CMake with C++20; C# projects build through the installed .NET SDK.
+- Source editing is a lightweight text editor. Integrated language servers, syntax-aware refactoring, breakpoints and a debugger are not implemented.
+- Help tab describes project, scene, source and export workflows.
+
+The current model creation workflow creates editable primitive mesh objects in the scene. Arbitrary mesh sculpting, procedural topology editing, UV authoring and a complete glTF/GLB import pipeline are not yet implemented.
 
 ## Rendering and simulation
 
-- Metal forward PBR prototype with Cook-Torrance/GGX, metallic/roughness shading, directional shadow-map pass and analytic environment approximation.
+- Metal PBR prototype with Cook-Torrance/GGX, metallic/roughness shading, directional shadow-map pass and analytic environment approximation.
 - CPU cloth stretch/bend solver, pinning, wind, normals, wrinkle-energy measurement, spatial-hash self-collision, sphere/capsule and triangle-mesh collision.
 - Shared C++20 runtime and skeletal animation sampling.
-- GPU compute backend work is experimental; GPU skinning and cloth collision dispatches are not yet automatically bound to imported character meshes.
-- Full HDR image-based lighting, screen-space reflections, bloom, a post-processing graph, production Vulkan/D3D12 graphics renderers and a production frame graph remain future work.
+- Experimental Metal, Vulkan and Direct3D 12 compute backends.
+- Full HDR image-based lighting, screen-space reflections, bloom, post-processing graph, production Vulkan/D3D12 graphics renderers, production frame graph and complete animation asset binding remain unfinished.
 
-## MCP AI coding
+## Claude and MCP
 
-The AI/MCP panel displays a workspace-specific MCP configuration and lets you copy it. The bundled MCP server exposes project inspection, file read/write/patch, scene and cloth creation, game scaffolding and allowlisted build/test tasks. Connect it to ChatGPT or Claude; the external assistant can then iteratively create and modify scripts, scenes, gameplay logic and project data. LuqEngine does not embed a private ChatGPT/Claude model or bypass the assistant provider's own MCP connection flow.
+The Claude Code plugin sources are in `ClaudePlugin/`; the build workflow packages them as `Lino-Claude-Plugin.zip`. Install the plugin with Claude Code's local plugin directory option, then run its `install.sh` against the Lino repository. The installer builds the MCP server and scopes it to the repository through `LUQENGINE_WORKSPACE`.
 
-## Export support
+The MCP server exposes project inspection, file read/write/patch, scene and cloth creation, game scaffolding and allowlisted build/test tasks. It can modify the full Lino repository when the repository root is its configured workspace. It does not grant unrestricted access to the rest of the computer.
 
-- DMG packages the running LuqEngine macOS app.
-- APK builds an Android Gradle project containing its own Android application/runtime.
-- IPA archives an iOS Xcode project and requires Apple signing/provisioning.
-- EXE builds a CMake project using a Windows-capable toolchain.
+## Build and export
 
-The current exporters are platform project adapters, not a finished single-project cross-platform game runtime. The shared runtime still needs platform window/input/audio, production rendering backends, scene loading/execution, glTF/GLB import, physics/gameplay systems and platform application shells before one LuqEngine game can be exported unchanged to every platform.
+Use Build or Export in the editor; tasks run in the background and report compiler output in Output.
 
-LuqEngine is early-stage software, not yet a commercial AAA engine. This README describes the implemented editor foundation and remaining engineering work.
+- macOS DMG: packages the native Lino editor. The workflow builds and uploads the app and DMG.
+- Windows EXE: the workflow builds the Lino native C++ runtime executable on Windows and uploads it. Game-project EXE export requires a Windows toolchain or MinGW cross-compiler and an executable CMake target.
+- Android APK: builds a compatible Gradle Android project using its debug target without release signing credentials.
+- iOS IPA: requires Xcode, an Apple Developer Team ID, a signing identity, an ExportOptions.plist and credentials/certificates configured in Xcode. Lino prompts for the project signing settings but does not store an Apple ID password.
+
+The exporters are platform project adapters, not a finished single-project cross-platform runtime. The shared runtime still needs complete platform window/input/audio, production rendering backends, scene loading/execution, glTF/GLB import, physics/gameplay systems and platform application shells before one Lino game can be exported unchanged to every platform.
+
+Lino is an early-stage engine foundation, not a finished AAA engine. A commercial-quality AAA engine requires substantially more implementation, profiling, content tools, testing and platform certification.
