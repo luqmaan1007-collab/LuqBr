@@ -8,7 +8,12 @@ AFootballAIController::AFootballAIController()
     PrimaryActorTick.bCanEverTick = true;
 }
 
-void AFootballAIController::SetDifficultyMultiplier(float Multiplier)\n{\n    DifficultyMultiplier = FMath::Clamp(Multiplier, 0.75f, 2.25f);\n}\n\nvoid AFootballAIController::Tick(float DeltaSeconds)
+void AFootballAIController::SetDifficultyMultiplier(float Multiplier)
+{
+    DifficultyMultiplier = FMath::Clamp(Multiplier, 0.75f, 2.25f);
+}
+
+void AFootballAIController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!HasAuthority()) return;
