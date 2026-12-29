@@ -12,8 +12,8 @@ def qwen_config(vision=False):
     if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         raise QwenUnavailable("The local Qwen partner is disabled.")
     endpoint = os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-    model_name = "LUQMIND_QWEN_VISION_MODEL" if vision else "LUQMIND_QWEN_MODEL"
-    default_model = "qwen2.5vl:3b" if vision else "qwen3:4b"
+    model_name = "LUQMIND_QWEN_VISION_MODEL" if vision else "LUQMIND_LOCAL_MODEL"
+    default_model = "qwen2.5vl:3b" if vision else "gpt-oss:20b"
     model = os.getenv(model_name, default_model).strip()
     if not endpoint or not model:
         raise QwenUnavailable("Set LUQMIND_QWEN_URL and the selected Qwen model.")
@@ -88,14 +88,14 @@ def qwen_chat(messages, max_tokens=512):
         method="POST"
     )
     try:
-        with urllib.request.urlopen(request) as response:
+        with urllib.request.urlopen(request, timeout=8) as response:
             result = json.loads(response.read(8_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", "replace")
-        raise QwenUnavailable("Local Qwen returned HTTP " + str(exc.code) + ": " + detail) from exc
+        raise QwenUnavailable("Local OpenAI model returned HTTP " + str(exc.code) + ": " + detail) from exc
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        raise QwenUnavailable("Local Qwen is not reachable at " + endpoint + ": " + str(exc)) from exc
+        raise QwenUnavailable("Local OpenAI model is not reachable at " + endpoint + ": " + str(exc)) from exc
     content = (result.get("message") or {}).get("content", "")
     if not isinstance(content, str) or not content.strip():
-        raise QwenUnavailable("Local Qwen returned an empty response.")
+        raise QwenUnavailable("Local OpenAI model returned an empty response.")
     return content.strip()
