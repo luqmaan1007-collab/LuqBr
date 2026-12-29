@@ -34,7 +34,9 @@ jobs:
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
           curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o "$RUNNER_TEMP/godot/templates.tpz"
-          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+          mkdir -p "$RUNNER_TEMP/godot/template-unpack"
+          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$RUNNER_TEMP/godot/template-unpack"
+          cp -R "$RUNNER_TEMP/godot/template-unpack/templates/." "$HOME/Library/Application Support/Godot/export_templates/4.8.stable/"
 
       - name: Import and validate project
         run: |
