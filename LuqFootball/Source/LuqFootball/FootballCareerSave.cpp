@@ -1,0 +1,4 @@
+#include "FootballCareerSave.h"
+void UFootballCareerSave::RecordMatch(int32 G,int32 A,bool bClean){++Appearances;Goals+=FMath::Max(0,G);Assists+=FMath::Max(0,A);CleanSheets+=bClean?1:0;TrainingXP+=10+FMath::Max(0,G)*5+FMath::Max(0,A)*3;}
+void UFootballCareerSave::AddTrainingXP(int32 Amount){TrainingXP+=FMath::Max(0,Amount);while(TrainingXP>=100&&Overall<99){TrainingXP-=100;++Overall;TransferValue=FMath::Max(50000,TransferValue+Overall*12500);}}
+void UFootballCareerSave::AwardTrophy(EFootballTrophyType Trophy,const FString& CompetitionName){FFootballCareerTrophy E;E.Type=Trophy;E.Competition=CompetitionName;E.Season=Season;E.EarnedAt=FDateTime::UtcNow();Trophies.Add(MoveTemp(E));}
