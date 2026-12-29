@@ -7,6 +7,7 @@
 AFootballArena::AFootballArena()
 {
     PrimaryActorTick.bCanEverTick = false;
+    bReplicates = true;
     static ConstructorHelpers::FObjectFinder<UStaticMesh> PlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
     static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
     if (PlaneMesh.Succeeded())
