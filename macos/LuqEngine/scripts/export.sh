@@ -16,7 +16,7 @@ need_project() {
 }
 case "$TARGET" in
   dmg)
-    APP="$LUQENGINE_APP_PATH"
+    APP="$(printenv LUQENGINE_APP_PATH || true)"
     if [[ -z "$APP" || ! -d "$APP" ]]; then
       if [[ -d "$ROOT/dist/LuqEngine.app" ]]; then
         APP="$ROOT/dist/LuqEngine.app"
