@@ -36,7 +36,6 @@ jobs:
           xcodebuild -version
       - name: Prepare signing credentials
         shell: bash
-        env:
         run: |
           set -euo pipefail
           if [[ -z "${IOS_P12_BASE64:-}" || -z "${IOS_P12_PASSWORD:-}" || -z "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
