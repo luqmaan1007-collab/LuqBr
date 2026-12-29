@@ -15,6 +15,10 @@ namespace LuqFootball
         private FootballAIController opponent;
         private GUIStyle hud;
         private GUIStyle button;
+        private bool sprintToggle;
+        private int movementFinger = -1;
+        private Vector2 movementOrigin;
+        private Vector2 touchMove;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -122,8 +126,7 @@ namespace LuqFootball
             float w = Mathf.Min(150, Screen.width * .22f), h = Mathf.Min(72, Screen.height * .1f);
             if (GUI.Button(new Rect(18, Screen.height - h - 18, w, h), "PASS", button)) human.Pass();
             if (GUI.Button(new Rect(28 + w, Screen.height - h - 18, w, h), "SHOOT", button)) human.Shoot();
-            if (GUI.Button(new Rect(Screen.width - w - 18, Screen.height - h - 18, w, h), "SPRINT", button)) human.SprintHeld = true;
-            if (Event.current.type == EventType.Repaint) human.SprintHeld = false;
+            if (GUI.Button(new Rect(Screen.width - w - 18, Screen.height - h - 18, w, h), sprintToggle ? "SPRINT ON" : "SPRINT", button)) sprintToggle = !sprintToggle;
         }
     }
 
@@ -169,12 +172,27 @@ namespace LuqFootball
         {
             if (!IsHuman) return;
             Vector3 input = new Vector3(Input.GetAxisRaw("Horizontal"), 0, Input.GetAxisRaw("Vertical"));
+            ReadTouchMovement();
+            if (touchMove.sqrMagnitude > input.sqrMagnitude) input = new Vector3(touchMove.x, 0, touchMove.y);
             if (input.sqrMagnitude > 1) input.Normalize();
-            float speed = SprintHeld || Input.GetKey(KeyCode.LeftShift) ? 10 : 6;
+            float speed = SprintHeld || sprintToggle || Input.GetKey(KeyCode.LeftShift) ? 10 : 6;
             body.MovePosition(transform.position + input * speed * Time.deltaTime);
             if (Input.GetKeyDown(KeyCode.Space)) BeginShot();
             if (Input.GetKeyUp(KeyCode.Space)) Shoot();
             if (Input.GetKeyDown(KeyCode.E)) Pass();
+        }
+        private void ReadTouchMovement()
+        {
+            if (Input.touchCount == 0) { movementFinger = -1; touchMove = Vector2.zero; return; }
+            foreach (Touch touch in Input.touches)
+            {
+                if (movementFinger == -1 && touch.phase == TouchPhase.Began && touch.position.x < Screen.width * .55f)
+                { movementFinger = touch.fingerId; movementOrigin = touch.position; }
+                if (touch.fingerId != movementFinger) continue;
+                if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                { movementFinger = -1; touchMove = Vector2.zero; return; }
+                touchMove = Vector2.ClampMagnitude((touch.position - movementOrigin) / 85f, 1f);
+            }
         }
         public void BeginShot() => charge = 0.01f;
         public void Shoot()
