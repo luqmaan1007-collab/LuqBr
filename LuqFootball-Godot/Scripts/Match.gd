@@ -153,13 +153,13 @@ func _move_player(delta: float) -> void:
     if not is_instance_valid(player):
         return
     var input := Vector2(
-        Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
-        Input.get_action_strength("move_down") - Input.get_action_strength("move_up")
+        Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left"),
+        Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
     )
     if joystick_vector.length() > input.length():
         input = joystick_vector
     var direction := Vector3(input.x, 0, input.y).normalized()
-    var speed := SPRINT_SPEED if sprinting or Input.is_action_pressed("sprint") else PLAYER_SPEED
+    var speed := SPRINT_SPEED if sprinting or Input.is_key_pressed(KEY_SHIFT) else PLAYER_SPEED
     player.velocity.x = direction.x * speed
     player.velocity.z = direction.z * speed
     player.velocity.y -= 24.0 * delta
