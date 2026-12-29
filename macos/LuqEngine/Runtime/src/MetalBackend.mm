@@ -12,7 +12,7 @@ struct MetalSelfParams { std::uint32_t count; std::uint32_t columns; std::uint32
 struct MetalTriangleParams { std::uint32_t count; std::uint32_t triangleCount; std::uint32_t columns; std::uint32_t pinTopRow; float radius; };
 struct MetalSkinParams { std::uint32_t vertexCount; std::uint32_t jointCount; };
 static NSString* shaderSource() {
-return @R"metal(
+return [NSString stringWithUTF8String:R"metal(
 #include <metal_stdlib>
 using namespace metal;
 struct Particle { float4 position; float4 previous; float4 normal; };
@@ -57,7 +57,7 @@ kernel void luqClothTriangleCollision(device Particle* particles [[buffer(0)]],d
  }
  v.position.xyz=position;particles[id]=v;
 }
-)metal";
+)metal"];
 }
 }
 class MetalBackend final : public GraphicsBackend {
