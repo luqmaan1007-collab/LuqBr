@@ -25,6 +25,7 @@ var snapshot_clock := 0.0
 var state_clock := 0.0
 var local_player_id := 1
 var ball_action_cooldown := 0.0
+var ai_difficulty := 1.0
 var joystick_base: Panel
 var joystick_knob: Panel
 var hud_layer: CanvasLayer
@@ -329,15 +330,15 @@ func _move_opponent(delta: float) -> void:
     target.y = opponent.global_position.y
     var direction := target - opponent.global_position
     if direction.length() > 2.0:
-        opponent.velocity.x = direction.normalized().x * 5.2
-        opponent.velocity.z = direction.normalized().z * 5.2
+        opponent.velocity.x = direction.normalized().x * 5.2 * ai_difficulty
+        opponent.velocity.z = direction.normalized().z * 5.2 * ai_difficulty
         opponent.move_and_slide()
     if direction.length() < 2.5 and ball.global_position.x < 49:
         _kick(Vector3.RIGHT, 10.5, 0.16)
     if direction.length() > 0.1:
         opponent.rotation.y = atan2(direction.x, direction.z)
     if opponent.has_method("set_motion"):
-        opponent.set_motion(minf(direction.length() / 5.2, 1.0), false)
+        opponent.set_motion(minf(direction.length() / (5.2 * ai_difficulty), 1.0), false)
 
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
@@ -545,15 +546,32 @@ func _build_main_menu() -> void:
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     menu_layer.add_child(backdrop)
 
+    var card := Panel.new()
+    card.anchor_left = 0.5
+    card.anchor_top = 0.5
+    card.anchor_right = 0.5
+    card.anchor_bottom = 0.5
+    card.offset_left = -260
+    card.offset_top = -310
+    card.offset_right = 260
+    card.offset_bottom = 310
+    var card_style := StyleBoxFlat.new()
+    card_style.bg_color = Color(0.035, 0.075, 0.105, 0.96)
+    card_style.border_color = Color(0.17, 0.62, 0.47, 0.9)
+    card_style.set_border_width_all(2)
+    card_style.set_corner_radius_all(24)
+    card.add_theme_stylebox_override("panel", card_style)
+    menu_layer.add_child(card)
+
     var layout := VBoxContainer.new()
     layout.anchor_left = 0.5
     layout.anchor_top = 0.5
     layout.anchor_right = 0.5
     layout.anchor_bottom = 0.5
     layout.offset_left = -230
-    layout.offset_top = -245
+    layout.offset_top = -275
     layout.offset_right = 230
-    layout.offset_bottom = 245
+    layout.offset_bottom = 275
     layout.add_theme_constant_override("separation", 18)
     menu_layer.add_child(layout)
 
@@ -572,8 +590,28 @@ func _build_main_menu() -> void:
     layout.add_child(subtitle)
 
     var spacer := Control.new()
-    spacer.custom_minimum_size.y = 14
+    spacer.custom_minimum_size.y = 6
     layout.add_child(spacer)
+
+    var difficulty_row := HBoxContainer.new()
+    difficulty_row.add_theme_constant_override("separation", 12)
+    var difficulty_label := Label.new()
+    difficulty_label.text = "AI LEVEL"
+    difficulty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    difficulty_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.88))
+    difficulty_row.add_child(difficulty_label)
+    var difficulty_option := OptionButton.new()
+    difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    difficulty_option.add_item("AMATEUR")
+    difficulty_option.add_item("PRO")
+    difficulty_option.add_item("LEGEND")
+    difficulty_option.select(1)
+    difficulty_option.item_selected.connect(func(index: int):
+        var levels := [0.78, 1.0, 1.28]
+        ai_difficulty = levels[index]
+    )
+    difficulty_row.add_child(difficulty_option)
+    layout.add_child(difficulty_row)
 
     var play_button := _make_button("QUICK MATCH  ·  VS AI")
     play_button.custom_minimum_size = Vector2(0, 58)
