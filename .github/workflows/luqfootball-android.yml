@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      UE_ROOT: ${{ runner.temp }}/UnrealEngine
+      UE_ROOT: ${{ github.workspace }}/UnrealEngine
     steps:
       - uses: actions/checkout@v4
 
@@ -48,7 +48,7 @@ jobs:
 
       - name: Download Unreal Engine dependencies
         shell: bash
-        working-directory: ${{ runner.temp }}/UnrealEngine
+        working-directory: ${{ github.workspace }}/UnrealEngine
         run: |
           set -euo pipefail
           ./Setup.sh
@@ -56,7 +56,7 @@ jobs:
 
       - name: Build Unreal Engine editor
         shell: bash
-        working-directory: ${{ runner.temp }}/UnrealEngine
+        working-directory: ${{ github.workspace }}/UnrealEngine
         run: |
           set -euo pipefail
           make -j2 UnrealEditor
