@@ -31,12 +31,15 @@ var joystick_knob: Panel
 var hud_layer: CanvasLayer
 var menu_layer: CanvasLayer
 var match_camera: Camera3D
+var commentator_enabled := true
+var commentator_language := "en"
+var commentary_cooldown := 0.0
 
 func _ready() -> void:
     match_running = false
     _build_main_menu()
     await get_tree().process_frame
-    _build_world()
+    await _build_world()
     _build_hud()
     _reset_positions()
     ball.freeze = true
@@ -45,10 +48,12 @@ func _ready() -> void:
     multiplayer.connected_to_server.connect(_on_network_connected)
     multiplayer.peer_connected.connect(_on_network_peer_connected)
     multiplayer.server_disconnected.connect(_on_network_disconnected)
+    _commentate("Welcome to LuqFootball. The stadium is ready.")
 
 func _physics_process(delta: float) -> void:
     if not match_running:
         return
+    commentary_cooldown = maxf(0.0, commentary_cooldown - delta)
     match_time += delta
     _move_player(delta)
     _move_opponent(delta)
@@ -69,6 +74,7 @@ func _process(delta: float) -> void:
         score_label.text = "%d  -  %d     %02d:%02d" % [home_score, away_score, total / 60, total % 60]
 
 func _build_world() -> void:
+    await get_tree().process_frame
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-52, -28, 0)
     sun.light_energy = 1.55
@@ -111,9 +117,12 @@ func _build_world() -> void:
         if stripe % 2 == 0:
             _make_box("GrassStripe", Vector3(0, 0.012, z), Vector3(FIELD_LENGTH, 0.025, FIELD_WIDTH / 8.0), Color(0.09, 0.40, 0.16))
     _build_pitch_markings()
-    _build_stadium()
+    await get_tree().process_frame
+    await _build_stadium()
+    await get_tree().process_frame
     _make_goal(-1)
     _make_goal(1)
+    await get_tree().process_frame
 
     home_player = _make_player("HomePlayer", Vector3(-12, 1.1, 0), Color(0.08, 0.25, 0.95))
     away_player = _make_player("AwayPlayer", Vector3(12, 1.1, 0), Color(0.9, 0.08, 0.07))
@@ -236,6 +245,7 @@ func _build_stadium() -> void:
             floodlight.light_energy = 1.2
             floodlight.omni_range = 22.0
             add_child(floodlight)
+    await get_tree().process_frame
     for end in [-1.0, 1.0]:
         _make_box("EndStand", Vector3(end * 55.5, 4.2, 0), Vector3(5, 8.4, 78), concrete)
         for row in range(8):
@@ -394,6 +404,7 @@ func _perform_ball_action(actor: CharacterBody3D, action: String) -> void:
     if action == "pass":
         _kick(-actor.global_transform.basis.z, 8.0, 0.08)
     elif action == "shoot":
+        _commentate("He lines it up and takes the shot!")
         var goal_direction := Vector3(1, 0.28, 0.12) if actor == home_player else Vector3(-1, 0.28, -0.12)
         _kick(goal_direction, 19.0, 0.24)
     ball_action_cooldown = 0.32
@@ -403,9 +414,11 @@ func _perform_ball_action(actor: CharacterBody3D, action: String) -> void:
 func _check_goal() -> void:
     if ball.global_position.x > 53:
         home_score += 1
+        _commentate("What a finish! The home side finds the net!")
         _reset_positions()
     elif ball.global_position.x < -53:
         away_score += 1
+        _commentate("Goal for the away team! Brilliant football!")
         _reset_positions()
 
 func _reset_positions() -> void:
@@ -543,137 +556,241 @@ func _build_hud() -> void:
 
 func _build_main_menu() -> void:
     menu_layer = CanvasLayer.new()
-    menu_layer.layer = 10
+    menu_layer.layer = 20
     add_child(menu_layer)
 
     var backdrop := ColorRect.new()
-    backdrop.color = Color(0.018, 0.035, 0.065, 0.96)
+    backdrop.color = Color(0.012, 0.025, 0.045, 1.0)
     backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     menu_layer.add_child(backdrop)
 
-    var card := Panel.new()
-    card.anchor_left = 0.5
-    card.anchor_top = 0.5
-    card.anchor_right = 0.5
-    card.anchor_bottom = 0.5
-    card.offset_left = -260
-    card.offset_top = -330
-    card.offset_right = 260
-    card.offset_bottom = 330
-    var card_style := StyleBoxFlat.new()
-    card_style.bg_color = Color(0.035, 0.075, 0.105, 0.96)
-    card_style.border_color = Color(0.17, 0.62, 0.47, 0.9)
-    card_style.set_border_width_all(2)
-    card_style.set_corner_radius_all(24)
-    card.add_theme_stylebox_override("panel", card_style)
-    menu_layer.add_child(card)
+    var glow := ColorRect.new()
+    glow.color = Color(0.025, 0.13, 0.10, 0.28)
+    glow.anchor_left = 0.62
+    glow.anchor_right = 1.0
+    glow.anchor_top = 0.0
+    glow.anchor_bottom = 1.0
+    menu_layer.add_child(glow)
 
-    var layout := VBoxContainer.new()
-    layout.anchor_left = 0.5
-    layout.anchor_top = 0.5
-    layout.anchor_right = 0.5
-    layout.anchor_bottom = 0.5
-    layout.offset_left = -230
-    layout.offset_top = -300
-    layout.offset_right = 230
-    layout.offset_bottom = 300
-    layout.add_theme_constant_override("separation", 12)
-    card.add_child(layout)
+    var root := HBoxContainer.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    root.add_theme_constant_override("separation", 0)
+    menu_layer.add_child(root)
 
-    var logo_texture := load("res://Assets/luqfootball_logo.svg") as Texture2D
-    if logo_texture != null:
-        var logo := TextureRect.new()
-        logo.name = "LuqFootballPixelLogo"
-        logo.texture = logo_texture
-        logo.custom_minimum_size = Vector2(0, 84)
-        logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-        layout.add_child(logo)
-    else:
-        push_warning("LuqFootball SVG logo could not be loaded.")
+    var sidebar := PanelContainer.new()
+    sidebar.custom_minimum_size.x = 250
+    var side_style := StyleBoxFlat.new()
+    side_style.bg_color = Color(0.018, 0.045, 0.065, 0.98)
+    side_style.border_width_right = 1
+    side_style.border_color = Color(0.10, 0.35, 0.29)
+    sidebar.add_theme_stylebox_override("panel", side_style)
+    root.add_child(sidebar)
 
-    var title := Label.new()
-    title.text = "LUQFOOTBALL"
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size", 42)
-    title.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0))
-    layout.add_child(title)
+    var side_col := VBoxContainer.new()
+    side_col.add_theme_constant_override("separation", 12)
+    side_col.add_theme_constant_override("margin_left", 20)
+    side_col.add_theme_constant_override("margin_right", 16)
+    side_col.add_theme_constant_override("margin_top", 22)
+    side_col.add_theme_constant_override("margin_bottom", 18)
+    sidebar.add_child(side_col)
 
-    var subtitle := Label.new()
-    subtitle.text = "THE BEAUTIFUL GAME"
-    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    subtitle.add_theme_font_size_override("font_size", 15)
-    subtitle.add_theme_color_override("font_color", Color(0.42, 0.83, 0.62))
-    layout.add_child(subtitle)
+    var brand := Label.new()
+    brand.text = "⚽  LUQFOOTBALL"
+    brand.add_theme_font_size_override("font_size", 25)
+    brand.add_theme_color_override("font_color", Color(0.45, 0.94, 0.68))
+    side_col.add_child(brand)
+    var edition := Label.new()
+    edition.text = "THE BEAUTIFUL GAME  •  SEASON 01"
+    edition.add_theme_font_size_override("font_size", 10)
+    edition.add_theme_color_override("font_color", Color(0.53, 0.66, 0.70))
+    side_col.add_child(edition)
+    var gap := Control.new()
+    gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    side_col.add_child(gap)
+
+    var menu_items := [
+        ["HOME", "HOME"],
+        ["EXHIBITION MATCH", "EXHIBITION"],
+        ["CAREER", "CAREER"],
+        ["PLAYER CAREER", "PLAYER CAREER"],
+        ["TEAM CAREER", "TEAM CAREER"],
+        ["COACH CAREER", "COACH"],
+        ["CLUBS & TEAMS", "TEAMS"],
+        ["ONLINE 1V1", "ONLINE"],
+        ["SETTINGS", "SETTINGS"]
+    ]
+    for item in menu_items:
+        var nav := _make_button(item[0])
+        nav.custom_minimum_size = Vector2(0, 48)
+        nav.add_theme_font_size_override("font_size", 15)
+        nav.pressed.connect(_show_menu_page.bind(item[1]))
+        side_col.add_child(nav)
+
+    var bottom := Label.new()
+    bottom.text = "BUILT FOR THE LOVE OF FOOTBALL"
+    bottom.add_theme_font_size_override("font_size", 10)
+    bottom.add_theme_color_override("font_color", Color(0.42, 0.55, 0.59))
+    side_col.add_child(bottom)
+
+    var content_panel := PanelContainer.new()
+    content_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var content_style := StyleBoxFlat.new()
+    content_style.bg_color = Color(0.015, 0.035, 0.052, 0.82)
+    content_panel.add_theme_stylebox_override("panel", content_style)
+    root.add_child(content_panel)
+
+    var content := VBoxContainer.new()
+    content.name = "MenuContent"
+    content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    content.add_theme_constant_override("separation", 18)
+    content_panel.add_child(content)
+    _show_menu_page("HOME")
+
+func _show_menu_page(page: String) -> void:
+    var content := menu_layer.find_child("MenuContent", true, false) as VBoxContainer
+    if content == null:
+        return
+    for child in content.get_children():
+        child.queue_free()
+
+    var header := Label.new()
+    header.text = "WELCOME BACK, MANAGER" if page == "HOME" else page
+    header.add_theme_font_size_override("font_size", 34)
+    header.add_theme_color_override("font_color", Color(0.94, 0.98, 0.97))
+    content.add_child(header)
+
+    var intro := Label.new()
+    intro.text = "Your club. Your story. Your football." if page == "HOME" else _page_description(page)
+    intro.add_theme_font_size_override("font_size", 16)
+    intro.add_theme_color_override("font_color", Color(0.56, 0.75, 0.72))
+    content.add_child(intro)
 
     var spacer := Control.new()
-    spacer.custom_minimum_size.y = 6
-    layout.add_child(spacer)
+    spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content.add_child(spacer)
 
-    var difficulty_row := HBoxContainer.new()
-    difficulty_row.add_theme_constant_override("separation", 12)
-    var difficulty_label := Label.new()
-    difficulty_label.text = "AI LEVEL"
-    difficulty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    difficulty_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.88))
-    difficulty_row.add_child(difficulty_label)
-    var difficulty_option := OptionButton.new()
-    difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    difficulty_option.add_item("AMATEUR")
-    difficulty_option.add_item("PRO")
-    difficulty_option.add_item("LEGEND")
-    difficulty_option.select(1)
-    difficulty_option.item_selected.connect(func(index: int):
-        var levels := [0.78, 1.0, 1.28]
-        ai_difficulty = levels[index]
-    )
-    difficulty_row.add_child(difficulty_option)
-    layout.add_child(difficulty_row)
-
-    var play_button := _make_button("QUICK MATCH  ·  VS AI")
-    play_button.custom_minimum_size = Vector2(0, 58)
-    play_button.pressed.connect(_start_match)
-    layout.add_child(play_button)
-
-    var training_button := _make_button("TRAINING GROUND")
-    training_button.custom_minimum_size = Vector2(0, 48)
-    training_button.pressed.connect(func():
-        _start_match()
-        home_score = 0
-        away_score = 0
-        match_time = 0.0
-        _reset_positions()
-    )
-    layout.add_child(training_button)
-
-    var host_button := _make_button("HOST 1V1")
-    host_button.custom_minimum_size = Vector2(0, 52)
-    host_button.pressed.connect(func():
-        _start_match()
-        NetworkSession.host_game()
-    )
-    layout.add_child(host_button)
-
-    var address_input := LineEdit.new()
-    address_input.placeholder_text = "Host IP address"
-    address_input.text = "127.0.0.1"
-    address_input.custom_minimum_size.y = 46
-    layout.add_child(address_input)
-
-    var join_button := _make_button("JOIN 1V1")
-    join_button.custom_minimum_size = Vector2(0, 52)
-    join_button.pressed.connect(func():
-        _start_match()
-        NetworkSession.join_game(address_input.text)
-    )
-    layout.add_child(join_button)
+    if page == "HOME":
+        var hero := PanelContainer.new()
+        hero.custom_minimum_size = Vector2(0, 190)
+        var hero_style := StyleBoxFlat.new()
+        hero_style.bg_color = Color(0.035, 0.18, 0.13, 0.96)
+        hero_style.set_corner_radius_all(20)
+        hero.add_theme_stylebox_override("panel", hero_style)
+        content.add_child(hero)
+        var hero_col := VBoxContainer.new()
+        hero_col.add_theme_constant_override("separation", 10)
+        hero.add_child(hero_col)
+        var hero_title := Label.new()
+        hero_title.text = "MATCHDAY IS HERE"
+        hero_title.add_theme_font_size_override("font_size", 30)
+        hero_title.add_theme_color_override("font_color", Color(0.76, 1.0, 0.85))
+        hero_col.add_child(hero_title)
+        var hero_copy := Label.new()
+        hero_copy.text = "Jump straight into a match, build a club, or write your own football story."
+        hero_copy.add_theme_font_size_override("font_size", 16)
+        hero_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        hero_col.add_child(hero_copy)
+        var quick := _make_button("KICK OFF  •  EXHIBITION MATCH")
+        quick.custom_minimum_size.y = 58
+        quick.pressed.connect(_start_match)
+        hero_col.add_child(quick)
+        var features := HBoxContainer.new()
+        features.add_theme_constant_override("separation", 12)
+        content.add_child(features)
+        for feature in ["PLAYER CAREER", "TEAM CAREER", "COACH CAREER"]:
+            var tile := _make_button(feature)
+            tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            tile.custom_minimum_size.y = 82
+            tile.pressed.connect(_show_menu_page.bind(feature.replace(" CAREER", "")))
+            features.add_child(tile)
+    elif page == "EXHIBITION":
+        _add_option_row(content, "MATCH TYPE", ["1 vs 1", "5 vs 5", "11 vs 11"])
+        _add_option_row(content, "DIFFICULTY", ["Amateur", "Pro", "Legend"])
+        _add_option_row(content, "STADIUM", ["Luq Arena", "Classic Ground"])
+        var kick := _make_button("START EXHIBITION")
+        kick.custom_minimum_size.y = 60
+        kick.pressed.connect(_start_match)
+        content.add_child(kick)
+    elif page == "ONLINE":
+        var ip := LineEdit.new()
+        ip.name = "HostAddress"
+        ip.placeholder_text = "Host IP address"
+        ip.text = "127.0.0.1"
+        ip.custom_minimum_size.y = 48
+        content.add_child(ip)
+        var host := _make_button("HOST ONLINE 1V1")
+        host.pressed.connect(func():
+            _start_match()
+            NetworkSession.host_game()
+        )
+        content.add_child(host)
+        var join := _make_button("JOIN ONLINE 1V1")
+        join.pressed.connect(func():
+            _start_match()
+            NetworkSession.join_game(ip.text)
+        )
+        content.add_child(join)
+    elif page == "SETTINGS":
+        var commentator := CheckButton.new()
+        commentator.text = "LIVE COMMENTATOR"
+        commentator.button_pressed = true
+        commentator.toggled.connect(func(enabled: bool): commentator_enabled = enabled)
+        content.add_child(commentator)
+        var language := OptionButton.new()
+        language.add_item("English commentary")
+        language.add_item("Swedish commentary")
+        language.item_selected.connect(func(index: int): commentator_language = "sv" if index == 1 else "en")
+        content.add_child(language)
+        var back := Label.new()
+        back.text = "Touch controls and keyboard controls are enabled automatically."
+        back.add_theme_color_override("font_color", Color(0.68, 0.78, 0.78))
+        content.add_child(back)
+    else:
+        var description := Label.new()
+        description.text = _page_description(page) + "\n\nChoose your path and start building your football legacy."
+        description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        description.add_theme_font_size_override("font_size", 18)
+        description.add_theme_color_override("font_color", Color(0.79, 0.87, 0.86))
+        content.add_child(description)
+        for choice in ["NEW SAVE", "CONTINUE SAVE", "CUSTOMISE"]:
+            var action := _make_button(choice)
+            action.custom_minimum_size.y = 54
+            action.pressed.connect(func(): _show_career_notice(page, choice))
+            content.add_child(action)
 
     var footer := Label.new()
-    footer.text = "MATCHDAY  •  3D FOOTBALL  •  TOUCH + KEYBOARD"
-    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    footer.add_theme_font_size_override("font_size", 12)
-    footer.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
-    layout.add_child(footer)
+    footer.text = "LUQFOOTBALL  •  TOUCH / CONTROLLER / KEYBOARD"
+    footer.add_theme_color_override("font_color", Color(0.42, 0.56, 0.60))
+    footer.add_theme_font_size_override("font_size", 11)
+    content.add_child(footer)
+
+func _page_description(page: String) -> String:
+    var descriptions := {
+        "CAREER": "Take a club through seasons, transfers, trophies and rivalries.",
+        "PLAYER CAREER": "Create a player, earn your place, train and become a world star.",
+        "TEAM CAREER": "Build a squad, sign players and lead your club to silverware.",
+        "COACH": "Set tactics, pick your starting eleven and manage every match.",
+        "TEAMS": "Explore clubs, kits, formations and team identities.",
+        "SETTINGS": "Tune your matchday experience and live commentary."
+    }
+    return descriptions.get(page, "Choose how you want to play.")
+
+func _show_career_notice(page: String, choice: String) -> void:
+    _commentate("%s selected. %s." % [page, choice])
+
+func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) -> void:
+    var row := HBoxContainer.new()
+    parent.add_child(row)
+    var label := Label.new()
+    label.text = title_text
+    label.custom_minimum_size.x = 150
+    row.add_child(label)
+    var option := OptionButton.new()
+    option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    for choice in choices:
+        option.add_item(choice)
+    row.add_child(option)
+
 
 func _start_match() -> void:
     home_score = 0
@@ -820,3 +937,24 @@ func _input(event: InputEvent) -> void:
         joystick_vector = ((event.position - joystick_origin) / 55.0).limit_length(1.0)
         if is_instance_valid(joystick_knob):
             joystick_knob.position = Vector2(45, 45) + joystick_vector * 42.0
+
+func _commentate(message: String) -> void:
+    if not commentator_enabled or commentary_cooldown > 0.0:
+        return
+    commentary_cooldown = 2.2
+    var spoken := message
+    if commentator_language == "sv":
+        var translations := {
+            "What a finish! The home side finds the net!": "Vilket avslut! Hemmalaget gör mål!",
+            "Goal for the away team! Brilliant football!": "Mål för bortalaget! Fantastisk fotboll!",
+            "He lines it up and takes the shot!": "Han laddar skottet och skjuter!"
+        }
+        spoken = translations.get(message, message)
+    if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+        var voices := DisplayServer.tts_get_voices()
+        var voice_id := ""
+        for voice in voices:
+            if commentator_language in voice.get("locale", "").to_lower():
+                voice_id = voice.get("id", "")
+                break
+        DisplayServer.tts_speak(spoken, voice_id, 82, 1.0, 1.0, 0)
