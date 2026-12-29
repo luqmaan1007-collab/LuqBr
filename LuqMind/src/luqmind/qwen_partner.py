@@ -49,7 +49,7 @@ def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image
         method="POST"
     )
     try:
-        with urllib.request.urlopen(request, timeout=180) as response:
+        with urllib.request.urlopen(request, timeout=max(1, min(int(timeout), 180))) as response:
             result = json.loads(response.read(8_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", "replace")
@@ -62,7 +62,7 @@ def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image
     return {"text": content.strip(), "model": model, "provider": "local_ollama"}
 
 
-def qwen_chat(messages, max_tokens=512):
+def qwen_chat(messages, max_tokens=512, timeout=180):
     endpoint, model = qwen_config()
     payload = {
         "model": model,
