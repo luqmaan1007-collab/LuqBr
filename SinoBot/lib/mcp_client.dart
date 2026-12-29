@@ -12,7 +12,7 @@ class McpTool {
 class McpServerConfig {
   const McpServerConfig({required this.id, required this.name, required this.endpoint, this.bearerToken = ''});
   final String id, name, endpoint, bearerToken;
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'endpoint': endpoint, 'bearerToken': bearerToken};
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'endpoint': endpoint, 'bearerToken': ''};
   factory McpServerConfig.fromJson(Map<String, dynamic> j) => McpServerConfig(
     id: j['id'], name: j['name'], endpoint: j['endpoint'], bearerToken: j['bearerToken'] ?? '');
 }
@@ -58,12 +58,21 @@ class SinoMcpClient {
     throw Exception('MCP server returned no JSON-RPC response.');
   }
 
+  Future<void> _notify(McpServerConfig server, String method) async {
+    final headers = <String, String>{'content-type': 'application/json'};
+    if (server.bearerToken.isNotEmpty) headers['authorization'] = 'Bearer ${server.bearerToken}';
+    final session = _sessions[server.id];
+    if (session != null) headers['mcp-session-id'] = session;
+    await _http.post(Uri.parse(server.endpoint), headers: headers, body: jsonEncode({'jsonrpc': '2.0', 'method': method}));
+  }
+
   Future<List<McpTool>> connectAndListTools(McpServerConfig server) async {
     await _request(server, 'initialize', {
       'protocolVersion': '2025-11-25',
       'capabilities': <String, dynamic>{},
       'clientInfo': {'name': 'Sino Bot', 'version': '1.0.0'},
     });
+    await _notify(server, 'notifications/initialized');
     final tools = await _request(server, 'tools/list');
     return (tools['tools'] as List<dynamic>? ?? []).whereType<Map<String, dynamic>>().map((t) => McpTool(
       serverId: server.id,
