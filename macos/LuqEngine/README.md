@@ -8,7 +8,7 @@ Open LuqEngine, choose New or Open, edit project source and scene files, import 
 
 New projects include a LuqEngine project descriptor, starter scene, sample C++ player-controller source, CMake build target, game-design brief, asset folder and licence register.
 
-The viewport is currently a PBR/shadowed renderer demonstration. Scene hierarchy and inspector controls are an editor foundation; persistent transform/material editing, scene execution, camera manipulation, drag-and-drop, undo/redo and play-mode simulation are not complete yet.
+The editor now persists selected-object position, rotation and scale to the main scene file and provides a basic draggable X/Y move gizmo. A SceneKit project-scene preview loads primitive scene objects, lights, transforms and the starter character. Play mode supports keyboard movement and jumping for the primitive character. This is an early playable preview, not yet a full scripting/physics runtime; imported mesh rendering, camera rig controls, undo/redo and full transform gizmos remain unfinished.
 
 ## Rendering and simulation
 
@@ -16,7 +16,7 @@ The viewport is currently a PBR/shadowed renderer demonstration. Scene hierarchy
 - CPU cloth stretch/bend solver, pinning, wind, normals, wrinkle-energy measurement, spatial-hash self-collision, sphere/capsule and triangle-mesh collision.
 - Shared C++20 runtime and skeletal animation sampling.
 - GPU compute backend work is experimental; GPU skinning and cloth collision dispatches are not yet automatically bound to imported character meshes.
-- Full HDR image-based lighting, screen-space reflections, bloom, post-processing graph, Vulkan/D3D12 renderers and a production frame graph remain future work.
+- Full HDR image-based lighting, screen-space reflections, bloom, a post-processing graph, production Vulkan/D3D12 graphics renderers and a production frame graph remain future work.
 
 ## MCP AI coding
 
