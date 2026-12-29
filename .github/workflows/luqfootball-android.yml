@@ -88,7 +88,7 @@ jobs:
             -noP4 -platform=Android -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/android"
           mkdir -p artifacts/android/final
-          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \\;
+          find artifacts/android -type f -name '*.apk' ! -path '*/final/*' -exec cp {} artifacts/android/final/ \;
           test -n "$(find artifacts/android/final -type f -name '*.apk' -print -quit)" || { echo "::error::Unreal did not produce an APK."; exit 1; }
 
       - name: Upload Android APK
