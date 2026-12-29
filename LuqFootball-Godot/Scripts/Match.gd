@@ -373,7 +373,16 @@ func _make_box(label: String, pos: Vector3, size: Vector3, color: Color) -> void
     var box := BoxMesh.new()
     box.size = size
     mesh.mesh = box
-    mesh.material_override = _material(color)
+    if label == "Pitch":
+        var grass_shader := load("res://Assets/Shaders/pitch_grass.gdshader") as Shader
+        if grass_shader != null:
+            var grass_material := ShaderMaterial.new()
+            grass_material.shader = grass_shader
+            mesh.material_override = grass_material
+        else:
+            mesh.material_override = _material(color)
+    else:
+        mesh.material_override = _material(color)
     body.add_child(mesh)
     var shape := CollisionShape3D.new()
     var box_shape := BoxShape3D.new()
