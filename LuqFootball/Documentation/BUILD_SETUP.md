@@ -4,7 +4,7 @@ The project targets Unreal Engine 5.9. The public Unreal Engine source repositor
 
 ## GitHub-hosted runner requirements
 
-The Android and iOS workflows download the public `release` branch from `https://github.com/UnrealEngine/UnrealEngine` using `curl`, run the engine setup scripts, compile the Unreal Editor, and then package the game. No Unreal Engine GitHub token or `UE_ROOT` secret is used.
+The Android and iOS workflows download the public `5.9` branch from `https://github.com/UnrealEngine/UnrealEngine` using `curl`, run the engine setup scripts, compile the Unreal Editor, and then package the game. No Unreal Engine GitHub token or `UE_ROOT` secret is used.
 
 A full source build is exceptionally large. The workflows require at least 70 GB free disk space and up to six hours. Standard GitHub-hosted runners commonly do not provide enough free storage for this process; if the storage preflight fails, use an eligible GitHub-hosted larger runner with sufficient disk. The workflows deliberately stop rather than pretending that an engine download alone is a usable engine installation.
 
