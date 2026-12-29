@@ -7,7 +7,6 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
-#include "FootballAIController.h"
 
 AFootballPlayerCharacter::AFootballPlayerCharacter()
 {
@@ -18,8 +17,6 @@ AFootballPlayerCharacter::AFootballPlayerCharacter()
     GetCharacterMovement()->BrakingDecelerationWalking = 1800.0f;
     GetCharacterMovement()->bOrientRotationToMovement = true;
     bUseControllerRotationYaw = false;
-    AIControllerClass = AFootballAIController::StaticClass();
-    AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
     USpringArmComponent* CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("GameplayCameraBoom"));
     CameraBoom->SetupAttachment(GetRootComponent());
