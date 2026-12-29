@@ -693,10 +693,13 @@ func _show_menu_page(page: String) -> void:
         hero_copy.add_theme_font_size_override("font_size", 16)
         hero_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         hero_col.add_child(hero_copy)
-        var quick := _make_button("KICK OFF  •  EXHIBITION MATCH")
+        var quick := _make_button("QUICK MATCH  •  PLAY NOW")
         quick.custom_minimum_size.y = 58
-        quick.pressed.connect(_start_match)
+        quick.pressed.connect(_start_quick_match)
         hero_col.add_child(quick)
+        var exhibition := _make_button("EXHIBITION MATCH")
+        exhibition.pressed.connect(_show_menu_page.bind("EXHIBITION"))
+        hero_col.add_child(exhibition)
         var features := HBoxContainer.new()
         features.add_theme_constant_override("separation", 12)
         content.add_child(features)
@@ -715,24 +718,59 @@ func _show_menu_page(page: String) -> void:
         kick.pressed.connect(_start_match)
         content.add_child(kick)
     elif page == "ONLINE":
-        var ip := LineEdit.new()
-        ip.name = "HostAddress"
-        ip.placeholder_text = "Host IP address"
-        ip.text = "127.0.0.1"
-        ip.custom_minimum_size.y = 48
-        content.add_child(ip)
-        var host := _make_button("HOST ONLINE 1V1")
+        var code_info := Label.new()
+        code_info.text = "Host a match to create a code. Your opponent enters that code to connect on the same local network."
+        code_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        content.add_child(code_info)
+        var host_code := Label.new()
+        host_code.name = "HostCodeDisplay"
+        host_code.text = "HOST CODE: —"
+        host_code.add_theme_font_size_override("font_size", 28)
+        host_code.add_theme_color_override("font_color", Color(0.55, 1.0, 0.72))
+        content.add_child(host_code)
+        var host := _make_button("CREATE HOST CODE")
         host.pressed.connect(func():
+            var code := _create_lan_host_code()
+            if code.is_empty():
+                host_code.text = "HOST CODE: UNAVAILABLE"
+                return
             _start_match()
-            NetworkSession.host_game()
+            var result := NetworkSession.host_game()
+            host_code.text = "HOST CODE: " + code if result == OK else "HOST FAILED"
         )
         content.add_child(host)
-        var join := _make_button("JOIN ONLINE 1V1")
+        var join_input := LineEdit.new()
+        join_input.name = "HostCodeInput"
+        join_input.placeholder_text = "Enter 10-digit host code"
+        join_input.max_length = 10
+        join_input.custom_minimum_size.y = 48
+        content.add_child(join_input)
+        var join := _make_button("JOIN WITH CODE")
         join.pressed.connect(func():
+            var address := _decode_lan_host_code(join_input.text)
+            if address.is_empty():
+                host_code.text = "INVALID CODE — CHECK THE CODE"
+                return
             _start_match()
-            NetworkSession.join_game(ip.text)
+            NetworkSession.join_game(address)
         )
         content.add_child(join)
+        var network_note := Label.new()
+        network_note.text = "LAN host codes only work when both players are on the same Wi-Fi/network. Internet matchmaking needs a public relay service."
+        network_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        network_note.add_theme_font_size_override("font_size", 12)
+        content.add_child(network_note)
+    elif page == "TEAM CAREER":
+        _add_option_row(content, "CLUB", ["Luq FC", "Northbridge", "Royal Madrid", "London City"])
+        _add_option_row(content, "LEAGUE", ["Premier Division", "European League", "Custom League"])
+        _add_option_row(content, "DIFFICULTY", ["Amateur", "Pro", "Legend"])
+        var new_team := _make_button("START TEAM CAREER")
+        new_team.custom_minimum_size.y = 58
+        new_team.pressed.connect(func(): _show_career_notice("TEAM CAREER", "New team career setup selected"))
+        content.add_child(new_team)
+        var continue_team := _make_button("CONTINUE TEAM CAREER")
+        continue_team.pressed.connect(func(): _show_career_notice("TEAM CAREER", "Continue selected"))
+        content.add_child(continue_team)
     elif page == "SETTINGS":
         var commentator := CheckButton.new()
         commentator.text = "LIVE COMMENTATOR"
@@ -794,6 +832,41 @@ func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) 
         option.add_item(choice)
     row.add_child(option)
 
+
+func _start_quick_match() -> void:
+    ai_difficulty = 1.0
+    _start_match()
+
+func _create_lan_host_code() -> String:
+    for address in IP.get_local_addresses():
+        if address.contains(".") and not address.begins_with("127.") and not address.begins_with("169.254."):
+            var octets := address.split(".")
+            if octets.size() != 4:
+                continue
+            var packed := 0
+            var valid := true
+            for octet in octets:
+                var value := int(octet)
+                if value < 0 or value > 255:
+                    valid = false
+                    break
+                packed = (packed << 8) | value
+            if valid:
+                return "%010d" % packed
+    return ""
+
+func _decode_lan_host_code(code: String) -> String:
+    var cleaned := code.strip_edges()
+    if cleaned.length() != 10 or not cleaned.is_valid_int():
+        return ""
+    var packed := int(cleaned)
+    if packed < 0 or packed > 4294967295:
+        return ""
+    var a := (packed >> 24) & 255
+    var b := (packed >> 16) & 255
+    var c := (packed >> 8) & 255
+    var d := packed & 255
+    return "%d.%d.%d.%d" % [a, b, c, d]
 
 func _start_match() -> void:
     if not world_ready:
