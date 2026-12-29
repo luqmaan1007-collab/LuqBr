@@ -20,6 +20,24 @@ func _run() -> void:
     if footballers.size() != 22:
         _fail("Expected 22 footballers, found %d." % footballers.size())
         return
+    var tactical_ai = load("res://Scripts/FootballTacticalAI.gd").new()
+    for formation in ["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]:
+        if not tactical_ai.set_formation(formation):
+            _fail("Formation was not accepted: " + formation)
+            return
+        var home_target: Vector3 = tactical_ai.get_formation_position(9, true, Vector3.ZERO)
+        var away_target: Vector3 = tactical_ai.get_formation_position(9, false, Vector3.ZERO)
+        if home_target.x >= 0.0 or away_target.x <= 0.0:
+            _fail("Formation did not mirror the two teams correctly: " + formation)
+            return
+    tactical_ai.set_formation("4-3-3")
+    var goalkeeper_count := 0
+    for footballer in footballers:
+        if footballer.get_meta("role", "outfield") == "goalkeeper":
+            goalkeeper_count += 1
+    if goalkeeper_count != 2:
+        _fail("Expected one goalkeeper per team, found %d." % goalkeeper_count)
+        return
     if not is_instance_valid(game.ball):
         _fail("Football rigid body was not created.")
         return
