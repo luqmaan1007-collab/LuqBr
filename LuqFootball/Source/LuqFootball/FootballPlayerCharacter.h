@@ -22,6 +22,12 @@ public:
     UFUNCTION(BlueprintCallable, Category="Football|Controls")
     void ShootBall();
     UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void BeginShootCharge();
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void ReleaseShootCharge();
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
+    void Dribble();
+    UFUNCTION(BlueprintCallable, Category="Football|Controls")
     void Tackle();
     void EnableAIControl();
 
@@ -36,11 +42,16 @@ protected:
     float ShotImpulse = 2200.0f;
     UPROPERTY(EditDefaultsOnly, Category="Football|Ball")
     float BallReach = 190.0f;
+    UPROPERTY(EditDefaultsOnly, Category="Football|Ball")
+    float MaximumChargedShotImpulse = 3400.0f;
+    float ShootChargeStartedAt = -1.0f;
 
     UFUNCTION(Server, Reliable)
     void ServerKickBall(float Impulse, float Lift);
     UFUNCTION(Server, Reliable)
     void ServerTackle();
+    UFUNCTION(Server, Reliable)
+    void ServerDribble();
     class AFootballBall* FindNearbyBall() const;
     void MoveForward(float Value);
     void MoveRight(float Value);
