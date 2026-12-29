@@ -53,18 +53,18 @@ class AiRouter {
     required String ollamaEndpoint,
     String? geminiApiKey,
   }) async {
+    final apiKey = (geminiApiKey ?? '').trim().isNotEmpty ? geminiApiKey!.trim() : _geminiKey;
     final models = await ollamaModels(ollamaEndpoint);
     final local = _choose(models, '$agentName $instructions $prompt');
     final task = '$agentName $instructions $prompt'.toLowerCase();
     final codingTask = task.contains('code') || task.contains('program') || task.contains('debug');
-    if (local.isNotEmpty && (_geminiKey.isEmpty || codingTask)) {
+    if (local.isNotEmpty && (apiKey.isEmpty || codingTask)) {
       try {
         return await _ollama(ollamaEndpoint, local, prompt, agentName, instructions);
       } catch (_) {
-        if (_geminiKey.isEmpty) rethrow;
+        if (apiKey.isEmpty) rethrow;
       }
     }
-    final apiKey = (geminiApiKey ?? '').trim().isNotEmpty ? geminiApiKey!.trim() : _geminiKey;
     if (apiKey.isNotEmpty) {
       try {
         return await _gemini(prompt, agentName, instructions, apiKey);
