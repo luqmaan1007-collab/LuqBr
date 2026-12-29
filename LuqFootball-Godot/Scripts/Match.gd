@@ -27,6 +27,7 @@ var local_player_id := 1
 var ball_action_cooldown := 0.0
 var hud_layer: CanvasLayer
 var menu_layer: CanvasLayer
+var match_camera: Camera3D
 
 func _ready() -> void:
     _build_world()
@@ -55,7 +56,8 @@ func _physics_process(delta: float) -> void:
     else:
         _check_goal()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+    _update_match_camera(delta)
     if is_instance_valid(score_label):
         var total := int(match_time)
         score_label.text = "%d  -  %d     %02d:%02d" % [home_score, away_score, total / 60, total % 60]
@@ -63,35 +65,47 @@ func _process(_delta: float) -> void:
 func _build_world() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-52, -28, 0)
-    sun.light_energy = 1.25
+    sun.light_energy = 1.55
+    sun.shadow_enabled = true
+    sun.directional_shadow_max_distance = 120.0
     add_child(sun)
 
-    var camera := Camera3D.new()
-    camera.position = Vector3(0, 68, -82)
-    camera.current = true
-    camera.fov = 52
-    add_child(camera)
-    camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+    match_camera = Camera3D.new()
+    match_camera.position = Vector3(-15, 11, 19)
+    match_camera.current = true
+    match_camera.fov = 64
+    match_camera.near = 0.08
+    match_camera.far = 220.0
+    add_child(match_camera)
+    match_camera.look_at(Vector3(0, 1, 0), Vector3.UP)
 
     var world_environment := WorldEnvironment.new()
     var environment := Environment.new()
-    environment.background_mode = Environment.BG_COLOR
-    environment.background_color = Color(0.035, 0.075, 0.11)
-    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.72, 0.78, 0.9)
-    environment.ambient_light_energy = 0.7
+    environment.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color(0.12, 0.25, 0.42)
+    sky_material.sky_horizon_color = Color(0.62, 0.72, 0.82)
+    sky_material.ground_bottom_color = Color(0.08, 0.11, 0.08)
+    sky_material.ground_horizon_color = Color(0.32, 0.39, 0.3)
+    sky.sky_material = sky_material
+    environment.sky = sky
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+    environment.ambient_light_energy = 0.72
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    environment.fog_enabled = true
+    environment.fog_light_color = Color(0.55, 0.66, 0.72)
+    environment.fog_density = 0.0015
     world_environment.environment = environment
     add_child(world_environment)
 
-    _make_box("Pitch", Vector3(0, -0.3, 0), Vector3(FIELD_LENGTH, 0.6, FIELD_WIDTH), Color(0.07, 0.34, 0.13))
+    _make_box("Pitch", Vector3(0, -0.3, 0), Vector3(FIELD_LENGTH, 0.6, FIELD_WIDTH), Color(0.045, 0.24, 0.075))
     for stripe in range(8):
         var z := -FIELD_WIDTH / 2.0 + (stripe + 0.5) * FIELD_WIDTH / 8.0
         if stripe % 2 == 0:
             _make_box("GrassStripe", Vector3(0, 0.012, z), Vector3(FIELD_LENGTH, 0.025, FIELD_WIDTH / 8.0), Color(0.09, 0.40, 0.16))
-    _make_box("HalfwayLine", Vector3(0, 0.025, 0), Vector3(0.12, 0.035, FIELD_WIDTH), Color.WHITE)
-    _make_cylinder("CenterCircle", Vector3(0, 0.035, 0), 9.15, 0.035, Color.WHITE)
-    _make_box("NorthStand", Vector3(0, 4, 37), Vector3(112, 8, 3), Color(0.12, 0.15, 0.2))
-    _make_box("SouthStand", Vector3(0, 4, -37), Vector3(112, 8, 3), Color(0.12, 0.15, 0.2))
+    _build_pitch_markings()
+    _build_stadium()
     _make_goal(-1)
     _make_goal(1)
 
@@ -122,6 +136,96 @@ func _build_world() -> void:
     ball_shape.shape = sphere_shape
     ball.add_child(ball_shape)
     add_child(ball)
+
+
+func _update_match_camera(delta: float) -> void:
+    if not is_instance_valid(match_camera):
+        return
+    var target := Vector3(0, 0.8, 0)
+    var desired := Vector3(-15.0, 10.5, 18.0)
+    if match_running and is_instance_valid(player):
+        var behind := player.global_transform.basis.z.normalized()
+        desired = player.global_position + behind * 8.8 + Vector3.UP * 5.0
+        target = player.global_position + Vector3.UP * 1.05
+    var blend := 1.0 - exp(-5.5 * delta)
+    match_camera.global_position = match_camera.global_position.lerp(desired, blend)
+    match_camera.look_at(target, Vector3.UP)
+
+func _build_pitch_markings() -> void:
+    var white := Color(0.91, 0.94, 0.88)
+    _line("TouchlineNorth", Vector3(0, 0.035, -FIELD_WIDTH / 2.0), Vector3(FIELD_LENGTH, 0.035, 0.12), white)
+    _line("TouchlineSouth", Vector3(0, 0.035, FIELD_WIDTH / 2.0), Vector3(FIELD_LENGTH, 0.035, 0.12), white)
+    _line("GoalLineWest", Vector3(-FIELD_LENGTH / 2.0, 0.035, 0), Vector3(0.12, 0.035, FIELD_WIDTH), white)
+    _line("GoalLineEast", Vector3(FIELD_LENGTH / 2.0, 0.035, 0), Vector3(0.12, 0.035, FIELD_WIDTH), white)
+    _line("HalfwayLine", Vector3(0, 0.04, 0), Vector3(0.12, 0.04, FIELD_WIDTH), white)
+    _circle_lines("CenterCircle", Vector3(0, 0.045, 0), 9.15, 64, white, 0.11)
+    _circle_lines("CenterSpotRing", Vector3(0, 0.05, 0), 0.22, 20, white, 0.08)
+    for side in [-1.0, 1.0]:
+        var penalty_x := side * (FIELD_LENGTH / 2.0 - 16.5)
+        var six_x := side * (FIELD_LENGTH / 2.0 - 5.5)
+        _line("PenaltyBoxSideA", Vector3(penalty_x, 0.04, -20.16), Vector3(0.11, 0.04, 27.5), white)
+        _line("PenaltyBoxSideB", Vector3(penalty_x, 0.04, 20.16), Vector3(0.11, 0.04, 27.5), white)
+        _line("PenaltyBoxFront", Vector3(side * (FIELD_LENGTH / 2.0 - 16.5), 0.04, 0), Vector3(0.11, 0.04, 40.32), white)
+        _line("GoalAreaSideA", Vector3(six_x, 0.045, -9.16), Vector3(0.1, 0.045, 18.32), white)
+        _line("GoalAreaSideB", Vector3(six_x, 0.045, 9.16), Vector3(0.1, 0.045, 18.32), white)
+        _line("GoalAreaFront", Vector3(side * (FIELD_LENGTH / 2.0 - 5.5), 0.045, 0), Vector3(0.1, 0.045, 18.32), white)
+        _circle_lines("PenaltySpot", Vector3(side * (FIELD_LENGTH / 2.0 - 11.0), 0.05, 0), 0.18, 16, white, 0.08)
+        _circle_arc("PenaltyArc", Vector3(side * (FIELD_LENGTH / 2.0 - 11.0), 0.05, 0), 9.15, 24, white, 0.1, -0.82, 0.82)
+    for corner_x in [-FIELD_LENGTH / 2.0, FIELD_LENGTH / 2.0]:
+        for corner_z in [-FIELD_WIDTH / 2.0, FIELD_WIDTH / 2.0]:
+            _circle_arc("CornerArc", Vector3(corner_x, 0.05, corner_z), 1.0, 12, white, 0.08, 0.0, PI / 2.0)
+
+func _line(label: String, center: Vector3, size: Vector3, color: Color) -> void:
+    var mesh := MeshInstance3D.new()
+    mesh.name = label
+    var box := BoxMesh.new()
+    box.size = size
+    mesh.mesh = box
+    mesh.position = center
+    mesh.material_override = _material(color)
+    add_child(mesh)
+
+func _circle_lines(label: String, center: Vector3, radius: float, segments: int, color: Color, width: float) -> void:
+    _circle_arc(label, center, radius, segments, color, width, 0.0, TAU)
+
+func _circle_arc(label: String, center: Vector3, radius: float, segments: int, color: Color, width: float, start_angle: float, end_angle: float) -> void:
+    for i in range(maxi(2, segments)):
+        var a0 := start_angle + (end_angle - start_angle) * float(i) / float(segments)
+        var a1 := start_angle + (end_angle - start_angle) * float(i + 1) / float(segments)
+        var p0 := Vector3(center.x + cos(a0) * radius, center.y, center.z + sin(a0) * radius)
+        var p1 := Vector3(center.x + cos(a1) * radius, center.y, center.z + sin(a1) * radius)
+        var segment := MeshInstance3D.new()
+        segment.name = label
+        var box := BoxMesh.new()
+        box.size = Vector3(p0.distance_to(p1) + width, width, width)
+        segment.mesh = box
+        segment.position = (p0 + p1) * 0.5
+        segment.rotation.y = -atan2(p1.z - p0.z, p1.x - p0.x)
+        segment.material_override = _material(color)
+        add_child(segment)
+
+func _build_stadium() -> void:
+    var concrete := Color(0.075, 0.095, 0.12)
+    var seat_a := Color(0.08, 0.18, 0.28)
+    var seat_b := Color(0.12, 0.24, 0.34)
+    for side in [-1.0, 1.0]:
+        _make_box("LowerStand", Vector3(0, 3.2, side * 39.5), Vector3(116, 6.4, 5), concrete)
+        for row in range(9):
+            _make_box("StadiumSeatTier", Vector3(0, 1.2 + row * 0.48, side * (37.2 + row * 0.72)), Vector3(112, 0.42, 0.62), seat_a if row % 2 == 0 else seat_b)
+        _make_box("UpperStandRoof", Vector3(0, 9.4, side * 46.5), Vector3(118, 0.7, 7.5), Color(0.055, 0.07, 0.09))
+        for x in [-48.0, 48.0]:
+            _make_box("RoofSupport", Vector3(x, 6.2, side * 43.5), Vector3(0.55, 12.4, 0.55), Color(0.18, 0.2, 0.22))
+        for x in range(-5, 6):
+            var floodlight := OmniLight3D.new()
+            floodlight.position = Vector3(float(x) * 9.0, 10.0, side * 42.0)
+            floodlight.light_color = Color(0.78, 0.86, 1.0)
+            floodlight.light_energy = 1.2
+            floodlight.omni_range = 22.0
+            add_child(floodlight)
+    for end in [-1.0, 1.0]:
+        _make_box("EndStand", Vector3(end * 55.5, 4.2, 0), Vector3(5, 8.4, 78), concrete)
+        for row in range(8):
+            _make_box("EndSeatTier", Vector3(end * (53.2 + row * 0.5), 1.0 + row * 0.72, 0), Vector3(0.55, 0.42, 74), seat_b if row % 2 == 0 else seat_a)
 
 func _make_player(label: String, pos: Vector3, color: Color, controllable := true) -> CharacterBody3D:
     var body := CharacterBody3D.new()
