@@ -31,19 +31,19 @@ jobs:
           AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
           echo "Available storage: ${AVAILABLE_MB} MB"
           if (( AVAILABLE_MB < 220000 )); then
-            echo "::error::Unreal Engine 5.9 source setup and Android packaging need a Linux runner with about 220 GB free. Configure the repository Actions variable UE_LINUX_RUNNER with the label of an available GitHub-hosted 8-core/300-GB Linux larger runner. The default ubuntu-latest runner is too small."
+            echo "::error::Unreal Engine 5.7 source setup and Android packaging need a Linux runner with about 220 GB free. Configure the repository Actions variable UE_LINUX_RUNNER with the label of an available GitHub-hosted 8-core/300-GB Linux larger runner. The default ubuntu-latest runner is too small."
             exit 1
           fi
 
-      - name: Download public Unreal Engine 5.9 source
+      - name: Download public Unreal Engine 5.7 source
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$UE_ROOT"
           curl --fail --location --retry 5 --retry-delay 3 \
-            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/5.9 \
-            -o "$RUNNER_TEMP/unreal-engine-5.9.tar.gz"
-          tar -xzf "$RUNNER_TEMP/unreal-engine-5.9.tar.gz" --strip-components=1 -C "$UE_ROOT"
+            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/5.7 \
+            -o "$RUNNER_TEMP/unreal-engine-5.7.tar.gz"
+          tar -xzf "$RUNNER_TEMP/unreal-engine-5.7.tar.gz" --strip-components=1 -C "$UE_ROOT"
           test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
 
       - name: Download Unreal Engine dependencies
