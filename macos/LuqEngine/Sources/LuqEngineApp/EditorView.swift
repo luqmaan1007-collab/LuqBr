@@ -1,71 +1,610 @@
-import SwiftUI
+import AppKit
 import MetalKit
+import SwiftUI
 
 struct EditorView: View {
-    @State private var selected = "Cloth"
+    @StateObject private var model = EditorModel()
+    @State private var newName = "MyGame"
+    @State private var newProjectSheet = false
+    @State private var exportSheet = false
+    @State private var mcpSheet = false
     @State private var showInspector = true
+    @State private var showConsole = true
+    @State private var tab = "Viewport"
+    @State private var sidebar = "Scene"
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "cube.transparent").font(.title2).foregroundStyle(.cyan)
-                Text("LuqEngine").font(.headline)
-                Text("EARLY ACCESS").font(.caption2).padding(.horizontal, 7).padding(.vertical, 4)
-                    .background(.cyan.opacity(0.14), in: Capsule()).foregroundStyle(.cyan)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("LuqEngine").font(.headline)
+                    Text(model.projectName).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+                Divider().frame(height: 26)
+                Button("New", systemImage: "plus") { newProjectSheet = true }
+                Button("Open", systemImage: "folder") { model.openProject() }
+                Button("Save", systemImage: "square.and.arrow.down") { model.save() }.disabled(model.selectedFile == nil)
+                Divider().frame(height: 26)
+                Button(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") { model.playing.toggle() }
+                Button("Build", systemImage: "hammer") { model.build() }.disabled(model.busy)
+                Button("Export", systemImage: "shippingbox") { exportSheet = true }.tint(.cyan)
                 Spacer()
+                Button("AI / MCP", systemImage: "sparkles") { mcpSheet = true }.tint(.purple)
+                Button { showConsole.toggle() } label: { Image(systemName: "terminal") }
                 Button { showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
-                    .buttonStyle(.borderless)
+                if model.busy { ProgressView().controlSize(.small) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 11)
+            .buttonStyle(.borderless).padding(12).background(.bar)
             Divider()
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("SCENE").font(.caption.bold()).foregroundStyle(.secondary)
-                    Label("Main Scene", systemImage: "square.3.layers.3d")
-                    Label("Directional Light", systemImage: "sun.max")
-                    Label("Demo Cube", systemImage: "cube")
-                    Button { selected = "Cloth" } label: {
-                        Label("Cloth Simulation", systemImage: "wind")
-                    }.buttonStyle(.plain)
-                    Spacer()
-                    Text("ASSETS").font(.caption.bold()).foregroundStyle(.secondary)
-                    Label("Materials", systemImage: "circle.lefthalf.filled")
-                    Label("Meshes", systemImage: "triangle")
-                }
-                .padding(14).frame(width: 190, alignment: .leading)
-                Divider()
                 VStack(spacing: 0) {
                     HStack {
-                        Text("Viewport").font(.caption.bold())
+                        sidebarButton("Scene")
+                        sidebarButton("Files")
+                        sidebarButton("Assets")
+                    }.padding(7)
+                    Divider()
+                    if sidebar == "Scene" { scenePanel }
+                    else if sidebar == "Files" { filePanel }
+                    else { assetPanel }
+                }
+                .frame(width: 220)
+                Divider()
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        tabButton("Viewport")
+                        tabButton("Code")
+                        tabButton("Game Design")
                         Spacer()
-                        Text("Metal • Real-time").font(.caption2).foregroundStyle(.secondary)
-                    }.padding(10)
-                    MetalViewport().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    HStack {
-                        Label("Perspective", systemImage: "view.3d")
-                        Spacer()
-                        Text("60 FPS target").foregroundStyle(.secondary)
-                    }.font(.caption2).padding(9)
+                        Text(model.selectedFile ?? "Main Scene").font(.caption2).foregroundStyle(.secondary).padding(.trailing, 12)
+                    }.background(.quaternary.opacity(0.35))
+                    Divider()
+                    if tab == "Viewport" {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Label("SCENE VIEW", systemImage: "view.3d").font(.caption.bold()).foregroundStyle(.secondary)
+                                Spacer()
+                                Text("METAL • PBR PREVIEW").font(.caption2).foregroundStyle(.secondary)
+                            }.padding(9)
+                            MetalViewport()
+                            HStack {
+                                Label("Perspective", systemImage: "camera").foregroundStyle(.secondary)
+                                Spacer()
+                                Text("GPU viewport preview").foregroundStyle(.secondary)
+                            }.font(.caption2).padding(8).background(.quaternary.opacity(0.35))
+                        }
+                    } else if tab == "Code" {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text(model.selectedFile ?? "Select a file").font(.caption)
+                                Spacer()
+                                Button("Save") { model.save() }.disabled(model.selectedFile == nil)
+                            }.padding(8)
+                            Divider()
+                            TextEditor(text: $model.editorText).font(.system(size: 12, design: .monospaced))
+                                .scrollContentBackground(.hidden).padding(6)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("GAME DESIGN").font(.headline)
+                            Text("Describe the core loop, player abilities, levels, enemies, progression, UI, audio and platforms. Your MCP-connected AI can turn this brief into game systems.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            TextEditor(text: $model.gameBrief).font(.system(size: 12))
+                            Button("Save game design") { model.saveBrief() }.buttonStyle(.borderedProminent)
+                            Spacer()
+                        }.padding(14)
+                    }
                 }
                 if showInspector {
                     Divider()
                     VStack(alignment: .leading, spacing: 12) {
                         Text("INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
-                        Text(selected).font(.headline)
-                        Text("Rendering").font(.subheadline.bold())
+                        TextField("Object name", text: $model.selectedObject).font(.headline)
+                        Divider()
+                        Text("TRANSFORM").font(.caption.bold()).foregroundStyle(.secondary)
+                        ForEach(["Position","Rotation","Scale"], id: \.self) { item in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(item).font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    ForEach(["X","Y","Z"], id: \.self) { axis in
+                                        TextField(axis, text: .constant(item == "Scale" ? "1.0" : "0.0"))
+                                            .textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
+                                    }
+                                }
+                            }
+                        }
+                        Divider()
+                        Text("PBR MATERIAL").font(.caption.bold()).foregroundStyle(.secondary)
+                        HStack { Text("Metallic"); Spacer(); Text(model.metallic.formatted(.number.precision(.fractionLength(2)))).foregroundStyle(.secondary) }
+                        Slider(value: $model.metallic, in: 0...1)
+                        HStack { Text("Roughness"); Spacer(); Text(model.roughness.formatted(.number.precision(.fractionLength(2)))).foregroundStyle(.secondary) }
+                        Slider(value: $model.roughness, in: 0...1)
                         Toggle("Cast shadows", isOn: .constant(true))
                         Toggle("Receive shadows", isOn: .constant(true))
-                        Divider()
-                        Text("Cloth preview").font(.subheadline.bold())
-                        Text("Procedural folds and wrinkle-ready material controls are part of the cloth pipeline. Full collision-grade simulation is an evolving module.")
-                            .font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                    }.padding(14).frame(width: 230, alignment: .leading)
+                        Text("Scene property serialization is still being developed.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }.padding(12).frame(width: 245)
                 }
             }
+            Divider()
+            if showConsole {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("OUTPUT").font(.caption.bold()).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { model.output = "Output cleared." } label: { Image(systemName: "trash") }.buttonStyle(.plain)
+                        Button { showConsole = false } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                    }.padding(7)
+                    Divider()
+                    ScrollView {
+                        Text(model.output).font(.system(size: 10, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(8)
+                    }.frame(height: 105)
+                }.background(.quaternary.opacity(0.2))
+            }
+            HStack {
+                Circle().fill(model.busy ? .orange : .green).frame(width: 6, height: 6)
+                Text(model.status).font(.caption2)
+                Spacer()
+                Text(model.projectURL.path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }.padding(.horizontal, 10).padding(.vertical, 5).background(.bar)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(minWidth: 1120, minHeight: 720)
         .preferredColorScheme(.dark)
+        .alert("Create game project", isPresented: $newProjectSheet) {
+            TextField("Project name", text: $newName)
+            Button("Create") { model.createProject(named: newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Choose a destination folder for your new game.") }
+        .sheet(isPresented: $exportSheet) { exportPanel }
+        .sheet(isPresented: $mcpSheet) { mcpPanel }
+    }
+
+    private func sidebarButton(_ title: String) -> some View {
+        Button(title) { sidebar = title }
+            .font(.caption).frame(maxWidth: .infinity).padding(7)
+            .background(sidebar == title ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .buttonStyle(.plain)
+    }
+
+    private func tabButton(_ title: String) -> some View {
+        Button(title) { tab = title }.font(.caption)
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(tab == title ? Color.accentColor.opacity(0.16) : .clear)
+            .buttonStyle(.plain)
+    }
+
+    private var scenePanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("HIERARCHY").font(.caption.bold()).foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    Button("3D Mesh") { model.addObject("mesh") }
+                    Button("Camera") { model.addObject("camera") }
+                    Button("Light") { model.addObject("directional_light") }
+                    Button("Character") { model.addObject("character") }
+                    Button("Physics Body") { model.addObject("rigid_body") }
+                } label: { Image(systemName: "plus.circle") }
+            }.padding(.horizontal, 10).padding(.top, 12)
+            ForEach(["Main Camera","Sun","Ground","Player","First Objective"], id: \.self) { name in
+                Button {
+                    model.selectedObject = name
+                    tab = "Viewport"
+                } label: {
+                    Label(name, systemImage: name == "Player" ? "figure.run" : name == "Sun" ? "sun.max" : name == "Main Camera" ? "camera" : "cube")
+                        .font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(6).background(model.selectedObject == name ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                }.buttonStyle(.plain)
+            }
+            Divider().padding(.vertical, 4)
+            Button("New Scene", systemImage: "plus.rectangle") { model.createScene() }
+            Button("Import Assets…", systemImage: "square.and.arrow.down") { model.importAssets() }
+            Spacer()
+        }.padding(10)
+    }
+
+    private var filePanel: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("PROJECT FILES").font(.caption.bold()).foregroundStyle(.secondary)
+                Spacer()
+                Button { model.createScript() } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
+            }
+            ScrollView {
+                ForEach(model.files, id: \.self) { path in
+                    Button { model.openFile(path); tab = "Code" } label: {
+                        Label(path, systemImage: icon(for: path)).font(.system(size: 10))
+                            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(5).background(model.selectedFile == path ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                    }.buttonStyle(.plain)
+                }
+            }
+            Button("Refresh", systemImage: "arrow.clockwise") { model.refreshFiles() }
+        }.padding(10)
+    }
+
+    private var assetPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("ASSET LIBRARY").font(.caption.bold()).foregroundStyle(.secondary)
+                Spacer()
+                Button { model.importAssets() } label: { Image(systemName: "plus") }.buttonStyle(.plain)
+            }
+            ForEach(model.files.filter { $0.hasPrefix("Assets/") }, id: \.self) { path in
+                Label(URL(fileURLWithPath: path).lastPathComponent, systemImage: icon(for: path)).font(.system(size: 10))
+            }
+            Spacer()
+            Button("Import Models / Textures") { model.importAssets() }.buttonStyle(.bordered)
+        }.padding(10)
+    }
+
+    private func icon(for path: String) -> String {
+        switch URL(fileURLWithPath: path).pathExtension.lowercased() {
+        case "luqscene": return "square.3.layers.3d"
+        case "swift","cpp","h","hpp","gd","lua": return "chevron.left.forwardslash.chevron.right"
+        case "glb","gltf","obj","fbx": return "cube"
+        case "png","jpg","jpeg","webp": return "photo"
+        case "wav","ogg","mp3": return "waveform"
+        default: return "doc.text"
+        }
+    }
+
+    private var exportPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Build & Export", systemImage: "shippingbox.fill").font(.title2.bold())
+            Text("Choose a platform and output folder. Export tasks run in the background and report progress in Output.")
+                .font(.caption).foregroundStyle(.secondary)
+            Picker("Platform", selection: $model.exportTarget) {
+                ForEach(EngineExport.allCases) { item in Text(item.title).tag(item) }
+            }.pickerStyle(.segmented)
+            Text(model.exportTarget.description).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Cancel") { exportSheet = false }
+                Spacer()
+                Button("Choose Output & Export") {
+                    exportSheet = false
+                    model.chooseExportFolder()
+                }.buttonStyle(.borderedProminent).disabled(model.busy)
+            }
+        }.padding(20).frame(width: 470)
+    }
+
+    private var mcpPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("AI Game Developer", systemImage: "sparkles").font(.title2.bold())
+            Text("Connect ChatGPT or Claude through LuqEngine MCP. The connected assistant can inspect your project, create scenes, write and patch scripts, scaffold game systems and run supported builds.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Current workspace").font(.caption.bold())
+            Text(model.projectURL.path).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+            Text("MCP configuration").font(.caption.bold())
+            Text(model.mcpConfig()).font(.system(size: 10, design: .monospaced))
+                .textSelection(.enabled).padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+            HStack {
+                Button("Copy MCP Config") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(model.mcpConfig(), forType: .string)
+                    model.log("Copied MCP configuration.")
+                }.buttonStyle(.borderedProminent)
+                Button("Open Setup Guides") { NSWorkspace.shared.open(model.engineRoot.appendingPathComponent("Integrations")) }
+                Spacer()
+                Button("Done") { mcpSheet = false }
+            }
+        }.padding(20).frame(width: 550)
+    }
+}
+
+enum EngineExport: String, CaseIterable, Identifiable {
+    case dmg, apk, ipa, exe
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .dmg: return "macOS DMG"
+        case .apk: return "Android APK"
+        case .ipa: return "iOS IPA"
+        case .exe: return "Windows EXE"
+        }
+    }
+    var description: String {
+        switch self {
+        case .dmg: return "Package the installed LuqEngine macOS application."
+        case .apk: return "Build a Gradle Android project with its Android application target."
+        case .ipa: return "Archive an Xcode iOS project. Apple signing and provisioning are required."
+        case .exe: return "Build a CMake project using a Windows-capable toolchain."
+        }
+    }
+}
+
+@MainActor
+final class EditorModel: ObservableObject {
+    @Published var projectURL: URL
+    @Published var projectName = "StarterGame"
+    @Published var files: [String] = []
+    @Published var selectedFile: String?
+    @Published var editorText = ""
+    @Published var gameBrief = ""
+    @Published var output = "LuqEngine ready. Create or open a project."
+    @Published var status = "Ready"
+    @Published var busy = false
+    @Published var playing = false
+    @Published var selectedObject = "Player"
+    @Published var metallic = 0.15
+    @Published var roughness = 0.42
+    @Published var exportTarget: EngineExport = .dmg
+
+    private let fm = FileManager.default
+
+    init() {
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("LuqEngine/Projects/StarterGame", isDirectory: true)
+        projectURL = base
+        do {
+            try makeStarter(at: base, name: "StarterGame")
+            refreshFiles()
+            openFile("Scenes/Main.luqscene")
+        } catch { log(error.localizedDescription) }
+    }
+
+    var engineRoot: URL {
+        if let root = ProcessInfo.processInfo.environment["LUQENGINE_ROOT"] { return URL(fileURLWithPath: root) }
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("Engine"),
+           fm.fileExists(atPath: bundled.appendingPathComponent("scripts/export.sh").path) { return bundled }
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    func makeStarter(at url: URL, name: String) throws {
+        if fm.fileExists(atPath: url.appendingPathComponent("\(name).luqproject").path) { return }
+        for folder in ["Scenes","Scripts","Assets/Imported","Materials","Build"] {
+            try fm.createDirectory(at: url.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let manifest: [String: Any] = ["format":"luqproject","version":1,"name":name,"engine":"LuqEngine",
+            "rendering":["pipeline":"pbr","toneMapping":"aces","shadows":true],
+            "gameplay":["entryScene":"Scenes/Main.luqscene","fixedUpdateHz":60]]
+        let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Main","objects":[
+            ["id":"camera","name":"Main Camera","type":"camera","position":[0,2.2,6]],
+            ["id":"sun","name":"Sun","type":"directional_light","intensity":4.0,"shadows":true],
+            ["id":"ground","name":"Ground","type":"mesh","mesh":"builtin:plane"],
+            ["id":"player","name":"Player","type":"character","controller":"Scripts/PlayerController.cpp","position":[0,1,0]],
+            ["id":"objective","name":"First Objective","type":"trigger","position":[0,0.5,-5]]]]
+        try writeJSON(manifest, url.appendingPathComponent("\(name).luqproject"))
+        try writeJSON(scene, url.appendingPathComponent("Scenes/Main.luqscene"))
+        let cpp = "#include <algorithm>\nnamespace game {\nstruct PlayerInput { float x; float z; bool jump; };\nstruct PlayerState { float x=0,y=0,z=0,vy=0; bool grounded=true; };\nvoid update(PlayerState& p,const PlayerInput& i,float dt){p.x+=i.x*4.5f*dt;p.z+=i.z*4.5f*dt;if(i.jump&&p.grounded){p.vy=5;p.grounded=false;}p.vy-=9.81f*dt;p.y+=p.vy*dt;if(p.y<0){p.y=0;p.vy=0;p.grounded=true;}}\n}\n"
+        try cpp.write(to: url.appendingPathComponent("Scripts/PlayerController.cpp"), atomically: true, encoding: .utf8)
+        try "# \(name)\n\nLuqEngine game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try "# Asset licences\n\nRecord source, author and licence for imported assets.\n".write(to: url.appendingPathComponent("ASSET_LICENSES.md"), atomically: true, encoding: .utf8)
+        try "# Game design\n\n## Core loop\n\n## Controls\n\n## Levels\n\n## Enemies\n\n## Progression\n\n## UI and audio\n".write(to: url.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
+    }
+
+    func writeJSON(_ value: [String: Any], _ url: URL) throws {
+        let data = try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted,.sortedKeys])
+        try data.write(to: url, options: .atomic)
+    }
+
+    func createProject(named name: String) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a location for the new game"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let clean = String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" }).trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
+        let folder = parent.appendingPathComponent(clean.isEmpty ? "NewGame" : clean)
+        do {
+            try makeStarter(at: folder, name: clean.isEmpty ? "NewGame" : clean)
+            projectURL = folder
+            projectName = folder.lastPathComponent
+            refreshFiles()
+            openFile("Scenes/Main.luqscene")
+            log("Created game project at " + folder.path)
+        } catch { log("Project creation failed: " + error.localizedDescription) }
+    }
+
+    func openProject() {
+        let panel = NSOpenPanel()
+        panel.title = "Open LuqEngine project"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        guard let entries = try? fm.contentsOfDirectory(atPath: folder.path),
+              entries.contains(where: { $0.hasSuffix(".luqproject") }) else {
+            log("The selected folder does not contain a .luqproject file.")
+            return
+        }
+        projectURL = folder
+        projectName = folder.lastPathComponent
+        refreshFiles()
+        selectedFile = nil
+        editorText = ""
+        status = "Opened " + projectName
+        log("Opened " + folder.path)
+    }
+
+    func refreshFiles() {
+        var list: [String] = []
+        if let e = fm.enumerator(at: projectURL, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles,.skipsPackageDescendants]) {
+            for case let file as URL in e {
+                if [".git",".build","node_modules","DerivedData"].contains(file.lastPathComponent) { e.skipDescendants(); continue }
+                if (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    list.append(String(file.path.dropFirst(projectURL.path.count + 1)))
+                }
+                if list.count >= 1000 { break }
+            }
+        }
+        files = list.sorted()
+    }
+
+    func openFile(_ path: String) {
+        let url = projectURL.appendingPathComponent(path).standardizedFileURL
+        guard url.path.hasPrefix(projectURL.path + "/"),
+              let data = try? Data(contentsOf: url), data.count <= 2_000_000,
+              let text = String(data: data, encoding: .utf8) else {
+            log("Cannot open this file as UTF-8 text: " + path)
+            return
+        }
+        selectedFile = path
+        editorText = text
+        status = "Editing " + path
+    }
+
+    func save() {
+        guard let path = selectedFile else { return }
+        let url = projectURL.appendingPathComponent(path).standardizedFileURL
+        guard url.path.hasPrefix(projectURL.path + "/") else { return }
+        do {
+            try editorText.write(to: url, atomically: true, encoding: .utf8)
+            status = "Saved"
+            log("Saved " + path)
+            refreshFiles()
+        } catch { log("Save failed: " + error.localizedDescription) }
+    }
+
+    func createScript() {
+        let path = "Scripts/NewScript.swift"
+        let url = projectURL.appendingPathComponent(path)
+        if !fm.fileExists(atPath: url.path) {
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? "import Foundation\n\nstruct NewScript {\n    func update(deltaTime: Double) {\n    }\n}\n".write(to: url, atomically: true, encoding: .utf8)
+        }
+        refreshFiles()
+        openFile(path)
+    }
+
+    func createScene() {
+        let path = "Scenes/Level" + String(files.filter { $0.hasPrefix("Scenes/") }.count) + ".luqscene"
+        let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Level",
+            "objects":[["id":UUID().uuidString,"name":"Main Camera","type":"camera"],
+                      ["id":UUID().uuidString,"name":"Sun","type":"directional_light"],
+                      ["id":UUID().uuidString,"name":"Ground","type":"mesh","mesh":"builtin:plane"]]]
+        do {
+            try writeJSON(scene, projectURL.appendingPathComponent(path))
+            refreshFiles()
+            openFile(path)
+            log("Created " + path)
+        } catch { log(error.localizedDescription) }
+    }
+
+    func addObject(_ type: String) {
+        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        do {
+            let data = try Data(contentsOf: url)
+            guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            var objects = scene["objects"] as? [[String: Any]] ?? []
+            let name = type.capitalized + " " + String(objects.count + 1)
+            objects.append(["id":UUID().uuidString,"name":name,"type":type,"position":[0,1,0]])
+            scene["objects"] = objects
+            try writeJSON(scene, url)
+            refreshFiles()
+            openFile("Scenes/Main.luqscene")
+            selectedObject = name
+            log("Added " + name)
+        } catch { log(error.localizedDescription) }
+    }
+
+    func importAssets() {
+        let panel = NSOpenPanel()
+        panel.title = "Import game assets"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        let destination = projectURL.appendingPathComponent("Assets/Imported")
+        do {
+            try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+            for source in panel.urls {
+                var target = destination.appendingPathComponent(source.lastPathComponent)
+                if fm.fileExists(atPath: target.path) { target = destination.appendingPathComponent(UUID().uuidString + "-" + source.lastPathComponent) }
+                try fm.copyItem(at: source, to: target)
+                log("Imported " + source.lastPathComponent)
+            }
+            refreshFiles()
+        } catch { log(error.localizedDescription) }
+    }
+
+    func saveBrief() {
+        do {
+            try gameBrief.write(to: projectURL.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
+            refreshFiles()
+            log("Saved GAME_DESIGN.md")
+        } catch { log(error.localizedDescription) }
+    }
+
+    func build() {
+        if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
+            run(["cmake","-S",".","-B",".luqbuild","-DCMAKE_BUILD_TYPE=Debug"])
+        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
+            run(["swift","build","-c","debug"])
+        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("gradlew").path) {
+            run(["./gradlew","assembleDebug"])
+        } else {
+            log("No build configuration found. Ask your MCP-connected AI to add a CMake, Swift Package or Gradle build target.")
+            status = "Build configuration needed"
+        }
+    }
+
+    func chooseExportFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose export destination"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        let script = engineRoot.appendingPathComponent("scripts/export.sh")
+        guard fm.fileExists(atPath: script.path) else {
+            log("Export script missing: " + script.path)
+            return
+        }
+        var args = [script.path,exportTarget.rawValue]
+        if exportTarget == .dmg { args.append("") } else { args.append(projectURL.path) }
+        args.append(destination.path)
+        run(args, directory: engineRoot, extraEnvironment: ["LUQENGINE_APP_PATH":Bundle.main.bundleURL.path])
+    }
+
+    func run(_ arguments: [String], directory: URL? = nil, extraEnvironment: [String:String] = [:]) {
+        guard !busy else { return }
+        busy = true
+        status = "Running build task…"
+        log("$ " + arguments.joined(separator: " "))
+        let folder = directory ?? projectURL
+        let task = Task.detached(priority: .userInitiated) { () -> (Int32,String) in
+            let process = Process()
+            let pipe = Pipe()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = arguments
+            process.currentDirectoryURL = folder
+            process.standardOutput = pipe
+            process.standardError = pipe
+            var env = ProcessInfo.processInfo.environment
+            for (key,value) in extraEnvironment { env[key] = value }
+            process.environment = env
+            do {
+                try process.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                return (process.terminationStatus,String(data:data,encoding:.utf8) ?? "Output encoding error")
+            } catch { return (-1,error.localizedDescription) }
+        }
+        Task {
+            let result = await task.value
+            busy = false
+            status = result.0 == 0 ? "Task completed" : "Task failed"
+            log(result.1)
+            log(result.0 == 0 ? "Finished successfully." : "Process exited with code " + String(result.0))
+        }
+    }
+
+    func mcpConfig() -> String {
+        let binary = engineRoot.appendingPathComponent("bin/luqengine-mcp")
+        let fallback = engineRoot.appendingPathComponent(".build/release/luqengine-mcp")
+        let executable = fm.isExecutableFile(atPath: binary.path) ? binary.path : fallback.path
+        return "{\"mcpServers\":{\"luqengine\":{\"command\":\"" + executable + "\",\"args\":[],\"env\":{\"LUQENGINE_WORKSPACE\":\"" + projectURL.path + "\"}}}}"
+    }
+
+    func log(_ text: String) {
+        output += "\n" + text
+        if output.count > 24000 { output = String(output.suffix(18000)) }
     }
 }
 
