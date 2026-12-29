@@ -83,8 +83,7 @@ func _leg_pivot(label: String, pos: Vector3, shorts: StandardMaterial3D, socks: 
     _sphere("Knee", Vector3(0, -0.47, 0), Vector3(0.12, 0.12, 0.12), shorts, pivot)
     var shin := _capsule("Sock", 0.105, 0.5, socks, Vector3(0, -0.72, 0))
     pivot.add_child(shin)
-    var boot := _box("Boot", Vector3(0, -0.99, 0.095), Vector3(0.19, 0.13, 0.36), boots)
-    pivot.add_child(boot)
+    _box("Boot", Vector3(0, -0.99, 0.095), Vector3(0.19, 0.13, 0.36), boots, pivot)
     for i in range(3):
         _sphere("Stud", Vector3(-0.055 + i * 0.055, -1.06, 0.18), Vector3(0.022, 0.018, 0.022), _mat(Color(0.6, 0.62, 0.65)), pivot)
     return pivot
