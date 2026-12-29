@@ -19,11 +19,12 @@ AFootballArena::AFootballArena()
     }
     if (CubeMesh.Succeeded())
     {
-        const auto Add = [this, CubeMesh](const FString& Name, FVector Location, FVector Scale)
+        UStaticMesh* CubeAsset = CubeMesh.Object;
+        const auto Add = [this, CubeAsset](const FString& Name, FVector Location, FVector Scale)
         {
             UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(FName(*Name));
             Part->SetupAttachment(GetRootComponent());
-            Part->SetStaticMesh(CubeMesh.Object);
+            Part->SetStaticMesh(CubeAsset);
             Part->SetRelativeLocation(Location);
             Part->SetRelativeScale3D(Scale);
             StadiumGeometry.Add(Part);
