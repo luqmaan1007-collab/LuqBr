@@ -70,7 +70,7 @@ struct EditorView: View {
                                 Text("METAL • PBR PREVIEW").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
-                                MetalViewport()
+                                PlayableSceneViewport(projectURL: model.projectURL, playing: model.playing)
                                 if !model.playing {
                                     SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
                                 }
@@ -83,7 +83,7 @@ struct EditorView: View {
                             HStack {
                                 Label("Perspective", systemImage: "camera").foregroundStyle(.secondary)
                                 Spacer()
-                                Text("GPU viewport preview").foregroundStyle(.secondary)
+                                Text(model.playing ? "WASD / Arrow Keys to Move • Space to Jump" : "SceneKit scene renderer • Click viewport for controls").foregroundStyle(.secondary)
                             }.font(.caption2).padding(8).background(.quaternary.opacity(0.35))
                         }
                     } else if tab == "Code" {
