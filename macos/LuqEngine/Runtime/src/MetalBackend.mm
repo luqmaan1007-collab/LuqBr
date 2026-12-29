@@ -65,7 +65,7 @@ public:
  const char* backendName()const noexcept override{return "Metal";}
  RenderCapabilities capabilities()const noexcept override{return {true,true,true,16384};}
  GraphicsAPI api()const noexcept override{return GraphicsAPI::Metal;}
- BackendInfo info()const noexcept override{return {GraphicsAPI::Metal,"Metal",device_!=nil,pipeline_!=nil,true};}
+ BackendInfo info()const noexcept override{return {GraphicsAPI::Metal,"Metal",device_!=nil,pipeline_!=nil,false};}
  bool initialize()override{
   @autoreleasepool{device_=MTLCreateSystemDefaultDevice();if(!device_)return false;queue_=[device_ newCommandQueue];if(!queue_)return false;NSError* error=nil;
    id<MTLLibrary> library=[device_ newLibraryWithSource:shaderSource() options:nil error:&error];if(!library){NSLog(@"LuqEngine Metal shader compile failed: %@",error);return false;}

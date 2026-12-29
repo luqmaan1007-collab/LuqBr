@@ -27,6 +27,9 @@ public:
     virtual bool dispatchClothSelfCollision(BufferHandle particles,BufferHandle scratch,std::uint32_t count,std::uint32_t columns,std::uint32_t rows,float radius,bool pinTopRow) = 0;
     virtual bool dispatchClothTriangleCollision(BufferHandle particles,BufferHandle triangles,std::uint32_t count,std::uint32_t triangleCount,std::uint32_t columns,float radius,bool pinTopRow) = 0;
 };
+std::unique_ptr<GraphicsBackend> createMetalBackend();
+std::unique_ptr<GraphicsBackend> createVulkanBackend();
+std::unique_ptr<GraphicsBackend> createDirect3D12Backend();
 BackendInfo queryBackend(GraphicsAPI api) noexcept;
 std::unique_ptr<GraphicsBackend> createGraphicsBackend(GraphicsAPI api);
 }
