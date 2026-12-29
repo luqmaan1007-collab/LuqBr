@@ -36,6 +36,7 @@ func _ready() -> void:
     _build_world()
     _build_hud()
     _reset_positions()
+    ball.freeze = true
     match_running = false
     hud_layer.visible = false
     _build_main_menu()
