@@ -25,7 +25,6 @@ var snapshot_clock := 0.0
 var state_clock := 0.0
 var local_player_id := 1
 var ball_action_cooldown := 0.0
-var game_camera: Camera3D
 var joystick_base: Panel
 var joystick_knob: Panel
 var hud_layer: CanvasLayer
@@ -49,7 +48,6 @@ func _physics_process(delta: float) -> void:
         match_time += delta
     _move_player(delta)
     _move_opponent(delta)
-    _update_camera(delta)
     ball_action_cooldown = maxf(0.0, ball_action_cooldown - delta)
     if NetworkSession.is_online():
         if NetworkSession.is_host():
@@ -154,10 +152,11 @@ func _update_match_camera(delta: float) -> void:
     var target := Vector3(0, 0.8, 0)
     var desired := Vector3(-15.0, 10.5, 18.0)
     if match_running and is_instance_valid(player):
-        var behind := player.global_transform.basis.z.normalized()
-        desired = player.global_position + behind * 8.8 + Vector3.UP * 5.0
-        target = player.global_position + Vector3.UP * 1.05
-    var blend := 1.0 - exp(-5.5 * delta)
+        var behind := -player.global_transform.basis.z.normalized()
+        var ball_focus := player.global_position.lerp(ball.global_position, 0.24)
+        target = ball_focus + Vector3.UP * 0.55
+        desired = player.global_position + behind * 11.5 + Vector3.UP * 6.2 + Vector3(0, 0, 0)
+    var blend := 1.0 - exp(-4.8 * delta)
     match_camera.global_position = match_camera.global_position.lerp(desired, blend)
     match_camera.look_at(target, Vector3.UP)
 
@@ -292,111 +291,6 @@ func _make_goal(side: int) -> void:
     _make_box("GoalNetSide", Vector3(x + side * 1.25, 1.22, 3.66), Vector3(2.5, 2.44, 0.08), Color(0.68, 0.78, 0.83, 0.28))
 
 
-func _build_pitch() -> void:
-    _make_box("Pitch", Vector3(0, -0.3, 0), Vector3(FIELD_LENGTH, 0.6, FIELD_WIDTH), Color(0.045, 0.25, 0.095))
-    for stripe in range(10):
-        var z := -FIELD_WIDTH / 2.0 + (stripe + 0.5) * FIELD_WIDTH / 10.0
-        var shade := Color(0.065, 0.34, 0.12) if stripe % 2 == 0 else Color(0.045, 0.29, 0.105)
-        _visual_box("MownGrass", Vector3(0, 0.012, z), Vector3(FIELD_LENGTH, 0.018, FIELD_WIDTH / 10.0), shade)
-    var white := Color(0.94, 0.96, 0.91)
-    _pitch_line("TouchlineTop", Vector3(0, 0.055, -34), Vector3(104, 0.07, 0.12), white)
-    _pitch_line("TouchlineBottom", Vector3(0, 0.055, 34), Vector3(104, 0.07, 0.12), white)
-    _pitch_line("GoalLineLeft", Vector3(-52, 0.055, 0), Vector3(0.12, 0.07, 68), white)
-    _pitch_line("GoalLineRight", Vector3(52, 0.055, 0), Vector3(0.12, 0.07, 68), white)
-    _pitch_line("HalfwayLine", Vector3(0, 0.055, 0), Vector3(0.12, 0.07, 68), white)
-    _pitch_ring("CenterCircle", Vector3(0, 0.07, 0), 9.15, 0.12, white)
-    _pitch_spot("CenterSpot", Vector3(0, 0.075, 0), white)
-    for side in [-1, 1]:
-        _pitch_line("PenaltyBoxSide", Vector3(side * 43.75, 0.055, 0), Vector3(0.12, 0.07, 40.32), white)
-        _pitch_line("PenaltyBoxTop", Vector3(side * 43.75, 0.055, -20.16), Vector3(16.5, 0.07, 0.12), white)
-        _pitch_line("PenaltyBoxBottom", Vector3(side * 43.75, 0.055, 20.16), Vector3(16.5, 0.07, 0.12), white)
-        _pitch_line("GoalBoxSide", Vector3(side * 49.25, 0.055, 0), Vector3(0.12, 0.07, 18.32), white)
-        _pitch_line("GoalBoxTop", Vector3(side * 49.25, 0.055, -9.16), Vector3(5.5, 0.07, 0.12), white)
-        _pitch_line("GoalBoxBottom", Vector3(side * 49.25, 0.055, 9.16), Vector3(5.5, 0.07, 0.12), white)
-        _pitch_spot("PenaltySpot", Vector3(side * 41, 0.075, 0), white)
-        if side < 0:
-            _pitch_arc(-41.0, 0.0, 9.15, -48.0, 48.0, white)
-        else:
-            _pitch_arc(41.0, 0.0, 9.15, 132.0, 228.0, white)
-        _pitch_arc(side * 52.0, -34.0, 1.0, 0.0, 90.0, white)
-        _pitch_arc(side * 52.0, 34.0, 1.0, 270.0, 360.0, white)
-
-func _visual_box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
-    var mesh := MeshInstance3D.new()
-    mesh.name = label
-    var shape := BoxMesh.new()
-    shape.size = size
-    mesh.mesh = shape
-    mesh.position = pos
-    mesh.material_override = _material(color)
-    add_child(mesh)
-
-func _pitch_line(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
-    _visual_box(label, pos, size, color)
-
-func _pitch_spot(label: String, pos: Vector3, color: Color) -> void:
-    var mesh := MeshInstance3D.new()
-    mesh.name = label
-    var shape := CylinderMesh.new()
-    shape.top_radius = 0.12
-    shape.bottom_radius = 0.12
-    shape.height = 0.035
-    mesh.mesh = shape
-    mesh.position = pos
-    mesh.material_override = _material(color)
-    add_child(mesh)
-
-func _pitch_ring(label: String, pos: Vector3, radius: float, thickness: float, color: Color) -> void:
-    var mesh := MeshInstance3D.new()
-    mesh.name = label
-    var shape := TorusMesh.new()
-    shape.inner_radius = radius - thickness * 0.5
-    shape.outer_radius = radius + thickness * 0.5
-    shape.rings = 64
-    shape.ring_segments = 8
-    mesh.mesh = shape
-    mesh.position = pos
-    mesh.rotation.x = PI * 0.5
-    mesh.material_override = _material(color)
-    add_child(mesh)
-
-func _pitch_arc(center_x: float, center_z: float, radius: float, start_degrees: float, end_degrees: float, color: Color) -> void:
-    var steps := 14
-    for i in range(steps):
-        var a1 := deg_to_rad(lerpf(start_degrees, end_degrees, float(i) / steps))
-        var a2 := deg_to_rad(lerpf(start_degrees, end_degrees, float(i + 1) / steps))
-        var p1 := Vector2(center_x + cos(a1) * radius, center_z + sin(a1) * radius)
-        var p2 := Vector2(center_x + cos(a2) * radius, center_z + sin(a2) * radius)
-        var delta := p2 - p1
-        var segment := MeshInstance3D.new()
-        var shape := BoxMesh.new()
-        shape.size = Vector3(delta.length() + 0.035, 0.045, 0.12)
-        segment.mesh = shape
-        segment.position = Vector3((p1.x + p2.x) * 0.5, 0.065, (p1.y + p2.y) * 0.5)
-        segment.rotation.y = -atan2(delta.y, delta.x)
-        segment.material_override = _material(color)
-        add_child(segment)
-
-func _build_stands() -> void:
-    _make_box("NorthStandStructure", Vector3(0, 4.5, 39), Vector3(112, 9, 5), Color(0.045, 0.065, 0.09))
-    _make_box("SouthStandStructure", Vector3(0, 4.5, -39), Vector3(112, 9, 5), Color(0.045, 0.065, 0.09))
-    var seat_colors := [Color(0.12, 0.27, 0.48), Color(0.78, 0.82, 0.86), Color(0.12, 0.42, 0.32), Color(0.72, 0.18, 0.16)]
-    for row_index in range(4):
-        for x_index in range(25):
-            var x := -48.0 + float(x_index) * 4.0
-            var seat_color: Color = seat_colors[(x_index + row_index) % seat_colors.size()]
-            _visual_box("NorthSeat", Vector3(x, 2.2 + row_index * 1.35, 36.2 + row_index * 1.15), Vector3(3.0, 0.85, 0.9), seat_color)
-            _visual_box("SouthSeat", Vector3(x, 2.2 + row_index * 1.35, -36.2 - row_index * 1.15), Vector3(3.0, 0.85, 0.9), seat_color)
-    for x in [-54.0, 54.0]:
-        for z in [-39.0, 39.0]:
-            _make_box("FloodlightPole", Vector3(x, 12, z), Vector3(0.35, 24, 0.35), Color(0.18, 0.22, 0.28))
-            var lamp := OmniLight3D.new()
-            lamp.position = Vector3(x, 24, z)
-            lamp.light_color = Color(0.78, 0.86, 1.0)
-            lamp.light_energy = 1.2
-            lamp.omni_range = 38.0
-            add_child(lamp)
-
 func _material(color: Color) -> StandardMaterial3D:
     var mat := StandardMaterial3D.new()
     mat.albedo_color = color
@@ -447,6 +341,27 @@ func _move_opponent(delta: float) -> void:
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
         ball.apply_central_impulse((direction.normalized() + Vector3.UP * lift).normalized() * power)
+
+func tackle_ball() -> void:
+    if not is_instance_valid(player) or not is_instance_valid(ball):
+        return
+    if player.global_position.distance_to(ball.global_position) <= 3.2:
+        var attack_direction := player.global_transform.basis.z.normalized()
+        ball.apply_central_impulse(attack_direction * 5.5 + Vector3.UP * 0.8)
+        if player.has_method("play_kick"):
+            player.play_kick()
+    elif is_instance_valid(opponent) and player.global_position.distance_to(opponent.global_position) <= 2.2:
+        var push_direction := (opponent.global_position - player.global_position).normalized()
+        opponent.velocity += push_direction * 6.5
+
+func _return_to_menu() -> void:
+    match_running = false
+    if NetworkSession.is_online():
+        NetworkSession.close_session()
+    if is_instance_valid(hud_layer):
+        hud_layer.visible = false
+    if is_instance_valid(menu_layer):
+        menu_layer.visible = true
 
 func pass_ball() -> void:
     if NetworkSession.is_online() and not NetworkSession.is_host():
@@ -558,6 +473,22 @@ func _build_hud() -> void:
     knob_style.set_corner_radius_all(30)
     joystick_knob.add_theme_stylebox_override("panel", knob_style)
     joystick_base.add_child(joystick_knob)
+
+    var tackle_button := _make_button("TACKLE")
+    tackle_button.anchor_left = 0.76
+    tackle_button.anchor_right = 0.89
+    tackle_button.anchor_top = 0.64
+    tackle_button.anchor_bottom = 0.76
+    tackle_button.pressed.connect(tackle_ball)
+    layer.add_child(tackle_button)
+
+    var menu_button := _make_button("MENU")
+    menu_button.anchor_left = 0.88
+    menu_button.anchor_right = 0.98
+    menu_button.anchor_top = 0.02
+    menu_button.anchor_bottom = 0.09
+    menu_button.pressed.connect(_return_to_menu)
+    layer.add_child(menu_button)
 
     var sprint_button := _make_button("SPRINT")
     sprint_button.anchor_left = 0.89
@@ -811,16 +742,6 @@ func request_ball_action(action: String) -> void:
     if not multiplayer.get_peers().has(multiplayer.get_remote_sender_id()):
         return
     _perform_ball_action(away_player, action)
-
-func _update_camera(delta: float) -> void:
-    if not is_instance_valid(game_camera) or not is_instance_valid(player):
-        return
-    var behind := -player.global_transform.basis.z
-    var focus := player.global_position.lerp(ball.global_position, 0.28)
-    focus.y = 1.0
-    var desired := player.global_position + Vector3.UP * 14.0 + behind * 17.0
-    game_camera.global_position = game_camera.global_position.lerp(desired, 1.0 - exp(-delta * 4.5))
-    game_camera.look_at(focus, Vector3.UP)
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
