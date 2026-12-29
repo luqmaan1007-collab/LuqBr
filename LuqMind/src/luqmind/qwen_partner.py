@@ -11,7 +11,7 @@ class QwenUnavailable(RuntimeError):
 def qwen_config(vision=False):
     if os.getenv("LUQMIND_LOCAL_HELPER_ENABLED", os.getenv("LUQMIND_QWEN_ENABLED", "1")).strip().lower() in {"0", "false", "no", "off"}:
         raise QwenUnavailable("The local OpenAI helper is disabled.")
-    endpoint = os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434").strip().rstrip("/")
+    endpoint = os.getenv("LUQMIND_OLLAMA_URL", os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434")).strip().rstrip("/")
     model_name = "LUQMIND_QWEN_VISION_MODEL" if vision else "LUQMIND_LOCAL_MODEL"
     default_model = "qwen2.5vl:3b" if vision else "gpt-oss:20b"
     model = os.getenv(model_name, default_model).strip()
@@ -26,7 +26,7 @@ def qwen_status():
         _, vision_model = qwen_config(vision=True)
         return {"enabled": True, "model": model, "vision_model": vision_model, "endpoint": endpoint, "role": "private_local_helper"}
     except QwenUnavailable:
-        return {"enabled": False, "model": None, "vision_model": None, "role": "fallback_partner"}
+        return {"enabled": False, "model": None, "vision_model": None, "role": "private_local_helper"}
 
 
 def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image accurately."):
