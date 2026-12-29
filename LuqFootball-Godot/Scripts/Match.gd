@@ -113,7 +113,7 @@ func _make_player(label: String, pos: Vector3, color: Color, controllable := tru
     body.name = label
     body.position = pos
     body.set_script(load("res://Scripts/PlayerCharacter.gd"))
-    body.call_deferred("configure", color)
+    body.set("team_color", color)
     var shape := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
     capsule_shape.radius = 0.52
