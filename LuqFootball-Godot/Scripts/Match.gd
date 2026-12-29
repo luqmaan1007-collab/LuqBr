@@ -44,6 +44,9 @@ func _physics_process(delta: float) -> void:
     if NetworkSession.is_online():
         if NetworkSession.is_host():
             _broadcast_snapshot(delta)
+            _check_goal()
+        else:
+            _send_client_state(delta)
     else:
         _check_goal()
 
@@ -384,7 +387,7 @@ func _send_client_state(delta: float) -> void:
 func submit_client_state(position: Vector3, yaw: float, velocity: Vector3) -> void:
     if not NetworkSession.is_host() or not is_instance_valid(away_player):
         return
-    if multiplayer.get_remote_sender_id() <= 1:
+    if not multiplayer.get_peers().has(multiplayer.get_remote_sender_id()):
         return
     var safe_position := Vector3(
         clampf(position.x, -FIELD_LENGTH / 2.0 + 1.0, FIELD_LENGTH / 2.0 - 1.0),
@@ -422,7 +425,7 @@ func apply_snapshot(home_pos: Vector3, home_yaw: float, away_pos: Vector3, away_
 func request_ball_action(action: String) -> void:
     if not NetworkSession.is_host() or action not in ["pass", "shoot"]:
         return
-    if multiplayer.get_remote_sender_id() != 2:
+    if not multiplayer.get_peers().has(multiplayer.get_remote_sender_id()):
         return
     _perform_ball_action(away_player, action)
 
