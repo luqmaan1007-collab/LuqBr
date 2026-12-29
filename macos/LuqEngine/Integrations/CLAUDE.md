@@ -1,26 +1,21 @@
-# Claude Desktop integration
+# Claude integration for Lino
 
-Build the MCP executable:
+The Claude Code plugin bundle is in ClaudePlugin and is packaged by GitHub Actions as Lino-Claude-Plugin.zip.
 
-\`\`\`sh
-cd macos/LuqEngine
-swift build -c release
-\`\`\`
+To install the local plugin, extract the archive and launch Claude Code with the plugin directory:
 
-Add the local stdio server to Claude Desktop's MCP configuration, replacing paths with absolute paths:
+```sh
+claude --plugin-dir /absolute/path/to/ClaudePlugin
+```
 
-\`\`\`json
-{
-  "mcpServers": {
-    "luqengine": {
-      "command": "/absolute/path/to/LuqBr/macos/LuqEngine/.build/release/luqengine-mcp",
-      "args": [],
-      "cwd": "/absolute/path/to/your/game-project"
-    }
-  }
-}
-\`\`\`
+Connect the engine MCP server with the installer:
 
-Set LUQENGINE_WORKSPACE in the server environment to explicitly constrain the workspace. Restart Claude Desktop after saving.
+```sh
+/absolute/path/to/ClaudePlugin/install.sh /absolute/path/to/LuqBr
+```
 
-The server provides project listing, file read/write/patch, scene and cloth creation, game-project scaffolding, and allowlisted build/test tasks. It can iteratively create and modify a game's source project, but LuqEngine still needs complete scene execution and unified platform exports.
+The installer builds the Lino MCP server and registers it with LUQENGINE_WORKSPACE set to the engine repository root. This lets Claude inspect and edit engine source, scenes, runtime code, shaders, workflows and documentation within that repository. For game-only work, point LUQENGINE_WORKSPACE at the game project instead.
+
+The MCP server is workspace-scoped and does not provide unrestricted access to the computer. Its process execution remains allowlisted. Restart or reload Claude Code after connecting.
+
+The plugin includes project creation and model authoring commands and the Lino Engine skill. Lino supports C++20/CMake and C#/.NET source workflows. The editor's source pane is a lightweight text editor, not a complete IDE with debugger or language-server integration.
