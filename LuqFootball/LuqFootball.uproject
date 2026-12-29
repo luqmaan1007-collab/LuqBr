@@ -2,7 +2,7 @@
   "FileVersion": 3,
   "EngineAssociation": "5.4",
   "Category": "Games",
-  "Description": "LuqFootball mobile 3D football game",
+  "Description": "LuqFootball mobile and console 3D football game",
   "Modules": [
     {
       "Name": "LuqFootball",
@@ -12,6 +12,7 @@
   ],
   "TargetPlatforms": [
     "Android",
-    "IOS"
+    "IOS",
+    "PS5"
   ]
 }
