@@ -32,8 +32,11 @@ func _run() -> void:
         _fail("Player AnimationTree is missing or inactive.")
         return
     game.ball.freeze = false
+    game.ball.sleeping = false
+    await process_frame
     game._kick(Vector3.RIGHT, 7.0, 0.12)
-    await physics_frame
+    for frame_index in range(5):
+        await physics_frame
     if game.ball.linear_velocity.length() < 0.1:
         _fail("Ball impulse did not produce movement.")
         return
