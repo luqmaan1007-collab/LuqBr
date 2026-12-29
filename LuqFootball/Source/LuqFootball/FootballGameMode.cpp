@@ -4,11 +4,9 @@
 #include "FootballBall.h"
 #include "FootballPlayerCharacter.h"
 #include "GameFramework/PlayerStart.h"
-#include "Net/UnrealNetwork.h"
 
 AFootballGameMode::AFootballGameMode()
 {
-    PrimaryActorTick.bCanEverTick = true;
     GameStateClass = AFootballGameState::StaticClass();
     DefaultPawnClass = AFootballPlayerCharacter::StaticClass();
 }
@@ -23,40 +21,28 @@ void AFootballGameMode::BeginPlay()
     FActorSpawnParameters SpawnParams;
     SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
     GetWorld()->SpawnActor<AFootballBall>(AFootballBall::StaticClass(), FVector(0.0f, 0.0f, 35.0f), FRotator::ZeroRotator, SpawnParams);
-
     GetWorld()->SpawnActor<APlayerStart>(APlayerStart::StaticClass(), FVector(-850.0f, 0.0f, 100.0f), FRotator(0.0f, 0.0f, 0.0f), SpawnParams);
 
     AFootballPlayerCharacter* AIPlayer = GetWorld()->SpawnActor<AFootballPlayerCharacter>(
         AFootballPlayerCharacter::StaticClass(), FVector(850.0f, 0.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), SpawnParams);
-    if (AIPlayer)
-    {
-        AIPlayer->EnableAIControl();
-    }
+    if (AIPlayer) AIPlayer->EnableAIControl();
     StartMatch();
 }
 
 void AFootballGameMode::StartMatch()
 {
     if (!HasAuthority()) return;
-    MatchSeconds = 0.0f;
-    bMatchRunning = true;
+    if (AFootballGameState* State = GetGameState<AFootballGameState>()) State->StartMatchClock();
 }
 
 void AFootballGameMode::StopMatch()
 {
     if (!HasAuthority()) return;
-    bMatchRunning = false;
+    if (AFootballGameState* State = GetGameState<AFootballGameState>()) State->StopMatchClock();
 }
 
-void AFootballGameMode::Tick(float DeltaSeconds)
+float AFootballGameMode::GetMatchSeconds() const
 {
-    Super::Tick(DeltaSeconds);
-    if (HasAuthority() && bMatchRunning) MatchSeconds += DeltaSeconds;
-}
-
-void AFootballGameMode::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME(AFootballGameMode, MatchSeconds);
-    DOREPLIFETIME(AFootballGameMode, bMatchRunning);
+    const AFootballGameState* State = GetGameState<AFootballGameState>();
+    return State ? State->GetMatchSeconds() : 0.0f;
 }
