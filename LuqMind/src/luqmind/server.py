@@ -257,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         if uncertain and not issues:
             issues.append("model_uncertainty")
         partner_messages = [
-            {"role": "system", "content": "You are Qwen, LuqMind's private local research partner. Do not answer the user and do not write a conversational response. Give concise private notes that help LuqMind answer the latest request: relevant facts, a solution outline, likely code corrections, or missing concepts. Be accurate and identify uncertainty. Do not claim tools ran or files were created. Preserve the user's language."},
+            {"role": "system", "content": "You are OpenAI gpt-oss, LuqMind's private local research partner. Do not answer the user and do not write a conversational response. Give concise private notes that help LuqMind answer the latest request: relevant facts, a solution outline, likely code corrections, or missing concepts. Be accurate and identify uncertainty. Do not claim tools ran or files were created. Preserve the user's language."},
             {"role": "user", "content": "User request:\n" + user_text[-5000:] + "\n\nConversation context:\n" + json.dumps(messages[-8:], ensure_ascii=False)[:10000] + "\n\nLuqMind draft:\n" + original[-12000:] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
@@ -267,9 +267,9 @@ class Handler(BaseHTTPRequestHandler):
         if partner_notes:
             assisted_messages = list(messages)
             if assisted_messages and assisted_messages[0].get("role") == "system":
-                assisted_messages.insert(1, {"role": "system", "content": "Private Qwen partner notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
+                assisted_messages.insert(1, {"role": "system", "content": "Private OpenAI local helper notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
             else:
-                assisted_messages.insert(0, {"role": "system", "content": "Private Qwen partner notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
+                assisted_messages.insert(0, {"role": "system", "content": "Private OpenAI local helper notes for LuqMind only. You are still the primary assistant and must write the final answer yourself. Use these notes as supporting context, verify they fit the conversation, and answer naturally in the user's language. Do not mention the private partner or copy its notes verbatim unless useful." + "\n\n" + partner_notes[:6000]})
             try:
                 assisted_answer = "".join(self._generate_text(assisted_messages, token_limit)).strip()
             except Exception:
@@ -279,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
                     return assisted_answer, True
         reviewer_messages = [
             {"role": "system", "content": "You are LuqBot Review, a strict final-output quality reviewer. Review every assistant response before it is sent. Return only the corrected final response, with no review notes. Use the same language as the latest user message. Fix corrupted characters, broken fragments, accidental language switches and obvious contradictions. Preserve the original meaning, facts, filenames, URLs, numbers and tool results. Never invent work or claim tests passed without evidence. Preserve every fenced code block byte-for-byte; do not rewrite code, commands, JSON, paths or API identifiers. If the draft is already correct, return it unchanged."},
-            {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nPrivate Qwen support notes for LuqMind:\n" + partner_notes[:6000] + "\n\nDetected issues: " + json.dumps(issues)}
+            {"role": "user", "content": "Latest user message:\n" + user_text[-5000:] + "\n\nDraft to review:\n" + original[-16000:] + "\n\nPrivate OpenAI local helper notes for LuqMind:\n" + partner_notes[:6000] + "\n\nDetected issues: " + json.dumps(issues)}
         ]
         try:
             reviewed = "".join(self._generate_text(reviewer_messages, max(64, min(token_limit, 512)))).strip()
@@ -343,51 +343,48 @@ class Handler(BaseHTTPRequestHandler):
                 draft = "".join(draft_parts).strip()
             final_answer = draft
             issues = response_issues(latest_prompt, draft)
-            review_status = "unavailable"
-            self._event("agent.stage", {"stage": "reviewing", "label": "Qwen is checking LuqMind's reply"})
-            review_messages = [
-                {"role": "system", "content": "You are Qwen, LuqMind's private text quality reviewer. Inspect the draft carefully for factual errors, gibberish, corrupted words, broken grammar, wrong language, and failure to answer the user. Return only compact JSON: {\"pass\":true} or {\"pass\":false,\"issues\":[\"brief issue\"],\"notes\":\"brief correction guidance\"}. A fluent answer in the user's language passes. Nonsense words must fail. Preserve factual details and do not invent facts."},
-                {"role": "user", "content": "User: " + latest_prompt[-1800:] + "\\nDraft: " + draft[-4000:] + "\\nLocal quality flags: " + json.dumps(issues)}
-            ]
-            try:
-                review_raw = qwen_chat(review_messages, max_tokens=160)
-                candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
-                review_start = candidate.find("{")
-                review_end = candidate.rfind("}")
-                review = json.loads(candidate[review_start:review_end + 1]) if review_start >= 0 and review_end > review_start else None
-                if not isinstance(review, dict) or not isinstance(review.get("pass"), bool):
-                    raise ValueError("Qwen returned an invalid review response.")
-                if review.get("pass") is False:
-                    notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]) or "Rewrite the reply clearly.")[:2400]
-                    repair_messages = [
-                        {"role": "system", "content": "You are LuqMind. Improve your own draft using these private review notes. Write a completely clear, natural, useful answer in the user's language. Do not copy malformed words. You alone write the final answer. Do not mention Qwen or the review."},
-                        {"role": "user", "content": "User request: " + latest_prompt[-3000:] + "\\nYour draft: " + draft[-3000:] + "\\nQuality issues: " + json.dumps(issues) + "\\nPrivate correction guidance: " + notes}
-                    ]
-                    repaired = "".join(self._generate_text(repair_messages, min(token_limit, 192))).strip()
-                    if repaired and not response_issues(latest_prompt, repaired) and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)):
-                        final_answer = repaired
-                        review_status = "repaired"
-                        self._event("assistant.replace", {"content": final_answer})
-                        self._event("agent.review_repaired", {"reviewer": "qwen"})
+            review_status = "skipped_clean"
+            if issues:
+                self._event("agent.stage", {"stage": "reviewing", "label": "OpenAI local model is checking a suspicious reply"})
+                review_messages = [
+                    {"role": "system", "content": "Reasoning: low. You are OpenAI gpt-oss, LuqMind's private local quality helper. Inspect the draft for gibberish, corrupted words, broken grammar, wrong language, and failure to answer. Return only compact JSON: {\"pass\":true} or {\"pass\":false,\"issues\":[\"brief issue\"],\"notes\":\"brief correction guidance\"}. Fluent text in the user's language passes. Nonsense words must fail. Preserve facts and do not invent facts."},
+                    {"role": "user", "content": "User: " + latest_prompt[-1800:] + "\\nDraft: " + draft[-4000:] + "\\nLocal quality flags: " + json.dumps(issues)}
+                ]
+                try:
+                    review_raw = qwen_chat(review_messages, max_tokens=128)
+                    candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
+                    review_start = candidate.find("{")
+                    review_end = candidate.rfind("}")
+                    review = json.loads(candidate[review_start:review_end + 1]) if review_start >= 0 and review_end > review_start else None
+                    if not isinstance(review, dict) or not isinstance(review.get("pass"), bool):
+                        raise ValueError("The local OpenAI model returned an invalid review response.")
+                    if review.get("pass") is False:
+                        notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]) or "Rewrite the reply clearly.")[:1600]
+                        repair_messages = [
+                            {"role": "system", "content": "You are LuqMind. Improve your own draft using these private review notes. Write a completely clear, natural, useful answer in the user's language. Do not copy malformed words. You alone write the final answer. Do not mention the helper or the review."},
+                            {"role": "user", "content": "User request: " + latest_prompt[-2500:] + "\\nYour draft: " + draft[-2500:] + "\\nQuality issues: " + json.dumps(issues) + "\\nPrivate correction guidance: " + notes}
+                        ]
+                        repaired = "".join(self._generate_text(repair_messages, min(token_limit, 160))).strip()
+                        if repaired and not response_issues(latest_prompt, repaired) and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)):
+                            final_answer = repaired
+                            review_status = "repaired"
+                            self._event("assistant.replace", {"content": final_answer})
+                            self._event("agent.review_repaired", {"reviewer": "openai_local"})
+                        else:
+                            final_answer = safe_failure(detect_language(latest_prompt))
+                            review_status = "safe_fallback"
+                            self._event("assistant.replace", {"content": final_answer})
+                            self._event("agent.review_passed", {"reviewer": "openai_local", "note": "The corrupted draft was withheld because a safe repair could not be verified."})
                     else:
                         final_answer = safe_failure(detect_language(latest_prompt))
-                        review_status = "safe_fallback"
+                        review_status = "local_quality_rejected"
                         self._event("assistant.replace", {"content": final_answer})
-                        self._event("agent.review_passed", {"reviewer": "qwen", "note": "The draft was withheld because a safe repair could not be verified."})
-                elif issues:
+                        self._event("agent.review_passed", {"reviewer": "openai_local", "note": "The local quality check rejected the draft despite the helper pass."})
+                except Exception as exc:
                     final_answer = safe_failure(detect_language(latest_prompt))
-                    review_status = "local_quality_rejected"
-                    self._event("assistant.replace", {"content": final_answer})
-                    self._event("agent.review_passed", {"reviewer": "qwen", "note": "The local quality check rejected the draft despite Qwen's pass."})
-                else:
-                    review_status = "passed"
-                    self._event("agent.review_passed", {"reviewer": "qwen"})
-            except Exception as exc:
-                if issues:
-                    final_answer = safe_failure(detect_language(latest_prompt))
-                    self._event("assistant.replace", {"content": final_answer})
                     review_status = "safe_fallback"
-                self._event("agent.review_unavailable", {"reviewer": "qwen", "message": str(exc)[:240]})
+                    self._event("assistant.replace", {"content": final_answer})
+                    self._event("agent.review_unavailable", {"reviewer": "openai_local", "message": str(exc)[:240]})
             self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "review_status": review_status, "generated_characters": len(final_answer)})
             self.wfile.write(b"data: [DONE]\\n\\n")
             self.wfile.flush()
@@ -441,7 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose a tool, do not return JSON, and do not execute anything. Explain the user's goal in one concise planning hint and remind LuqMind to choose only from its supplied tool list and return exactly one JSON object."},
                         {"role": "user", "content": "User request:\n" + latest_prompt[-5000:] + "\n\nAvailable tool names:\n" + json.dumps([item["name"] for item in available]) + "\n\nLuqMind's invalid plan:\n" + raw[:2000]}
                     ], max(128, min(token_limit, 512)))
-                    retry_history.append({"role": "system", "content": "Private Qwen planning hint. You must make the tool decision yourself; Qwen does not choose or run tools: " + partner_hint[:3000]})
+                    retry_history.append({"role": "system", "content": "Private OpenAI local planning hint. You must make the tool decision yourself; the helper does not choose or run tools: " + partner_hint[:3000]})
                 except Exception:
                     pass
                 retry_raw = "".join(self._generate_text(retry_history, token_limit)).strip()
@@ -515,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
                         {"role": "user", "content": latest_prompt[-3000:]}
                     ], 256)
-                    history.append({"role": "system", "content": "Private Qwen planning hint. You must choose the next action yourself: " + hint[:1500]})
+                    history.append({"role": "system", "content": "Private OpenAI local planning hint. You must choose the next action yourself: " + hint[:1500]})
                 except Exception:
                     pass
                 continue
@@ -526,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"role": "system", "content": "You are LuqMind's private planning coach. Do not choose or execute tools. Give LuqMind a one-sentence hint for the user's actual request, excluding the rejected irrelevant action."},
                         {"role": "user", "content": latest_prompt[-3000:]}
                     ], 256)
-                    history.append({"role": "system", "content": "Private Qwen planning hint. You must choose the next action yourself: " + hint[:1500]})
+                    history.append({"role": "system", "content": "Private OpenAI local planning hint. You must choose the next action yourself: " + hint[:1500]})
                 except Exception:
                     pass
                 continue
