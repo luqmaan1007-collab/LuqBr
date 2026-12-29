@@ -1,34 +1,60 @@
 name: LuqFootball PS5 package
+
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/luqfootball-mobile]
+    paths:
+      - "LuqFootball/**"
+      - ".github/workflows/ps5-package.yml"
+
 permissions:
   contents: read
+
+concurrency:
+  group: luqfootball-ps5
+  cancel-in-progress: false
+
 jobs:
   package:
     runs-on: [self-hosted, ps5]
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Validate licensed PS5 build environment
+      - name: Validate authorized PS5 build environment
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${UE_ROOT:-}" || { echo "UE_ROOT is required on the licensed PS5 runner"; exit 1; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "Unreal RunUAT.sh was not found"; exit 1; }
-          test -f "LuqFootball/LuqFootball.uproject" || { echo "LuqFootball project was not found"; exit 1; }
-          test -d "$UE_ROOT/Engine/Platforms/PS5" || { echo "This Unreal installation has no registered PS5 platform integration"; exit 1; }
-      - name: Build and stage PS5 project
+          test -f "LuqFootball/LuqFootball.uproject" || { echo "::error::LuqFootball project file is missing."; exit 1; }
+          test -n "${UE_ROOT:-}" || { echo "::error::Set UE_ROOT to the licensed Unreal Engine source build with PS5 platform support."; exit 1; }
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::Unreal RunUAT.sh was not found."; exit 1; }
+          test -n "${PS5_SDK_ROOT:-}" || { echo "::error::Set PS5_SDK_ROOT to the Sony-authorized Prospero SDK installation on this runner."; exit 1; }
+          test -d "$PS5_SDK_ROOT" || { echo "::error::PS5_SDK_ROOT does not exist."; exit 1; }
+          test -d "$UE_ROOT/Engine/Platforms/PS5" || { echo "::error::This Unreal source build has no registered PS5 platform integration. Configure it using your authorized Epic/Sony platform integration."; exit 1; }
+          echo "PS5 SDK and Unreal platform paths are present. This check does not validate Sony account entitlements or package certification."
+      - name: Build, cook, stage and package PS5
         shell: bash
         run: |
           set -euo pipefail
           "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
             -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
-            -platform=PS5 -clientconfig=Shipping -build -cook -stage -pak -archive \
-            -archivedirectory="$GITHUB_WORKSPACE/PS5-Staged"
-      - name: Upload staged PS5 output
+            -noP4 -platform=PS5 -target=Game -clientconfig=Shipping \
+            -build -cook -stage -pak -package -archive \
+            -archivedirectory="$GITHUB_WORKSPACE/artifacts/ps5"
+          PKG="$(find artifacts/ps5 -type f -name '*.pkg' -print -quit)"
+          if [[ -z "$PKG" ]]; then
+            echo "::error::Unreal completed without producing a PS5 .pkg. Check the licensed platform integration, SDK, package configuration and signing setup."
+            find artifacts/ps5 -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          mkdir -p artifacts/ps5/final
+          cp "$PKG" artifacts/ps5/final/LuqFootball-PS5.pkg
+          test -s artifacts/ps5/final/LuqFootball-PS5.pkg
+          shasum -a 256 artifacts/ps5/final/LuqFootball-PS5.pkg | tee artifacts/ps5/final/SHA256SUMS.txt
+      - name: Upload PS5 package
         uses: actions/upload-artifact@v4
         with:
-          name: LuqFootball-PS5-staged
-          path: PS5-Staged/
+          name: LuqFootball-PS5-PKG
+          path: artifacts/ps5/final/
           if-no-files-found: error
           retention-days: 7
