@@ -1,10 +1,10 @@
-name: LuqFootball iOS
+name: LuqFootball Unity iOS
 
 on:
   push:
     branches: [feat/luqfootball-mobile]
     paths:
-      - "LuqFootball/**"
+      - "LuqFootball-Unity/**"
       - ".github/workflows/luqfootball-ios.yml"
   workflow_dispatch:
 
@@ -12,164 +12,49 @@ permissions:
   contents: read
 
 concurrency:
-  group: luqfootball-ios
+  group: luqfootball-unity-ios
   cancel-in-progress: true
 
 jobs:
-  package:
-    env:
-      IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
-      IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
-      IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
-      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
-      IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
-      UE_ROOT: ${{ github.workspace }}/UnrealEngine
+  build:
     runs-on: macos-latest
-    timeout-minutes: 360
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Check available runner storage
+      - name: Validate Unity license configuration
         shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         run: |
-          set -euo pipefail
-          AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
-          echo "Available storage: ${AVAILABLE_MB} MB"
-          if (( AVAILABLE_MB < 70000 )); then
-            echo "::error::This Unreal Engine 5.9 source build needs at least 70 GB free, but GitHub-hosted macOS runners, including larger macOS runners, provide only 14 GB SSD. This workflow needs a separately supplied prebuilt UE 5.9 macOS engine/toolchain; switching to a larger GitHub macOS runner will not fix the disk limit."
+          if [[ -z "${UNITY_LICENSE:-}" ]]; then
+            echo "::error::Add the Unity license file contents as the repository Actions secret UNITY_LICENSE. See LuqFootball-Unity/README.md."
             exit 1
           fi
 
-      - name: Download public Unreal Engine 5.9 source
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$UE_ROOT"
-          curl --fail --location --retry 5 --retry-delay 3 \
-            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/5.9 \
-            -o "$RUNNER_TEMP/unreal-engine-5.9.tar.gz"
-          tar -xzf "$RUNNER_TEMP/unreal-engine-5.9.tar.gz" --strip-components=1 -C "$UE_ROOT"
-          test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
-
-      - name: Download Unreal Engine dependencies and generate projects
-        shell: bash
-        working-directory: ${{ github.workspace }}/UnrealEngine
-        run: |
-          set -euo pipefail
-          ./Setup.command
-          ./GenerateProjectFiles.command
-
-      - name: Build Unreal Engine editor
-        shell: bash
-        working-directory: ${{ github.workspace }}/UnrealEngine
-        run: |
-          set -euo pipefail
-          Engine/Build/BatchFiles/Mac/Build.sh UnrealEditor Mac Development -WaitMutex
-
-      - name: Validate Unreal and Xcode
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
-          xcodebuild -version
-
-      - name: Prepare signing credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${IOS_P12_BASE64:-}" || -z "${IOS_P12_PASSWORD:-}" || -z "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
-            echo "iOS signing secrets are incomplete; continuing without importing signing credentials."
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/luqfootball.keychain-db"
-          CERT="$RUNNER_TEMP/ios-signing.p12"
-          PROFILE="$RUNNER_TEMP/profile.mobileprovision"
-          echo "::add-mask::$IOS_P12_PASSWORD"
-          printf '%s' "$IOS_P12_BASE64" | base64 --decode > "$CERT"
-          printf '%s' "$IOS_MOBILEPROVISION_BASE64" | base64 --decode > "$PROFILE"
-          security create-keychain -p "$IOS_P12_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$IOS_P12_PASSWORD" "$KEYCHAIN"
-          security import "$CERT" -k "$KEYCHAIN" -P "$IOS_P12_PASSWORD" -T /usr/bin/codesign
-          security list-keychains -d user -s "$KEYCHAIN"
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$PROFILE" "$HOME/Library/MobileDevice/Provisioning Profiles/luqfootball.mobileprovision"
-          echo "LUQFOOTBALL_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-          echo "LUQFOOTBALL_CERT=$CERT" >> "$GITHUB_ENV"
-          echo "LUQFOOTBALL_PROFILE=$PROFILE" >> "$GITHUB_ENV"
-
-      - name: Build iOS archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          ARGS=()
-          if [[ -n "${IOS_TEAM_ID:-}" && -n "${IOS_BUNDLE_ID:-}" ]]; then
-            ARGS+=("-team=${IOS_TEAM_ID}" "-bundleid=${IOS_BUNDLE_ID}")
-          fi
-          "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun \
-            -project="$GITHUB_WORKSPACE/LuqFootball/LuqFootball.uproject" \
-            -noP4 -platform=IOS -clientconfig=Shipping -build -cook -stage -pak -package -archive \
-            -archivedirectory="$GITHUB_WORKSPACE/artifacts/ios" "${ARGS[@]}"
-          find artifacts/ios -type f \( -name '*.ipa' -o -name '*.app' \) -print
-
-      - name: Export signed and unsigned IPAs
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts/ios/signed artifacts/ios/unsigned "$RUNNER_TEMP/luqfootball-ipa"
-          SOURCE_IPA="$(find artifacts/ios -maxdepth 2 -type f -name '*.ipa' ! -path '*/signed/*' ! -path '*/unsigned/*' -print -quit)"
-          if [[ -n "$SOURCE_IPA" ]]; then
-            cp "$SOURCE_IPA" artifacts/ios/signed/LuqFootball-signed.ipa
-            unzip -q "$SOURCE_IPA" -d "$RUNNER_TEMP/luqfootball-ipa"
-          else
-            APP_PATH="$(find artifacts/ios -type d -name '*.app' -print -quit)"
-            if [[ -z "$APP_PATH" ]]; then
-              echo "::error::Unreal produced neither an IPA nor an .app bundle."
-              exit 1
-            fi
-            mkdir -p "$RUNNER_TEMP/luqfootball-ipa/Payload"
-            cp -R "$APP_PATH" "$RUNNER_TEMP/luqfootball-ipa/Payload/LuqFootball.app"
-          fi
-          APP_PATH="$(find "$RUNNER_TEMP/luqfootball-ipa/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)"
-          if [[ -z "$APP_PATH" ]]; then
-            echo "::error::IPA did not contain Payload/*.app."
-            exit 1
-          fi
-          if [[ -n "${IOS_P12_BASE64:-}" && -n "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
-            codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-            if [[ -z "$SOURCE_IPA" ]]; then
-              (cd "$RUNNER_TEMP/luqfootball-ipa" && /usr/bin/zip -qr "$GITHUB_WORKSPACE/artifacts/ios/signed/LuqFootball-signed.ipa" Payload)
-            fi
-            echo "Signed application signature verification passed."
-          else
-            echo "::warning::Signing credentials were not configured; no signed IPA can be delivered."
-            rm -f artifacts/ios/signed/LuqFootball-signed.ipa
-          fi
-          codesign --remove-signature "$APP_PATH" || true
-          (cd "$RUNNER_TEMP/luqfootball-ipa" && /usr/bin/zip -qr "$GITHUB_WORKSPACE/artifacts/ios/unsigned/LuqFootball-unsigned.ipa" Payload)
-          test -s artifacts/ios/unsigned/LuqFootball-unsigned.ipa
-
-      - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+      - name: Build iOS Xcode project
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         with:
-          name: LuqFootball-iOS-Unsigned-IPA
-          path: artifacts/ios/unsigned/LuqFootball-unsigned.ipa
+          projectPath: LuqFootball-Unity
+          unityVersion: auto
+          targetPlatform: iOS
+          buildsPath: build
+          buildName: LuqFootball-iOS
+
+      - name: Verify Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d build/iOS
+          test -n "$(find build/iOS -maxdepth 3 -name '*.xcodeproj' -print -quit)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuqFootball-Unity-iOS-Xcode-Project
+          path: build/iOS
           if-no-files-found: error
           retention-days: 14
-
-      - name: Upload signed IPA
-        if: ${{ hashFiles('artifacts/ios/signed/LuqFootball-signed.ipa') != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: LuqFootball-iOS-Signed-IPA
-          path: artifacts/ios/signed/LuqFootball-signed.ipa
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Clean signing material
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          [[ -n "${LUQFOOTBALL_KEYCHAIN:-}" ]] && security delete-keychain "$LUQFOOTBALL_KEYCHAIN"
-          rm -f "${LUQFOOTBALL_CERT:-}" "${LUQFOOTBALL_PROFILE:-}" "$RUNNER_TEMP/ios-signing.p12" "$RUNNER_TEMP/profile.mobileprovision"
