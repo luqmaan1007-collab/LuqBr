@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_router.dart';
 import 'oauth_service.dart';
 import 'mcp_client.dart';
+import 'provider_tools.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -44,6 +45,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
   final oauth = SinoOAuth();
   final mcp = SinoMcpClient();
   final secure = FlutterSecureStorage();
+  late final providerTools = SinoProviderTools(oauth);
   final mcpServers = <McpServerConfig>[];
   final mcpTools = <McpTool>[];
   String geminiKey = '';
@@ -400,6 +402,68 @@ class _SinoBotAppState extends State<SinoBotApp> {
     if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open Stripe Checkout.')));
     }
+  }
+
+
+  Future<void> showProviderResult(String title, Future<dynamic> Function() action) async {
+    try {
+      final result = await action();
+      if (!mounted) return;
+      showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: panel, title: Text(title),
+        content: SingleChildScrollView(child: SelectableText(const JsonEncoder.withIndent('  ').convert(result))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))]));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title failed: $e')));
+    }
+  }
+
+  Future<void> sendEmailDialog() async {
+    final to = TextEditingController(), subject = TextEditingController(), body = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('Send Gmail message'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: to, decoration: const InputDecoration(labelText: 'Recipient email')),
+        TextField(controller: subject, decoration: const InputDecoration(labelText: 'Subject')),
+        TextField(controller: body, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Message')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Review send'))]));
+    if (ok == true && mounted) {
+      final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: panel, title: const Text('Confirm sending'),
+        content: Text('Send this email to ${to.text.trim()}? This will send a real email from your Google account.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send email'))]));
+      if (confirm == true) {
+        await showProviderResult('Gmail send result', () => providerTools.sendGmail(to: to.text.trim(), subject: subject.text.trim(), body: body.text.trim()));
+      }
+    }
+    to.dispose(); subject.dispose(); body.dispose();
+  }
+
+  Future<void> createIssueDialog() async {
+    final repo = TextEditingController(), title = TextEditingController(), body = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: panel, title: const Text('Create GitHub issue'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: repo, decoration: const InputDecoration(labelText: 'Repository', hintText: 'owner/repository')),
+        TextField(controller: title, decoration: const InputDecoration(labelText: 'Issue title')),
+        TextField(controller: body, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Issue description')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Review issue'))]));
+    if (ok == true && mounted) {
+      final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: panel, title: const Text('Confirm GitHub issue'),
+        content: Text('Create a real issue in ${repo.text.trim()}?'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Create issue'))]));
+      if (confirm == true) {
+        await showProviderResult('GitHub issue result', () => providerTools.createGitHubIssue(repository: repo.text.trim(), title: title.text.trim(), body: body.text.trim()));
+      }
+    }
+    repo.dispose(); title.dispose(); body.dispose();
   }
 
   Widget pluginsPage() => Column(children: [
