@@ -44,6 +44,13 @@ var home_team_name := "LUQ FC"
 var away_team_name := "NORTHBRIDGE FC"
 var league_name := "LUQ PREMIER LEAGUE"
 var match_duration_seconds := 300.0
+var kickoff_countdown := 0.0
+var kickoff_active := false
+var replay_frames: Array[Dictionary] = []
+var replay_active := false
+var replay_elapsed := 0.0
+var replay_camera_origin := Vector3.ZERO
+var replay_camera_target := Vector3.ZERO
 
 var world_building := false
 var startup_status_label: Label
@@ -89,20 +96,24 @@ func _ensure_world_ready() -> bool:
     world_building = false
     if is_instance_valid(startup_status_label):
         startup_status_label.visible = false
-    _commentate("Welcome to LuqFootball. The stadium is ready.")
     return true
 
 func _physics_process(delta: float) -> void:
-    if matchmaking_active:
-        matchmaking_elapsed += delta
-        if is_instance_valid(matchmaking_banner):
-            matchmaking_banner.text = "SEARCHING FOR OPPONENT  •  %02d:%02d" % [int(matchmaking_elapsed) / 60, int(matchmaking_elapsed) % 60]
-        if matchmaking_elapsed >= 45.0:
-            matchmaking_active = false
-            if is_instance_valid(matchmaking_banner):
-                matchmaking_banner.text = "NO MATCH FOUND  •  MATCHMAKING SERVICE NOT CONNECTED"
+    if replay_active:
+        _update_replay(delta)
         return
     if not match_running:
+        return
+    if kickoff_active:
+        kickoff_countdown = maxf(0.0, kickoff_countdown - delta)
+        if is_instance_valid(match_event_banner):
+            match_event_banner.text = "KICK OFF  •  " + str(ceili(kickoff_countdown))
+            match_event_banner.visible = true
+        if kickoff_countdown <= 0.0:
+            kickoff_active = false
+            if is_instance_valid(match_event_banner):
+                match_event_banner.visible = false
+            ball.freeze = false
         return
     commentary_cooldown = maxf(0.0, commentary_cooldown - delta)
     if event_banner_time > 0.0:
@@ -110,8 +121,10 @@ func _physics_process(delta: float) -> void:
         if event_banner_time == 0.0 and is_instance_valid(match_event_banner):
             match_event_banner.visible = false
     match_time += delta
+    _record_replay_frame()
     _move_player(delta)
     _move_opponent(delta)
+    _move_teammate_ai(delta)
     ball_action_cooldown = maxf(0.0, ball_action_cooldown - delta)
     if NetworkSession.is_online():
         if NetworkSession.is_host():
@@ -200,7 +213,7 @@ func _build_world() -> void:
     var ball_scene := load("res://Assets/ball.glb") as PackedScene
     if ball_scene != null:
         var ball_visual := ball_scene.instantiate() as Node3D
-        ball_visual.scale = Vector3.ONE * 3.25
+        ball_visual.scale = Vector3.ONE
         ball.add_child(ball_visual)
     else:
         var ball_mesh := MeshInstance3D.new()
@@ -222,13 +235,15 @@ func _update_match_camera(delta: float) -> void:
     if not is_instance_valid(match_camera):
         return
     var target := Vector3(0, 0.8, 0)
-    var desired := Vector3(-15.0, 10.5, 18.0)
-    if match_running and is_instance_valid(player):
-        var behind := -player.global_transform.basis.z.normalized()
-        var ball_focus := player.global_position.lerp(ball.global_position, 0.24)
-        target = ball_focus + Vector3.UP * 0.55
-        desired = player.global_position + behind * 11.5 + Vector3.UP * 6.2 + Vector3(0, 0, 0)
-    var blend := 1.0 - exp(-4.8 * delta)
+    var desired := Vector3(-8.0, 17.0, 25.0)
+    if replay_active:
+        target = replay_camera_target
+        desired = replay_camera_origin
+    elif match_running and is_instance_valid(player) and is_instance_valid(ball):
+        var ball_focus := player.global_position.lerp(ball.global_position, 0.42)
+        target = ball_focus + Vector3.UP * 0.35
+        desired = ball_focus + Vector3(0.0, 10.0, 16.0)
+    var blend := 1.0 - exp(-3.2 * delta)
     match_camera.global_position = match_camera.global_position.lerp(desired, blend)
     match_camera.look_at(target, Vector3.UP)
 
@@ -324,6 +339,8 @@ func _make_player(label: String, pos: Vector3, color: Color, controllable := tru
     shape.shape = capsule_shape
     body.add_child(shape)
     body.set_meta("controllable", controllable)
+    body.set_meta("home_team", label.begins_with("Home"))
+    body.add_to_group("footballers")
     add_child(body)
     return body
 
@@ -381,7 +398,14 @@ func _move_player(delta: float) -> void:
     )
     if joystick_vector.length() > input.length():
         input = joystick_vector
-    var direction := Vector3(input.x, 0, input.y).normalized()
+    var camera_right := Vector3.RIGHT
+    var camera_forward := Vector3.BACK
+    if is_instance_valid(match_camera):
+        camera_right = match_camera.global_transform.basis.x
+        camera_forward = -match_camera.global_transform.basis.z
+    camera_right.y = 0.0
+    camera_forward.y = 0.0
+    var direction := (camera_right.normalized() * input.x + camera_forward.normalized() * input.y).normalized()
     var speed := SPRINT_SPEED if sprinting or Input.is_key_pressed(KEY_SHIFT) else PLAYER_SPEED
     player.velocity.x = direction.x * speed
     player.velocity.z = direction.z * speed
@@ -402,16 +426,41 @@ func _move_opponent(delta: float) -> void:
     var target := ball.global_position
     target.y = opponent.global_position.y
     var direction := target - opponent.global_position
-    if direction.length() > 2.0:
-        opponent.velocity.x = direction.normalized().x * 5.2 * ai_difficulty
-        opponent.velocity.z = direction.normalized().z * 5.2 * ai_difficulty
+    if direction.length() > 1.4:
+        opponent.velocity.x = direction.normalized().x * 5.8 * ai_difficulty
+        opponent.velocity.z = direction.normalized().z * 5.8 * ai_difficulty
         opponent.move_and_slide()
-    if direction.length() < 2.5 and ball.global_position.x < 49:
-        _kick(Vector3.RIGHT, 10.5, 0.16)
+    if direction.length() < 2.8 and ball_action_cooldown <= 0.0:
+        var attack := Vector3(-1.0, 0.0, 0.0) if opponent == away_player else Vector3(1.0, 0.0, 0.0)
+        _kick(attack + Vector3(0, 0, randf_range(-0.18, 0.18)), 13.0, 0.18)
+        ball_action_cooldown = 0.8
     if direction.length() > 0.1:
         opponent.rotation.y = atan2(direction.x, direction.z)
     if opponent.has_method("set_motion"):
         opponent.set_motion(minf(direction.length() / (5.2 * ai_difficulty), 1.0), false)
+
+func _move_teammate_ai(delta: float) -> void:
+    if not is_instance_valid(ball) or NetworkSession.is_online():
+        return
+    for node in get_tree().get_nodes_in_group("footballers"):
+        var teammate := node as CharacterBody3D
+        if teammate == null or teammate == player or teammate == opponent or teammate.get_meta("controllable", false):
+            continue
+        var is_home: bool = teammate.get_meta("home_team", true)
+        var ball_side_ok := ball.global_position.x < 8.0 if is_home else ball.global_position.x > -8.0
+        var target := ball.global_position
+        if not ball_side_ok:
+            target = teammate.global_position + Vector3(0, 0, 0)
+        var offset := target - teammate.global_position
+        offset.y = 0.0
+        var speed := 4.1
+        if offset.length() > 3.0 and ball_side_ok:
+            teammate.velocity.x = offset.normalized().x * speed
+            teammate.velocity.z = offset.normalized().z * speed
+            teammate.move_and_slide()
+            teammate.rotation.y = atan2(offset.x, offset.z)
+            if teammate.has_method("set_motion"):
+                teammate.set_motion(0.7, false)
 
 func _kick(direction: Vector3, power: float, lift: float) -> void:
     if is_instance_valid(ball):
@@ -431,6 +480,8 @@ func tackle_ball() -> void:
 
 func _return_to_menu() -> void:
     match_running = false
+    kickoff_active = false
+    replay_active = false
     matchmaking_active = false
     if NetworkSession.is_online() or multiplayer.multiplayer_peer != null:
         NetworkSession.close_session()
@@ -465,7 +516,8 @@ func _perform_ball_action(actor: CharacterBody3D, action: String) -> void:
     if action == "pass":
         _kick(-actor.global_transform.basis.z, 8.0, 0.08)
     elif action == "shoot":
-        _commentate("He lines it up and takes the shot!")
+        if match_running and not kickoff_active:
+            _commentate("He lines it up and takes the shot!")
         var goal_direction := Vector3(1, 0.28, 0.12) if actor == home_player else Vector3(-1, 0.28, -0.12)
         _kick(goal_direction, 19.0, 0.24)
     ball_action_cooldown = 0.32
@@ -495,11 +547,67 @@ func _reset_positions() -> void:
     if is_instance_valid(ball):
         ball.linear_velocity = Vector3.ZERO
         ball.angular_velocity = Vector3.ZERO
-        ball.global_position = Vector3(0, 1.2, 0)
-    if is_instance_valid(player):
-        player.global_position = Vector3(-12, 1.1, 0)
-    if is_instance_valid(opponent):
-        opponent.global_position = Vector3(12, 1.1, 0)
+        ball.global_position = Vector3(0, 0.24, 0)
+    if is_instance_valid(home_player):
+        home_player.global_position = Vector3(-12, 1.1, 0)
+    if is_instance_valid(away_player):
+        away_player.global_position = Vector3(12, 1.1, 0)
+    var home_index := 0
+    var away_index := 0
+    for node in get_tree().get_nodes_in_group("footballers"):
+        var footballer := node as CharacterBody3D
+        if footballer == null or footballer == home_player or footballer == away_player:
+            continue
+        if footballer.get_meta("home_team", true):
+            var hx := -25.0 + float(home_index % 3) * 8.0
+            var hz := -24.0 + float(home_index / 3) * 12.0
+            footballer.global_position = Vector3(hx, 1.1, hz)
+            home_index += 1
+        else:
+            var ax := 25.0 - float(away_index % 3) * 8.0
+            var az := 24.0 - float(away_index / 3) * 12.0
+            footballer.global_position = Vector3(ax, 1.1, az)
+            away_index += 1
+
+
+func _record_replay_frame() -> void:
+    if replay_active or not is_instance_valid(ball) or not is_instance_valid(home_player) or not is_instance_valid(away_player):
+        return
+    replay_frames.append({
+        "home": home_player.global_position,
+        "away": away_player.global_position,
+        "ball": ball.global_position,
+        "time": match_time
+    })
+    if replay_frames.size() > 240:
+        replay_frames.pop_front()
+
+func _play_replay() -> void:
+    if replay_frames.size() < 2 or not is_instance_valid(match_camera):
+        _show_match_event("REPLAY NOT AVAILABLE YET")
+        return
+    replay_active = true
+    replay_elapsed = 0.0
+    replay_camera_origin = match_camera.global_position
+    replay_camera_target = ball.global_position
+    if is_instance_valid(match_event_banner):
+        match_event_banner.text = "INSTANT REPLAY"
+        match_event_banner.visible = true
+
+func _update_replay(delta: float) -> void:
+    replay_elapsed += delta
+    var index := mini(int(replay_elapsed * 30.0), replay_frames.size() - 1)
+    var frame: Dictionary = replay_frames[index]
+    home_player.global_position = frame["home"]
+    away_player.global_position = frame["away"]
+    ball.global_position = frame["ball"]
+    replay_camera_target = ball.global_position
+    replay_camera_origin = ball.global_position + Vector3(0.0, 8.0, 13.0)
+    if index >= replay_frames.size() - 1:
+        replay_active = false
+        _reset_positions()
+        if is_instance_valid(match_event_banner):
+            match_event_banner.visible = false
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
@@ -609,6 +717,11 @@ func _build_hud() -> void:
     _place_round_button(pass_button, 0.72, 0.86)
     pass_button.pressed.connect(pass_ball)
     layer.add_child(pass_button)
+
+    var replay_button := _make_round_button("REPLAY", Color(0.10, 0.62, 0.78), 76)
+    _place_round_button(replay_button, 0.60, 0.70)
+    replay_button.pressed.connect(_play_replay)
+    layer.add_child(replay_button)
 
     var shoot_button := _make_round_button("SHOOT", Color(0.05, 0.78, 0.42), 108)
     _place_round_button(shoot_button, 0.88, 0.79)
@@ -946,7 +1059,8 @@ func _page_description(page: String) -> String:
     return descriptions.get(page, "Choose how you want to play.")
 
 func _show_career_notice(page: String, choice: String) -> void:
-    _commentate("%s selected. %s." % [page, choice])
+    if match_running:
+        _commentate("%s selected. %s." % [page, choice])
 
 func _add_option_row(parent: VBoxContainer, title_text: String, choices: Array) -> void:
     var row := HBoxContainer.new()
@@ -1020,7 +1134,14 @@ func _start_match() -> void:
     match_time = 0.0
     _reset_positions()
     if is_instance_valid(ball):
-        ball.freeze = false
+        ball.freeze = true
+    kickoff_active = true
+    kickoff_countdown = 3.0
+    replay_active = false
+    replay_frames.clear()
+    if is_instance_valid(match_event_banner):
+        match_event_banner.text = "KICK OFF  •  3"
+        match_event_banner.visible = true
     match_running = true
     if is_instance_valid(menu_layer):
         menu_layer.visible = false
@@ -1217,7 +1338,7 @@ func _input(event: InputEvent) -> void:
             joystick_knob.position = Vector2(58, 58) + joystick_vector * 43.0
 
 func _commentate(message: String) -> void:
-    if not commentator_enabled or commentary_cooldown > 0.0:
+    if not commentator_enabled or not match_running or kickoff_active or replay_active or commentary_cooldown > 0.0:
         return
     commentary_cooldown = 2.2
     var spoken := message
