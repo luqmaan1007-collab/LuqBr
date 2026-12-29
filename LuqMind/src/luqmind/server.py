@@ -282,22 +282,51 @@ class Handler(BaseHTTPRequestHandler):
             self._event("agent.stage", {"stage": "responding", "label": "LuqMind is writing"})
             greeting = greeting_response(latest_prompt)
             if greeting:
-                self._event("assistant.delta", {"content": greeting})
-                generated_characters = len(greeting)
+                draft = greeting
+                self._event("assistant.delta", {"content": draft})
             else:
-                generated_characters = 0
+                draft_parts = []
                 pending = ""
                 for piece in self._generate_text(messages, token_limit):
                     if not piece:
                         continue
+                    draft_parts.append(piece)
                     pending += piece
-                    generated_characters += len(piece)
                     if len(pending) >= 32 or "\\n" in pending:
                         self._event("assistant.delta", {"content": pending})
                         pending = ""
                 if pending:
                     self._event("assistant.delta", {"content": pending})
-            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "generated_characters": generated_characters})
+                draft = "".join(draft_parts).strip()
+            final_answer = draft
+            self._event("agent.stage", {"stage": "reviewing", "label": "Qwen is reviewing LuqMind's reply"})
+            review_messages = [
+                {"role": "system", "content": "You are Qwen, LuqMind's private quality reviewer. Review the draft for relevance to the user's request, factual or logical mistakes, accidental nonsense, corrupted fragments, language switching, and obvious omissions. Do not answer the user. Do not rewrite the draft. Return ONLY compact JSON: {\"pass\":true|false,\"issues\":[\"short issue\"],\"notes\":\"concise private correction guidance\"}. Set pass=true only when the draft is coherent and suitable to send. Do not flag harmless style choices. Preserve the user's language."},
+                {"role": "user", "content": "Latest user request:\\n" + latest_prompt[-5000:] + "\\n\\nRecent context:\\n" + json.dumps(messages[-8:], ensure_ascii=False)[:8000] + "\\n\\nLuqMind draft to review (not to rewrite):\\n" + draft[-12000:]}
+            ]
+            try:
+                review_raw = qwen_chat(review_messages, max_tokens=192)
+                candidate = review_raw.strip().replace("```json", "").replace("```", "").strip()
+                start = candidate.find("{")
+                end = candidate.rfind("}")
+                review = json.loads(candidate[start:end + 1]) if start >= 0 and end > start else {}
+                if review.get("pass") is False and review.get("issues"):
+                    notes = str(review.get("notes") or "; ".join(str(item) for item in review.get("issues", [])[:5]))[:3000]
+                    self._event("agent.stage", {"stage": "reviewing", "label": "LuqMind is applying Qwen's feedback"})
+                    repair_messages = list(messages)
+                    repair_messages.insert(0, {"role": "system", "content": "You are LuqMind, the primary assistant. Qwen privately reviewed your draft and found issues. Correct the draft using the review notes, but independently verify the notes and keep the original intent. You alone write the final response. Preserve all code blocks byte-for-byte, and never invent facts or tool results. Respond in the user's language.\n\nPrivate Qwen review notes:\n" + notes})
+                    repaired = "".join(self._generate_text(repair_messages, token_limit)).strip()
+                    if repaired and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)) and not response_issues(latest_prompt, repaired):
+                        final_answer = repaired
+                        self._event("assistant.replace", {"content": final_answer})
+                        self._event("agent.review_repaired", {"reviewer": "qwen"})
+                    else:
+                        self._event("agent.review_passed", {"reviewer": "qwen", "note": "Qwen flagged the draft, but LuqMind's safe correction check rejected the proposed repair."})
+                else:
+                    self._event("agent.review_passed", {"reviewer": "qwen"})
+            except Exception as exc:
+                self._event("agent.review_unavailable", {"reviewer": "qwen", "message": str(exc)[:240]})
+            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "reviewed_by": "qwen", "generated_characters": len(final_answer)})
             self.wfile.write(b"data: [DONE]\\n\\n")
             self.wfile.flush()
             return
