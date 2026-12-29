@@ -265,8 +265,8 @@ export function StudioPage(){
   const language=/[åäö]/i.test(text)?"sv-SE":"en-US"
   const voices=window.speechSynthesis.getVoices()
   const languageVoices=voices.filter(voice=>voice.lang.toLowerCase().startsWith(language.slice(0,2)))
-  const malePattern=/\\bmale\\b|\\bman\\b|david|mark|daniel|james|alex|fred|thomas|oliver|aaron|guy|lee|jorge/i
-  const femalePattern=/\\bfemale\\b|\\bwoman\\b|zira|samantha|victoria|karen|susan|ava|sara/i
+  const malePattern=/\bmale\b|\bman\b|david|mark|daniel|james|alex|fred|thomas|oliver|aaron|guy|lee|jorge/i
+  const femalePattern=/\bfemale\b|\bwoman\b|zira|samantha|victoria|karen|susan|ava|sara/i
   const genderVoice=languageVoices.find(voice=>voice.name.match(voiceGender==="female"?femalePattern:malePattern))
   const selectedVoice=voices.find(voice=>voice.voiceURI===selectedVoiceURI)
   utterance.lang=language
@@ -391,10 +391,10 @@ export function StudioPage(){
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText,question:true}:item))
         setActivity(current=>[...current,"Waiting for your answer · tap × to skip"])
        }
-       if(eventName==="tool.started")setActivity(current=>[...current,"Using a tool…"])
+       if(eventName==="tool.started")setActivity(current=>[...current,"LuqMind is using "+String(data.name||"a tool")+(data.reason?" · "+String(data.reason):"")+"…"])
        if(eventName==="tool.completed"){
         const toolResult=data.result||{}
-        setActivity(current=>[...current,toolResult.exit_code!==undefined?(toolResult.exit_code===0?"A tool finished successfully.":"A tool finished with an error."):"Finished a tool step."])
+        setActivity(current=>[...current,"LuqMind finished "+String(data.name||"a step")+(toolResult.exit_code!==undefined?(toolResult.exit_code===0?" successfully.":" with an error.")+".":"." )])
         const artifacts=findArtifacts(data.result||{},gateway)
         if(artifacts.length)setMessages(current=>current.map(item=>item.id===assistant.id?{...item,artifacts:[...(item.artifacts||[]),...artifacts]}:item))
        }
