@@ -228,6 +228,7 @@ func _circle_arc(label: String, center: Vector3, radius: float, segments: int, c
         add_child(segment)
 
 func _build_stadium() -> void:
+    await get_tree().process_frame
     var concrete := Color(0.075, 0.095, 0.12)
     var seat_a := Color(0.08, 0.18, 0.28)
     var seat_b := Color(0.12, 0.24, 0.34)
@@ -950,11 +951,12 @@ func _commentate(message: String) -> void:
             "He lines it up and takes the shot!": "Han laddar skottet och skjuter!"
         }
         spoken = translations.get(message, message)
-    if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
-        var voices := DisplayServer.tts_get_voices()
-        var voice_id := ""
-        for voice in voices:
-            if commentator_language in voice.get("locale", "").to_lower():
-                voice_id = voice.get("id", "")
-                break
-        DisplayServer.tts_speak(spoken, voice_id, 82, 1.0, 1.0, 0)
+    var voices := DisplayServer.tts_get_voices()
+    if voices.is_empty():
+        return
+    var voice_id := ""
+    for voice in voices:
+        if commentator_language in voice.get("locale", "").to_lower():
+            voice_id = voice.get("id", "")
+            break
+    DisplayServer.tts_speak(spoken, voice_id, 82, 1.0, 1.0, 0)
