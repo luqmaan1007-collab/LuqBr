@@ -6,7 +6,7 @@ swift build -c release
 APP="$ROOT/dist/Lino.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine/bin" "$APP/Contents/Resources/Engine/scripts" "$APP/Contents/Resources/Engine/Integrations"
-cp ".build/release/Lino" "$APP/Contents/MacOS/LuqEngine"
+cp ".build/release/Lino" "$APP/Contents/MacOS/Lino"
 cp ".build/release/luqengine-mcp" "$APP/Contents/Resources/Engine/bin/luqengine-mcp"
 cp scripts/export.sh scripts/build-macos.sh "$APP/Contents/Resources/Engine/scripts/"
 cp -R Integrations/. "$APP/Contents/Resources/Engine/Integrations/"
@@ -24,6 +24,25 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key>
+<array>
+<dict>
+<key>CFBundleTypeName</key><string>Lino Project</string>
+<key>CFBundleTypeRole</key><string>Editor</string>
+<key>LSHandlerRank</key><string>Owner</string>
+<key>LSItemContentTypes</key><array><string>com.luqbr.lino-project</string></array>
+</dict>
+</array>
+<key>UTExportedTypeDeclarations</key>
+<array>
+<dict>
+<key>UTTypeIdentifier</key><string>com.luqbr.lino-project</string>
+<key>UTTypeDescription</key><string>Lino Game Project Manifest</string>
+<key>UTTypeConformsTo</key><array><string>public.json</string><string>public.data</string></array>
+<key>UTTypeTagSpecification</key>
+<dict><key>public.filename-extension</key><array><string>lino</string></array><key>public.mime-type</key><string>application/vnd.lino.project+json</string></dict>
+</dict>
+</array>
 </dict>
 </plist>
 PLIST
