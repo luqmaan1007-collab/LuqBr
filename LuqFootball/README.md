@@ -47,6 +47,9 @@ Set runner labels as documented in the workflow files. Android packaging additio
 - `AFootballAIController`: basic server-side ball pursuit and kick behavior. This is a prototype opponent, not the six requested difficulty levels or tactical team AI.
 - `UFootballPlayerCard`: data asset schema for fictional player cards and football attributes.
 - `UFootballSquadSave`: local save-game data structure for club, formation, starting lineup, substitutes and earned coins.
+- `UFootballWorldDatabase`: seeded generator for 300 fictional clubs with 23 generated players each by default.
+- `UFootballCareerSave`: local career progression, match statistics, training XP and trophy records.
+- `AFootballGoalNet`: constrained physics-node net prototype designed to react to ball impacts.
 
 The default virtual joystick is enabled. A player can move with the configured axis mappings; touch buttons for pass/shoot/tackle still need a UMG widget. The arena is generated at runtime from Unreal's basic meshes, so it is a blockout stadium rather than a finished realistic stadium. The character exposes `MoveFromTouch`, `SetSprinting`, `PassBall`, `ShootBall` and `Tackle` for a future UMG touch-control widget. The gameplay still needs authored player/stadium meshes, animations, a playable map, a configured GameMode pawn class, and UI assets before it can be launched as a complete match.
 
@@ -58,3 +61,14 @@ The default virtual joystick is enabled. A player can move with the configured a
 - Player cards and squad save types are data foundations; pack opening, chemistry, progression, secure inventory and cloud sync are not implemented.
 - There is no production matchmaking, friend service, dedicated server deployment, chat moderation or authoritative account backend in this branch.
 - No real 3D assets or cooked game map are included yet.
+
+
+## Newly added systems
+
+- 300 fictional clubs and 6,900 generated player records per default database generation (23 per club). Generation is deterministic by seed and can be called from Blueprint.
+- Player career save model with appearances, goals, assists, clean sheets, training progression, overall rating, transfer value and trophies.
+- Charged shooting with hold/release power scaling, basic dribbling nudge, sprint, pass, tackle and touch movement entry points.
+- A constrained physics-node goal-net prototype. It still needs visual net rendering, tuning and in-game goal attachment.
+- A gated PS5 BuildCookRun workflow for a licensed self-hosted PS5 runner. It does not create a retail-ready PS5 .pkg without Sony's platform SDK and packaging/signing environment.
+
+These additions are code foundations and prototypes, not a finished production game. No Unreal compile, Android/iOS package, or PS5 package has been verified in this environment. See Documentation/GAMEPLAY_SYSTEMS.md and Documentation/PS5_SUPPORT.md.
