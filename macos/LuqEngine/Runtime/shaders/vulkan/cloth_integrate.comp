@@ -1,0 +1,12 @@
+#version 450
+layout(local_size_x=128) in;
+struct Particle { vec4 position; vec4 previous; vec4 normal; };
+layout(std430,binding=0) buffer Particles { Particle particles[]; };
+layout(push_constant) uniform Params { uint count; float deltaTime; float damping; float gravity; float wind; } params;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=params.count) return;
+    vec3 velocity=(particles[id].position.xyz-particles[id].previous.xyz)*(1.0-params.damping);
+    particles[id].previous=particles[id].position;
+    particles[id].position.xyz+=velocity+vec3(params.wind*0.18,params.gravity,params.wind*0.08)*params.deltaTime*params.deltaTime;
+}
