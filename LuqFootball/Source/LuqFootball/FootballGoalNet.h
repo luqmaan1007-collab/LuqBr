@@ -2,6 +2,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "FootballGoalNet.generated.h"
+
+class USceneComponent;
+class USphereComponent;
 UCLASS()
 class LUQFOOTBALL_API AFootballGoalNet : public AActor
 {
