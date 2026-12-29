@@ -43,6 +43,20 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
 
+      - name: Configure iOS export team
+        env:
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          config = Path("LuqFootball-Godot/export_presets.cfg")
+          content = config.read_text()
+          team_id = os.environ.get("IOS_TEAM_ID", "").strip() or "0000000000"
+          content = content.replace('application/app_store_team_id=""', f'application/app_store_team_id="{team_id}"')
+          config.write_text(content)
+          PY
+
       - name: Export iOS Xcode project
         run: |
           mkdir -p build/ios
