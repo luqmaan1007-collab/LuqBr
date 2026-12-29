@@ -36,7 +36,7 @@ jobs:
           AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
           echo "Available storage: ${AVAILABLE_MB} MB"
           if (( AVAILABLE_MB < 70000 )); then
-            echo "::error::The standard GitHub-hosted macOS runner does not have enough free disk space to download and compile Unreal Engine 5.9. A GitHub-hosted larger runner with at least 70 GB free is required."
+            echo "::error::This Unreal Engine 5.9 source build needs at least 70 GB free, but GitHub-hosted macOS runners, including larger macOS runners, provide only 14 GB SSD. This workflow needs a separately supplied prebuilt UE 5.9 macOS engine/toolchain; switching to a larger GitHub macOS runner will not fix the disk limit."
             exit 1
           fi
 
