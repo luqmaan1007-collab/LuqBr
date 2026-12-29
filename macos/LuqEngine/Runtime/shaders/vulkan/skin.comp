@@ -1,0 +1,15 @@
+#version 450
+layout(local_size_x=128) in;
+struct Influence { uvec4 joints; vec4 weights; };
+layout(std430,binding=0) readonly buffer Source { vec4 source[]; };
+layout(std430,binding=1) readonly buffer Influences { Influence influences[]; };
+layout(std430,binding=2) readonly buffer JointMatrices { mat4 joints[]; };
+layout(std430,binding=3) writeonly buffer Destination { vec4 destination[]; };
+layout(push_constant) uniform Params { uint vertexCount; } params;
+void main() {
+    uint id=gl_GlobalInvocationID.x;
+    if(id>=params.vertexCount) return;
+    vec4 p=vec4(0.0);
+    for(uint i=0;i<4;i++) p+=(joints[influences[id].joints[i]]*source[id])*influences[id].weights[i];
+    destination[id]=p;
+}
