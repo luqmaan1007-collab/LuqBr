@@ -9,14 +9,14 @@ class QwenUnavailable(RuntimeError):
 
 
 def qwen_config(vision=False):
-    if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
-        raise QwenUnavailable("The local Qwen partner is disabled.")
+    if os.getenv("LUQMIND_LOCAL_HELPER_ENABLED", os.getenv("LUQMIND_QWEN_ENABLED", "1")).strip().lower() in {"0", "false", "no", "off"}:
+        raise QwenUnavailable("The local OpenAI helper is disabled.")
     endpoint = os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434").strip().rstrip("/")
     model_name = "LUQMIND_QWEN_VISION_MODEL" if vision else "LUQMIND_LOCAL_MODEL"
     default_model = "qwen2.5vl:3b" if vision else "gpt-oss:20b"
     model = os.getenv(model_name, default_model).strip()
     if not endpoint or not model:
-        raise QwenUnavailable("Set LUQMIND_QWEN_URL and the selected Qwen model.")
+        raise QwenUnavailable("Set LUQMIND_QWEN_URL and the selected local model.")
     return endpoint, model
 
 
@@ -24,7 +24,7 @@ def qwen_status():
     try:
         endpoint, model = qwen_config()
         _, vision_model = qwen_config(vision=True)
-        return {"enabled": True, "model": model, "vision_model": vision_model, "endpoint": endpoint, "role": "fallback_partner"}
+        return {"enabled": True, "model": model, "vision_model": vision_model, "endpoint": endpoint, "role": "private_local_helper"}
     except QwenUnavailable:
         return {"enabled": False, "model": None, "vision_model": None, "role": "fallback_partner"}
 
