@@ -8,26 +8,29 @@ class QwenUnavailable(RuntimeError):
     pass
 
 
-def qwen_config():
+def qwen_config(vision=False):
     if os.getenv("LUQMIND_QWEN_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         raise QwenUnavailable("The local Qwen partner is disabled.")
     endpoint = os.getenv("LUQMIND_QWEN_URL", "http://127.0.0.1:11434").strip().rstrip("/")
-    model = os.getenv("LUQMIND_QWEN_MODEL", "qwen2.5vl:3b").strip()
+    model_name = "LUQMIND_QWEN_VISION_MODEL" if vision else "LUQMIND_QWEN_MODEL"
+    default_model = "qwen2.5vl:3b" if vision else "qwen3:4b"
+    model = os.getenv(model_name, default_model).strip()
     if not endpoint or not model:
-        raise QwenUnavailable("Set LUQMIND_QWEN_URL and LUQMIND_QWEN_MODEL.")
+        raise QwenUnavailable("Set LUQMIND_QWEN_URL and the selected Qwen model.")
     return endpoint, model
 
 
 def qwen_status():
     try:
         endpoint, model = qwen_config()
-        return {"enabled": True, "model": model, "endpoint": endpoint, "role": "fallback_partner"}
+        _, vision_model = qwen_config(vision=True)
+        return {"enabled": True, "model": model, "vision_model": vision_model, "endpoint": endpoint, "role": "fallback_partner"}
     except QwenUnavailable:
-        return {"enabled": False, "model": None, "role": "fallback_partner"}
+        return {"enabled": False, "model": None, "vision_model": None, "role": "fallback_partner"}
 
 
 def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image accurately."):
-    endpoint, model = qwen_config()
+    endpoint, model = qwen_config(vision=True)
     if not isinstance(image_base64, str) or not image_base64 or len(image_base64) > 34_000_000:
         raise ValueError("Image must be base64 text smaller than 25 MB.")
     if not isinstance(mime_type, str) or not mime_type.startswith("image/"):
@@ -49,7 +52,7 @@ def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image
         method="POST"
     )
     try:
-        with urllib.request.urlopen(request, timeout=180) as response:
+        with urllib.request.urlopen(request) as response:
             result = json.loads(response.read(8_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", "replace")
@@ -62,7 +65,7 @@ def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image
     return {"text": content.strip(), "model": model, "provider": "local_ollama"}
 
 
-def qwen_chat(messages, max_tokens=512, timeout=12):
+def qwen_chat(messages, max_tokens=512):
     endpoint, model = qwen_config()
     payload = {
         "model": model,
@@ -84,7 +87,7 @@ def qwen_chat(messages, max_tokens=512, timeout=12):
         method="POST"
     )
     try:
-        with urllib.request.urlopen(request, timeout=max(1, min(int(timeout), 180))) as response:
+        with urllib.request.urlopen(request) as response:
             result = json.loads(response.read(8_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read(2000).decode("utf-8", "replace")
