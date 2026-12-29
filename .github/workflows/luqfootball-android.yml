@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.UE_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 360
     env:
       UE_ROOT: ${{ github.workspace }}/UnrealEngine
@@ -30,8 +30,8 @@ jobs:
           set -euo pipefail
           AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
           echo "Available storage: ${AVAILABLE_MB} MB"
-          if (( AVAILABLE_MB < 70000 )); then
-            echo "::error::The standard GitHub-hosted runner does not have enough free disk space to download and compile Unreal Engine 5.9. A GitHub-hosted larger runner with at least 70 GB free is required."
+          if (( AVAILABLE_MB < 220000 )); then
+            echo "::error::Unreal Engine 5.9 source setup and Android packaging need a Linux runner with about 220 GB free. Configure the repository Actions variable UE_LINUX_RUNNER with the label of an available GitHub-hosted 8-core/300-GB Linux larger runner. The default ubuntu-latest runner is too small."
             exit 1
           fi
 
