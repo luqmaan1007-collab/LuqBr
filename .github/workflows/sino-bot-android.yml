@@ -13,9 +13,9 @@ concurrency:
 permissions:
   contents: write
 jobs:
-  build:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout Sino Bot branch
         uses: actions/checkout@v4
@@ -59,7 +59,30 @@ jobs:
           flutter build apk --release \
             --dart-define=GOOGLE_OAUTH_CLIENT_ID="$GOOGLE_OAUTH_CLIENT_ID" \
             --dart-define=GITHUB_OAUTH_CLIENT_ID="$GITHUB_OAUTH_CLIENT_ID"
-      - name: Build unsigned iOS application
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sino-bot-android-apk
+          path: SinoBot/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+  ios:
+    needs: android
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - name: Checkout generated native iOS project
+        uses: actions/checkout@v4
+        with:
+          ref: feat/sino-bot-agent-app
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        working-directory: SinoBot
+        run: flutter pub get
+      - name: Build unsigned iOS IPA
         working-directory: SinoBot
         env:
           GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
@@ -68,12 +91,6 @@ jobs:
           flutter build ipa --release --no-codesign \
             --dart-define=GOOGLE_OAUTH_CLIENT_ID="$GOOGLE_OAUTH_CLIENT_ID" \
             --dart-define=GITHUB_OAUTH_CLIENT_ID="$GITHUB_OAUTH_CLIENT_ID"
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: sino-bot-android-apk
-          path: SinoBot/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
       - name: Upload unsigned iOS IPA
         uses: actions/upload-artifact@v4
         with:
