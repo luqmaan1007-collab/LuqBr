@@ -23,17 +23,56 @@ jobs:
       IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
+      UE_ROOT: ${{ runner.temp }}/UnrealEngine
     runs-on: macos-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check available runner storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          AVAILABLE_MB="$(df -Pm "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          echo "Available storage: ${AVAILABLE_MB} MB"
+          if (( AVAILABLE_MB < 70000 )); then
+            echo "::error::The standard GitHub-hosted macOS runner does not have enough free disk space to download and compile Unreal Engine 5.9. A GitHub-hosted larger runner with at least 70 GB free is required."
+            exit 1
+          fi
+
+      - name: Download public Unreal Engine 5.9 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$UE_ROOT"
+          curl --fail --location --retry 5 --retry-delay 3 \
+            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/release \
+            -o "$RUNNER_TEMP/unreal-engine-5.9.tar.gz"
+          tar -xzf "$RUNNER_TEMP/unreal-engine-5.9.tar.gz" --strip-components=1 -C "$UE_ROOT"
+          test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
+
+      - name: Download Unreal Engine dependencies and generate projects
+        shell: bash
+        working-directory: ${{ runner.temp }}/UnrealEngine
+        run: |
+          set -euo pipefail
+          ./Setup.command
+          ./GenerateProjectFiles.command
+
+      - name: Build Unreal Engine editor
+        shell: bash
+        working-directory: ${{ runner.temp }}/UnrealEngine
+        run: |
+          set -euo pipefail
+          Engine/Build/BatchFiles/Mac/Build.sh UnrealEditor Mac Development -WaitMutex
+
       - name: Validate Unreal and Xcode
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${UE_ROOT:-}" || { echo "::error::GitHub-hosted macOS runners do not include Unreal Engine 5.4. Supply an authorized UE 5.4 installation through UE_ROOT or use a runner that has UE installed."; exit 1; }
-          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" || { echo "::error::RunUAT.sh not found."; exit 1; }
+          test -x "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
           xcodebuild -version
+
       - name: Prepare signing credentials
         shell: bash
         run: |
@@ -58,6 +97,7 @@ jobs:
           echo "LUQFOOTBALL_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           echo "LUQFOOTBALL_CERT=$CERT" >> "$GITHUB_ENV"
           echo "LUQFOOTBALL_PROFILE=$PROFILE" >> "$GITHUB_ENV"
+
       - name: Build iOS archive
         shell: bash
         run: |
@@ -71,6 +111,7 @@ jobs:
             -noP4 -platform=IOS -clientconfig=Shipping -build -cook -stage -pak -package -archive \
             -archivedirectory="$GITHUB_WORKSPACE/artifacts/ios" "${ARGS[@]}"
           find artifacts/ios -type f \( -name '*.ipa' -o -name '*.app' \) -print
+
       - name: Export signed and unsigned IPAs
         shell: bash
         run: |
@@ -107,6 +148,7 @@ jobs:
           codesign --remove-signature "$APP_PATH" || true
           (cd "$RUNNER_TEMP/luqfootball-ipa" && /usr/bin/zip -qr "$GITHUB_WORKSPACE/artifacts/ios/unsigned/LuqFootball-unsigned.ipa" Payload)
           test -s artifacts/ios/unsigned/LuqFootball-unsigned.ipa
+
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
@@ -114,6 +156,7 @@ jobs:
           path: artifacts/ios/unsigned/LuqFootball-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
       - name: Upload signed IPA
         if: ${{ hashFiles('artifacts/ios/signed/LuqFootball-signed.ipa') != '' }}
         uses: actions/upload-artifact@v4
@@ -122,6 +165,7 @@ jobs:
           path: artifacts/ios/signed/LuqFootball-signed.ipa
           if-no-files-found: error
           retention-days: 14
+
       - name: Clean signing material
         if: always()
         shell: bash
