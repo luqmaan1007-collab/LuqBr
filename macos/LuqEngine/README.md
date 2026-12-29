@@ -1,50 +1,34 @@
 # LuqEngine
 
-LuqEngine is an experimental native macOS editor and shared C++20 runtime project. This milestone adds a forward PBR Metal viewport prototype, triangle-mesh cloth collision and workspace-scoped MCP game coding tools.
+LuqEngine is an experimental native macOS game editor and shared C++20 runtime. The desktop editor provides project creation/opening, a scene hierarchy, asset importing, source editing, a Metal PBR viewport, build output, export controls and an MCP setup panel.
 
-## PBR viewport
+## Desktop workflow
 
-- Cook-Torrance forward shading with GGX distribution, Schlick Fresnel, metallic/roughness controls and depth testing.
-- Directional key light, analytic environment reflection/ambient approximation and tone mapping.
-- This is not yet a full AAA renderer: shadow-map rendering, HDR image-based lighting, screen-space reflections, bloom and a configurable post-processing graph remain outstanding.
+Open LuqEngine, choose New or Open, edit project source and scene files, import assets, build, and export from the editor. Build and export processes run in the background and report their output in the Output panel; users do not need to operate Terminal for the editor workflow.
 
-## Shared runtime
+New projects include a LuqEngine project descriptor, starter scene, sample C++ player-controller source, CMake build target, game-design brief, asset folder and licence register.
 
-- Portable C++20 library with CMake tests.
-- CPU cloth stretch/bend solver, pinning, wind, normals and wrinkle-energy measurement.
-- Spatial-hash cloth self-collision.
-- Sphere, capsule and triangle-mesh cloth collision.
-- Skeletal hierarchy and animation sampling into final skin matrices.
-- Native Metal compute integration backend with buffer upload/readback and cloth integration dispatch.
-- Metal/Vulkan shader source prototypes for cloth collision and skinning; GPU skinning and GPU collision dispatch are not yet connected to character meshes.
-- Vulkan and Direct3D12 are not implemented backends in this revision.
+The viewport is currently a PBR/shadowed renderer demonstration. Scene hierarchy and inspector controls are an editor foundation; persistent transform/material editing, scene execution, camera manipulation, drag-and-drop, undo/redo and play-mode simulation are not complete yet.
 
-## MCP game coding agent
+## Rendering and simulation
 
-The MCP server exposes workspace-scoped tools for listing, reading, writing and precisely patching project files; creating scenes and cloth configs; scaffolding a game project; and running allowlisted CMake, CTest, Swift and Godot checks. File access is constrained to the configured workspace, writes are atomic and limited to 2 MB, and arbitrary shell commands are not exposed.
+- Metal forward PBR prototype with Cook-Torrance/GGX, metallic/roughness shading, directional shadow-map pass and analytic environment approximation.
+- CPU cloth stretch/bend solver, pinning, wind, normals, wrinkle-energy measurement, spatial-hash self-collision, sphere/capsule and triangle-mesh collision.
+- Shared C++20 runtime and skeletal animation sampling.
+- GPU compute backend work is experimental; GPU skinning and cloth collision dispatches are not yet automatically bound to imported character meshes.
+- Full HDR image-based lighting, screen-space reflections, bloom, post-processing graph, Vulkan/D3D12 renderers and a production frame graph remain future work.
 
-Build the editor and MCP server:
+## MCP AI coding
 
-\`\`\`sh
-cd macos/LuqEngine
-swift build -c release
-\`\`\`
+The AI/MCP panel displays a workspace-specific MCP configuration and lets you copy it. The bundled MCP server exposes project inspection, file read/write/patch, scene and cloth creation, game scaffolding and allowlisted build/test tasks. Connect it to ChatGPT or Claude; the external assistant can then iteratively create and modify scripts, scenes, gameplay logic and project data. LuqEngine does not embed a private ChatGPT/Claude model or bypass the assistant provider's own MCP connection flow.
 
-The executable is .build/release/luqengine-mcp. Set its working directory to the game project, or set LUQENGINE_WORKSPACE explicitly. An AI coding assistant can use the tools to create and modify scripts, scenes, gameplay systems, UI and project assets metadata, then run supported validation tasks and fix errors. The MCP toolset enables iterative whole-game development; it does not make the unfinished runtime automatically execute every generated component.
+## Export support
 
-## Build the shared runtime
+- DMG packages the running LuqEngine macOS app.
+- APK builds an Android Gradle project containing its own Android application/runtime.
+- IPA archives an iOS Xcode project and requires Apple signing/provisioning.
+- EXE builds a CMake project using a Windows-capable toolchain.
 
-\`\`\`sh
-cd macos/LuqEngine/Runtime
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-ctest --test-dir build --output-on-failure
-\`\`\`
+The current exporters are platform project adapters, not a finished single-project cross-platform game runtime. The shared runtime still needs platform window/input/audio, production rendering backends, scene loading/execution, glTF/GLB import, physics/gameplay systems and platform application shells before one LuqEngine game can be exported unchanged to every platform.
 
-GitHub Actions compiles the editor/MCP app and tests the portable C++ runtime on macOS, Windows and Linux. Platform compilation does not prove complete playable runtime support.
-
-## Export status
-
-DMG packages the native macOS editor. APK builds a supplied Android Gradle project. IPA archives a supplied iOS Xcode project and requires Apple signing/provisioning. EXE builds a supplied CMake project with a Windows-capable toolchain. These adapters do not yet export one LuqEngine game project to all four platforms. A unified glTF/GLB asset pipeline, platform window/input/audio layers, production graphics backends, scene execution, physics integration and platform app shells remain required.
-
-LuqEngine is early-stage software, not a finished AAA engine. The renderer and MCP agent are foundations for building toward that goal.
+LuqEngine is early-stage software, not yet a commercial AAA engine. This README describes the implemented editor foundation and remaining engineering work.

@@ -372,7 +372,9 @@ final class EditorModel: ObservableObject {
         try writeJSON(scene, url.appendingPathComponent("Scenes/Main.luqscene"))
         let cpp = "#include <algorithm>\nnamespace game {\nstruct PlayerInput { float x; float z; bool jump; };\nstruct PlayerState { float x=0,y=0,z=0,vy=0; bool grounded=true; };\nvoid update(PlayerState& p,const PlayerInput& i,float dt){p.x+=i.x*4.5f*dt;p.z+=i.z*4.5f*dt;if(i.jump&&p.grounded){p.vy=5;p.grounded=false;}p.vy-=9.81f*dt;p.y+=p.vy*dt;if(p.y<0){p.y=0;p.vy=0;p.grounded=true;}}\n}\n"
         try cpp.write(to: url.appendingPathComponent("Scripts/PlayerController.cpp"), atomically: true, encoding: .utf8)
-        try "# \(name)\n\nLuqEngine game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        let cmake = "cmake_minimum_required(VERSION 3.24)\nproject(" + name + " LANGUAGES CXX)\nadd_library(" + name + "Logic STATIC Scripts/PlayerController.cpp)\ntarget_compile_features(" + name + "Logic PUBLIC cxx_std_20)\n"
+        try cmake.write(to: url.appendingPathComponent("CMakeLists.txt"), atomically: true, encoding: .utf8)
+        try "# " + name + "\n\nLuqEngine game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         try "# Asset licences\n\nRecord source, author and licence for imported assets.\n".write(to: url.appendingPathComponent("ASSET_LICENSES.md"), atomically: true, encoding: .utf8)
         try "# Game design\n\n## Core loop\n\n## Controls\n\n## Levels\n\n## Enemies\n\n## Progression\n\n## UI and audio\n".write(to: url.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
     }
@@ -533,9 +535,9 @@ final class EditorModel: ObservableObject {
 
     func build() {
         if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
-            run(["cmake","-S",".","-B",".luqbuild","-DCMAKE_BUILD_TYPE=Debug"])
+            run(["bash","-lc","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
-            run(["swift","build","-c","debug"])
+            run(["bash","-lc","swift build -c debug"])
         } else if fm.fileExists(atPath: projectURL.appendingPathComponent("gradlew").path) {
             run(["./gradlew","assembleDebug"])
         } else {
