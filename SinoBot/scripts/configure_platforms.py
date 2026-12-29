@@ -17,11 +17,11 @@ with plist_path.open("wb") as handle:
 gradle_path = Path("android/app/build.gradle.kts")
 gradle = gradle_path.read_text()
 if 'manifestPlaceholders["appAuthRedirectScheme"]' not in gradle:
-    match = re.search(r"defaultConfig\\s*\\{", gradle)
+    match = re.search(r"defaultConfig\s*\{", gradle)
     if not match:
         raise SystemExit("Could not locate Android defaultConfig block")
     pos = match.end()
-    gradle = gradle[:pos] + '\\n        manifestPlaceholders["appAuthRedirectScheme"] = "com.luqbr.sinobot"' + gradle[pos:]
+    gradle = gradle[:pos] + '\n        manifestPlaceholders["appAuthRedirectScheme"] = "com.luqbr.sinobot"' + gradle[pos:]
 gradle_path.write_text(gradle)
 
 manifest_path = Path("android/app/src/main/AndroidManifest.xml")
