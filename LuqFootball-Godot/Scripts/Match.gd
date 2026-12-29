@@ -405,16 +405,20 @@ func _broadcast_snapshot(delta: float) -> void:
     if snapshot_clock < 0.05:
         return
     snapshot_clock = 0.0
-    rpc("apply_snapshot", home_player.global_position, home_player.rotation.y, away_player.global_position, away_player.rotation.y, ball.global_position, ball.linear_velocity, home_score, away_score, match_time)
+    rpc("apply_snapshot", home_player.global_position, home_player.rotation.y, home_player.velocity, away_player.global_position, away_player.rotation.y, away_player.velocity, ball.global_position, ball.linear_velocity, home_score, away_score, match_time)
 
 @rpc("authority", "call_remote", "unreliable")
-func apply_snapshot(home_pos: Vector3, home_yaw: float, away_pos: Vector3, away_yaw: float, ball_pos: Vector3, ball_velocity: Vector3, home_goals: int, away_goals: int, elapsed_time: float) -> void:
+func apply_snapshot(home_pos: Vector3, home_yaw: float, home_velocity: Vector3, away_pos: Vector3, away_yaw: float, away_velocity: Vector3, ball_pos: Vector3, ball_velocity: Vector3, home_goals: int, away_goals: int, elapsed_time: float) -> void:
     if not NetworkSession.is_online() or NetworkSession.is_host():
         return
     home_player.global_position = home_player.global_position.lerp(home_pos, 0.75)
     home_player.rotation.y = home_yaw
+    if home_player.has_method("set_motion"):
+        home_player.set_motion(Vector2(home_velocity.x, home_velocity.z).length() / SPRINT_SPEED, Vector2(home_velocity.x, home_velocity.z).length() > PLAYER_SPEED)
     away_player.global_position = away_player.global_position.lerp(away_pos, 0.75)
     away_player.rotation.y = away_yaw
+    if away_player.has_method("set_motion"):
+        away_player.set_motion(Vector2(away_velocity.x, away_velocity.z).length() / SPRINT_SPEED, Vector2(away_velocity.x, away_velocity.z).length() > PLAYER_SPEED)
     ball.global_position = ball_pos
     ball.linear_velocity = ball_velocity
     home_score = home_goals
