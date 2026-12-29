@@ -1,20 +1,16 @@
 # ChatGPT integration
 
-LuqEngine exposes a local MCP server. ChatGPT MCP availability depends on the user's ChatGPT plan, workspace policy and client support for local/remote MCP connections.
+LuqEngine exposes a local MCP server for game-project coding. Availability depends on your ChatGPT plan, workspace policy and client support for local or remote MCP connections.
 
-Build the server:
+Build it with:
 
-```sh
+\`\`\`sh
 cd macos/LuqEngine
 swift build -c release
-```
+\`\`\`
 
-Executable path:
+Executable: .build/release/luqengine-mcp
 
-```
-<repo>/macos/LuqEngine/.build/release/luqengine-mcp
-```
+Register it as an MCP server with its working directory set to the game project. Set LUQENGINE_WORKSPACE to explicitly constrain the workspace root. Do not expose a local filesystem server to the public internet without authentication and authorization.
 
-If your ChatGPT MCP client supports local stdio servers, register that executable as an MCP server and set its working directory to your game project. If your ChatGPT client only accepts remote MCP servers, expose a secured remote MCP endpoint separately; do not expose an unauthenticated local filesystem tool to the internet.
-
-Available tools: `create_scene`, `create_cloth_config`, `inspect_project`.
+Tools include inspect_project, read_file, write_file, apply_patch, create_scene, create_cloth_config, create_game_project and run_task. The assistant can edit project code and data, scaffold a game, run allowlisted builds/tests, inspect errors and iterate. Game-specific assets and complete cross-platform runtime execution remain engine/project work.

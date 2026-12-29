@@ -2,14 +2,14 @@
 
 Build the MCP executable:
 
-```sh
+\`\`\`sh
 cd macos/LuqEngine
 swift build -c release
-```
+\`\`\`
 
-Add this server to Claude Desktop's MCP configuration, replacing both paths with absolute paths on your Mac:
+Add the local stdio server to Claude Desktop's MCP configuration, replacing paths with absolute paths:
 
-```json
+\`\`\`json
 {
   "mcpServers": {
     "luqengine": {
@@ -19,6 +19,8 @@ Add this server to Claude Desktop's MCP configuration, replacing both paths with
     }
   }
 }
-```
+\`\`\`
 
-Restart Claude Desktop after saving. Available tools: `create_scene`, `create_cloth_config`, `inspect_project`.
+Set LUQENGINE_WORKSPACE in the server environment to explicitly constrain the workspace. Restart Claude Desktop after saving.
+
+The server provides project listing, file read/write/patch, scene and cloth creation, game-project scaffolding, and allowlisted build/test tasks. It can iteratively create and modify a game's source project, but LuqEngine still needs complete scene execution and unified platform exports.

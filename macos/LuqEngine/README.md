@@ -1,71 +1,50 @@
 # LuqEngine
 
-LuqEngine is an experimental lightweight native macOS editor with a new shared C++20 runtime foundation targeting macOS, iOS, Android and Windows.
+LuqEngine is an experimental native macOS editor and shared C++20 runtime project. This milestone adds a forward PBR Metal viewport prototype, triangle-mesh cloth collision and workspace-scoped MCP game coding tools.
 
-## Editor and AI foundation
+## PBR viewport
 
-- SwiftUI editor shell and Metal viewport prototype.
-- MCP server over stdio with scene creation, cloth setup configuration and project inspection tools.
-- ChatGPT and Claude MCP setup guides in `Integrations/`.
+- Cook-Torrance forward shading with GGX distribution, Schlick Fresnel, metallic/roughness controls and depth testing.
+- Directional key light, analytic environment reflection/ambient approximation and tone mapping.
+- This is not yet a full AAA renderer: shadow-map rendering, HDR image-based lighting, screen-space reflections, bloom and a configurable post-processing graph remain outstanding.
 
-## Shared runtime foundation
+## Shared runtime
 
-See [Runtime/README.md](Runtime/README.md).
+- Portable C++20 library with CMake tests.
+- CPU cloth stretch/bend solver, pinning, wind, normals and wrinkle-energy measurement.
+- Spatial-hash cloth self-collision.
+- Sphere, capsule and triangle-mesh cloth collision.
+- Skeletal hierarchy and animation sampling into final skin matrices.
+- Native Metal compute integration backend with buffer upload/readback and cloth integration dispatch.
+- Metal/Vulkan shader source prototypes for cloth collision and skinning; GPU skinning and GPU collision dispatch are not yet connected to character meshes.
+- Vulkan and Direct3D12 are not implemented backends in this revision.
 
-- Portable C++20 library with CMake and cross-platform build tests.
-- Shared scene/render-device contracts, PBR material data and light data.
-- Cloth CPU reference solver with stretch/bend constraints, pinning, wind, normals and wrinkle-energy measurement.
-- Metal compute shader starting points for cloth integration and four-influence skeletal skinning.
-- Vulkan compute shader starting points for cloth integration and skeletal skinning.
-- Skeleton hierarchy and animation clip/track data structures with animator timing interface.
-- Metal PBR fragment shader starting point.
+## MCP game coding agent
 
-These are engine foundations, not a finished AAA renderer. The compute shaders are not yet dispatched by a production GPU backend. The current animator does not yet evaluate animation tracks into final joint matrices. The current cloth GPU shader is an integration pass; GPU constraint iterations, self-collision, character collision and runtime mesh synchronization remain to be implemented.
+The MCP server exposes workspace-scoped tools for listing, reading, writing and precisely patching project files; creating scenes and cloth configs; scaffolding a game project; and running allowlisted CMake, CTest, Swift and Godot checks. File access is constrained to the configured workspace, writes are atomic and limited to 2 MB, and arbitrary shell commands are not exposed.
 
-## Build the macOS editor and MCP server
+Build the editor and MCP server:
 
-```sh
+\`\`\`sh
 cd macos/LuqEngine
 swift build -c release
-swift run -c release LuqEngine
-```
+\`\`\`
+
+The executable is .build/release/luqengine-mcp. Set its working directory to the game project, or set LUQENGINE_WORKSPACE explicitly. An AI coding assistant can use the tools to create and modify scripts, scenes, gameplay systems, UI and project assets metadata, then run supported validation tasks and fix errors. The MCP toolset enables iterative whole-game development; it does not make the unfinished runtime automatically execute every generated component.
 
 ## Build the shared runtime
 
-```sh
+\`\`\`sh
 cd macos/LuqEngine/Runtime
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build --output-on-failure
-```
+\`\`\`
 
-GitHub Actions builds and tests the shared C++ library on macOS, Windows and Linux, cross-compiles Android arm64 and builds an iOS simulator library. This verifies the shared core compiles; it does not yet produce complete playable game packages for all platforms.
+GitHub Actions compiles the editor/MCP app and tests the portable C++ runtime on macOS, Windows and Linux. Platform compilation does not prove complete playable runtime support.
 
-## Export adapters
+## Export status
 
-```sh
-./scripts/export.sh dmg
-./scripts/export.sh apk /path/to/android-gradle-project
-./scripts/export.sh ipa /path/to/ios-xcode-project
-./scripts/export.sh exe /path/to/windows-cmake-project
-```
+DMG packages the native macOS editor. APK builds a supplied Android Gradle project. IPA archives a supplied iOS Xcode project and requires Apple signing/provisioning. EXE builds a supplied CMake project with a Windows-capable toolchain. These adapters do not yet export one LuqEngine game project to all four platforms. A unified glTF/GLB asset pipeline, platform window/input/audio layers, production graphics backends, scene execution, physics integration and platform app shells remain required.
 
-- **DMG:** packages the native macOS editor.
-- **APK:** builds a supplied Android Gradle project.
-- **IPA:** archives a supplied iOS Xcode project; Apple signing and provisioning are required.
-- **EXE:** builds a supplied CMake project with a Windows-capable toolchain.
-
-The APK, IPA and EXE adapters package compatible supplied projects. They do not yet package a LuqEngine game from a single shared game project. A unified asset pipeline, platform input/audio/window layers, production Metal/Vulkan/D3D12 render backends, animation evaluation, physics integration and platform app shells are still required for true one-project exports.
-
-## Cloth prototype
-
-`Sources/LuqEngineApp/ClothSimulation.swift` is the earlier Swift CPU prototype. `Runtime/src/Cloth.cpp` is the shared C++ CPU reference solver. Metal and Vulkan shader source is in `Runtime/shaders/`.
-
-## Requirements
-
-- macOS 13+, Swift 5.9+ and Xcode Command Line Tools for the editor.
-- CMake 3.24+ and a C++20 compiler for the shared runtime.
-- Android SDK/NDK for Android cross-compilation and Gradle for APK packaging.
-- Xcode and Apple signing assets for IPA packaging.
-
-LuqEngine remains an early-stage engine project. It is not yet a commercial AAA engine, and its cross-platform runtime is currently a compile-tested foundation rather than a complete cross-platform game runtime.
+LuqEngine is early-stage software, not a finished AAA engine. The renderer and MCP agent are foundations for building toward that goal.

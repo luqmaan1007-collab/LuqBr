@@ -1,39 +1,35 @@
 # LuqEngine Shared Runtime
 
-This directory contains the shared C++20 runtime foundation for native front ends on macOS, iOS, Android and Windows.
+Portable C++20 runtime foundations for native front ends on macOS, iOS, Android and Windows.
 
-## Implemented in this milestone
+## Implemented
 
-- Portable C++20 runtime and CMake test target.
 - PBR material and light data contracts.
-- CPU cloth reference solver with stretch and bend constraints, pinned edges, wind, normals and wrinkle-energy measurement.
-- Cloth collision against moving sphere and capsule colliders. Supply capsules/spheres each frame from the animated character rig to approximate body collision.
-- Cloth self-collision using a spatial hash broad phase and local particle separation. Immediate mesh-neighbor pairs are excluded to avoid fighting structural constraints.
-- Metal and Vulkan compute shader sources for particle integration and sphere collision.
-- GPU skinning shader sources for Metal and Vulkan.
-- Skeletal hierarchy and animation sampling data structures.
-- A graphics backend contract for buffer allocation, uploads, readback and cloth compute dispatch.
+- CPU cloth solver with stretch/bend constraints, pinning, wind, normals and wrinkle-energy measurement.
+- Spatial-hash cloth self-collision.
+- Cloth collision against spheres, capsules and triangle meshes using closest-point projection.
+- Skeleton hierarchy and animation sampling into final skin matrices.
+- Metal compute integration backend with native device, command queue, buffer upload/readback and cloth integration dispatch.
+- Metal/Vulkan shader source prototypes for particle integration, sphere collision and four-influence skinning.
 
-## Build and test
+## Build
 
-```sh
+\`\`\`sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ctest --test-dir build --output-on-failure
-```
+\`\`\`
 
 ## Backend status
 
-| Target | Intended API | Current state |
-| --- | --- | --- |
-| macOS / iOS | Metal | Shader kernels and backend contract; native device/command-queue/pipeline implementation still required |
-| Android / Linux | Vulkan | GLSL kernels and backend contract; Vulkan device/swapchain/pipeline implementation still required |
-| Windows | Direct3D 12 | Backend contract only; D3D12 device, descriptor, command-list and pipeline implementation still required |
+| Target | Current state |
+| --- | --- |
+| macOS / iOS | Metal compute integration backend exists; editor has a separate PBR forward viewport prototype. No full scene renderer or GPU skinning dispatch yet. |
+| Android / Linux | Vulkan shader prototypes only; no Vulkan device, compute dispatch or presentation backend in this revision. |
+| Windows | No Direct3D 12 backend in this revision. |
 
-The API contract is not itself a production renderer. The current CMake build does not claim that these GPU shaders are compiled or dispatched by a production backend. The platform adapters must implement GraphicsBackend and connect to the editor viewport before GPU rendering can be called complete.
+## Outstanding
 
-## Cloth and characters
+GPU skeletal skinning dispatch and character-mesh binding; GPU cloth self-collision and GPU triangle collision; shadow maps; HDR environment probes; screen-space reflections; post-processing graph; glTF/GLB import; texture/material streaming; swapchain presentation; resource lifetime management; unified cross-platform game host.
 
-Character rigs should export animated collision capsules/spheres each frame. The CPU solver supports those colliders and a spatial-hash self-collision pass. The current collision pass is a stable baseline, not a finished production cloth system: it does not yet support triangle-mesh collision, continuous collision detection, tearing, friction, or a GPU self-collision broad phase.
-
-Use glTF 2.0 / GLB for skinned characters, PBR materials, skeletons and animation clips. High-quality character rendering also requires authored or licensed meshes, normal/roughness maps, physically based lighting, tone mapping, environment probes, shadows, animation retargeting and platform GPU backends.
+The CPU collision implementation is a reference baseline, not a production solver. It does not include continuous collision detection, friction or tearing. Character rigs can provide moving sphere/capsule colliders each frame, while triangle colliders can be supplied from static or updated collision meshes.
