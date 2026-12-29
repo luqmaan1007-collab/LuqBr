@@ -46,8 +46,10 @@ jobs:
       - name: Export iOS Xcode project
         run: |
           mkdir -p build/ios
-          "$GODOT_BIN" --headless --path LuqFootball-Godot --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/LuqFootball-iOS.zip"
-          test -s build/ios/LuqFootball-iOS.zip
+          "$GODOT_BIN" --headless --path LuqFootball-Godot --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/LuqFootball-iOS"
+          cd build/ios
+          zip -qr LuqFootball-iOS.zip LuqFootball-iOS
+          test -s LuqFootball-iOS.zip
 
       - uses: actions/upload-artifact@v4
         with:
