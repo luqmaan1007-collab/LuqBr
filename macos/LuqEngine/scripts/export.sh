@@ -10,7 +10,7 @@ if [[ $# -ge 3 && -n "$3" ]]; then OUT="$3"; fi
 mkdir -p "$OUT"
 need_project() {
   if [[ -z "$PROJECT" || ! -d "$PROJECT" ]]; then
-    echo "Choose a valid game project in LuqEngine before exporting '$TARGET'." >&2
+    echo "Choose a valid game project in Lino before exporting '$TARGET'." >&2
     exit 2
   fi
 }
@@ -18,18 +18,18 @@ case "$TARGET" in
   dmg)
     APP="$(printenv LUQENGINE_APP_PATH || true)"
     if [[ -z "$APP" || ! -d "$APP" ]]; then
-      if [[ -d "$ROOT/dist/LuqEngine.app" ]]; then
-        APP="$ROOT/dist/LuqEngine.app"
+      if [[ -d "$ROOT/dist/Lino.app" ]]; then
+        APP="$ROOT/dist/Lino.app"
       elif [[ -f "$ROOT/Package.swift" ]]; then
         bash "$ROOT/scripts/build-macos.sh"
-        APP="$ROOT/dist/LuqEngine.app"
+        APP="$ROOT/dist/Lino.app"
       else
-        echo "The running LuqEngine app bundle could not be located." >&2
+        echo "The running Lino app bundle could not be located." >&2
         exit 2
       fi
     fi
-    hdiutil create -volname "LuqEngine" -srcfolder "$APP" -ov -format UDZO "$OUT/LuqEngine.dmg"
-    echo "Created $OUT/LuqEngine.dmg"
+    hdiutil create -volname "Lino" -srcfolder "$APP" -ov -format UDZO "$OUT/Lino.dmg"
+    echo "Created $OUT/Lino.dmg"
     ;;
   apk)
     need_project
@@ -54,7 +54,7 @@ case "$TARGET" in
     echo "Validate and sign the Windows executable on Windows."
     ;;
   help|-h|--help)
-    echo "Export targets: dmg, apk, ipa, exe. Select targets and output folders in LuqEngine."
+    echo "Export targets: dmg, apk, ipa, exe. Select targets and output folders in Lino."
     ;;
   *)
     echo "Unknown export target: $TARGET" >&2
