@@ -25,6 +25,7 @@ void AFootballGoalNet::BuildNet()
    USphereComponent* Node=NewObject<USphereComponent>(this);
    Node->SetupAttachment(SceneRoot);
    Node->SetSphereRadius(3.2f);
+   Node->SetIsReplicated(true);
    Node->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
    Node->SetCollisionObjectType(ECC_PhysicsBody);
    Node->SetCollisionResponseToAllChannels(ECR_Block);
@@ -48,6 +49,7 @@ void AFootballGoalNet::BuildNet()
     UPhysicsConstraintComponent* Link=NewObject<UPhysicsConstraintComponent>(this);
     Link->SetupAttachment(SceneRoot);
     Link->SetRelativeLocation(FVector(0.0f,(static_cast<float>(X+0.5f)/(C-1)-0.5f)*Width,(static_cast<float>(Y)/(R-1))*Height));
+    Link->SetIsReplicated(true);
     Link->RegisterComponent();
     Link->SetConstrainedComponents(NetNodes[Index],NAME_None,NetNodes[Index+1],NAME_None);
     Link->SetLinearXLimit(ELinearConstraintMotion::LCM_Limited,8.0f);
