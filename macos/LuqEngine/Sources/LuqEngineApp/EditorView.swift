@@ -22,11 +22,12 @@ struct EditorView: View {
                     Text(model.projectName).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
                 Divider().frame(height: 26)
-                Button("New", systemImage: "plus") { newProjectSheet = true }
-                Button("Open", systemImage: "folder") { model.openProject() }
-                Button("Save", systemImage: "square.and.arrow.down") { model.save() }.disabled(model.selectedFile == nil)
+                Button { newProjectSheet = true } label: { Label("New", systemImage: "plus") }
+                Button { model.openProject() } label: { Label("Open", systemImage: "folder") }
+                Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
+                    .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
-                Button(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") { model.playing.toggle() }
+                Button { model.playing.toggle() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
                 Button("Build", systemImage: "hammer") { model.build() }.disabled(model.busy)
                 Button("Export", systemImage: "shippingbox") { exportSheet = true }.tint(.cyan)
                 Spacer()
@@ -200,8 +201,8 @@ struct EditorView: View {
                 }.buttonStyle(.plain)
             }
             Divider().padding(.vertical, 4)
-            Button("New Scene", systemImage: "plus.rectangle") { model.createScene() }
-            Button("Import Assets…", systemImage: "square.and.arrow.down") { model.importAssets() }
+            Button { model.createScene() } label: { Label("New Scene", systemImage: "plus.rectangle") }
+            Button { model.importAssets() } label: { Label("Import Assets…", systemImage: "square.and.arrow.down") }
             Spacer()
         }.padding(10)
     }
@@ -222,7 +223,7 @@ struct EditorView: View {
                     }.buttonStyle(.plain)
                 }
             }
-            Button("Refresh", systemImage: "arrow.clockwise") { model.refreshFiles() }
+            Button { model.refreshFiles() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
         }.padding(10)
     }
 
