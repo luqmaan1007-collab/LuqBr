@@ -71,6 +71,9 @@ struct EditorView: View {
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
                                 MetalViewport()
+                                if !model.playing {
+                                    SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
+                                }
                                 Text(model.playing ? "PREVIEW MODE" : "EDITOR MODE")
                                     .font(.system(size: 9, weight: .bold))
                                     .padding(7)
@@ -117,7 +120,7 @@ struct EditorView: View {
                                 Text(item).font(.caption).foregroundStyle(.secondary)
                                 HStack {
                                     ForEach(["X","Y","Z"], id: \.self) { axis in
-                                        TextField(axis, text: .constant(item == "Scale" ? "1.0" : "0.0"))
+                                        TextField(axis, text: Binding(get: { model.transformValue(item, axis: axis) }, set: { model.setTransformValue(item, axis: axis, value: $0) }))
                                             .textFieldStyle(.roundedBorder).frame(maxWidth: .infinity)
                                     }
                                 }
@@ -305,6 +308,36 @@ struct EditorView: View {
     }
 }
 
+private struct SceneGizmo: View {
+    let onMove: (Double, Double) -> Void
+    @State private var lastX: CGFloat = 0
+    @State private var lastY: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(.red).frame(width: 92, height: 5)
+                .overlay(Circle().fill(.red).frame(width: 18, height: 18).offset(x: 46))
+                .offset(x: 46)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    let delta = value.translation.width - lastX
+                    lastX = value.translation.width
+                    onMove(Double(delta) / 100.0, 0)
+                }.onEnded { _ in lastX = 0 })
+            Capsule().fill(.green).frame(width: 5, height: 92)
+                .overlay(Circle().fill(.green).frame(width: 18, height: 18).offset(y: -46))
+                .offset(y: -46)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    let delta = value.translation.height - lastY
+                    lastY = value.translation.height
+                    onMove(0, -Double(delta) / 100.0)
+                }.onEnded { _ in lastY = 0 })
+        }
+        .frame(width: 150, height: 150)
+        .position(x: 170, y: 170)
+        .accessibilityLabel("Move selected object")
+    }
+}
+
 enum EngineExport: String, CaseIterable, Identifiable {
     case dmg, apk, ipa, exe
     var id: String { rawValue }
@@ -338,7 +371,10 @@ final class EditorModel: ObservableObject {
     @Published var status = "Ready"
     @Published var busy = false
     @Published var playing = false
-    @Published var selectedObject = "Player"
+    @Published var selectedObject = "Player" { didSet { loadSelectedTransform() } }
+    @Published var transformPosition = [0.0, 1.0, 0.0]
+    @Published var transformRotation = [0.0, 0.0, 0.0]
+    @Published var transformScale = [1.0, 1.0, 1.0]
     @Published var sceneObjects = ["Main Camera","Sun","Ground","Player","First Objective"]
     @Published var metallic = 0.15
     @Published var roughness = 0.42
@@ -545,6 +581,59 @@ final class EditorModel: ObservableObject {
               let objects = scene["objects"] as? [[String: Any]] else { return }
         let names = objects.compactMap { $0["name"] as? String }
         if !names.isEmpty { sceneObjects = names }
+        loadSelectedTransform()
+    }
+
+    func transformValue(_ component: String, axis: String) -> String {
+        let index = ["X": 0, "Y": 1, "Z": 2][axis] ?? 0
+        let values = component == "Position" ? transformPosition : component == "Rotation" ? transformRotation : transformScale
+        return String(format: "%.3f", values[index])
+    }
+
+    func setTransformValue(_ component: String, axis: String, value: String) {
+        let index = ["X": 0, "Y": 1, "Z": 2][axis] ?? 0
+        guard let number = Double(value.replacingOccurrences(of: ",", with: ".")), number.isFinite else { return }
+        if component == "Position" { transformPosition[index] = number }
+        else if component == "Rotation" { transformRotation[index] = number }
+        else { transformScale[index] = number }
+        persistSelectedTransform()
+    }
+
+    func moveSelectedBy(dx: Double, dy: Double) {
+        transformPosition[0] += dx
+        transformPosition[1] += dy
+        persistSelectedTransform()
+    }
+
+    func loadSelectedTransform() {
+        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        guard let data = try? Data(contentsOf: url),
+              let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let objects = scene["objects"] as? [[String: Any]],
+              let object = objects.first(where: { ($0["name"] as? String) == selectedObject }) else { return }
+        func vector(_ key: String, fallback: [Double]) -> [Double] {
+            guard let values = object[key] as? [NSNumber], values.count >= 3 else { return fallback }
+            return Array(values.prefix(3)).map(\.doubleValue)
+        }
+        transformPosition = vector("position", fallback: [0, 0, 0])
+        transformRotation = vector("rotation", fallback: [0, 0, 0])
+        transformScale = vector("scale", fallback: [1, 1, 1])
+    }
+
+    func persistSelectedTransform() {
+        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        do {
+            let data = try Data(contentsOf: url)
+            guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var objects = scene["objects"] as? [[String: Any]],
+                  let index = objects.firstIndex(where: { ($0["name"] as? String) == selectedObject }) else { return }
+            objects[index]["position"] = transformPosition
+            objects[index]["rotation"] = transformRotation
+            objects[index]["scale"] = transformScale
+            scene["objects"] = objects
+            try writeJSON(scene, url)
+            status = "Transform saved"
+        } catch { log("Transform save failed: " + error.localizedDescription) }
     }
 
     func togglePreview() {
