@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$UE_ROOT"
           curl --fail --location --retry 5 --retry-delay 3 \
-            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/release \
+            https://codeload.github.com/UnrealEngine/UnrealEngine/tar.gz/refs/heads/5.9 \
             -o "$RUNNER_TEMP/unreal-engine-5.9.tar.gz"
           tar -xzf "$RUNNER_TEMP/unreal-engine-5.9.tar.gz" --strip-components=1 -C "$UE_ROOT"
           test -f "$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh"
