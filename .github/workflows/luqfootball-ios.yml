@@ -1,10 +1,10 @@
-name: LuqFootball Unity iOS
+name: LuqFootball Godot iOS
 
 on:
   push:
     branches: [feat/luqfootball-mobile]
     paths:
-      - "LuqFootball-Unity/**"
+      - "LuqFootball-Godot/**"
       - ".github/workflows/luqfootball-ios.yml"
   workflow_dispatch:
 
@@ -12,49 +12,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: luqfootball-unity-ios
+  group: luqfootball-godot-ios
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: Validate Unity license configuration
-        shell: bash
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-        run: |
-          if [[ -z "${UNITY_LICENSE:-}" ]]; then
-            echo "::error::Add the Unity license file contents as the repository Actions secret UNITY_LICENSE. See LuqFootball-Unity/README.md."
-            exit 1
-          fi
-
-      - name: Build iOS Xcode project
-        uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-        with:
-          projectPath: LuqFootball-Unity
-          unityVersion: auto
-          targetPlatform: iOS
-          buildsPath: build
-          buildName: LuqFootball-iOS
-
-      - name: Verify Xcode project
+      - name: Install Godot 4.8 and export templates
         shell: bash
         run: |
           set -euo pipefail
-          test -d build/iOS
-          test -n "$(find build/iOS -maxdepth 3 -name '*.xcodeproj' -print -quit)"
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_macos.universal.zip" -o "$RUNNER_TEMP/godot/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
+          GODOT_APP="$(find "$RUNNER_TEMP/godot" -maxdepth 2 -name 'Godot.app' -print -quit)"
+          GODOT_BIN="$GODOT_APP/Contents/MacOS/Godot"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o "$RUNNER_TEMP/godot/templates.tpz"
+          unzip -q "$RUNNER_TEMP/godot/templates.tpz" -d "$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+
+      - name: Import and validate project
+        run: "$GODOT_BIN" --headless --editor --path LuqFootball-Godot --quit
+
+      - name: Export iOS Xcode project
+        run: |
+          mkdir -p build/ios
+          "$GODOT_BIN" --headless --path LuqFootball-Godot --export-debug "iOS" "$GITHUB_WORKSPACE/build/ios/LuqFootball-iOS.zip"
+          test -s build/ios/LuqFootball-iOS.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LuqFootball-Unity-iOS-Xcode-Project
-          path: build/iOS
+          name: LuqFootball-Godot-iOS-Xcode-Project
+          path: build/ios/LuqFootball-iOS.zip
           if-no-files-found: error
           retention-days: 14
