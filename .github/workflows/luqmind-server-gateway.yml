@@ -124,8 +124,8 @@ jobs:
           LUQMIND_KEYS_PATH: ~/.luqmind/api_keys.sqlite3
           LUQMIND_CONVERSATIONS_PATH: ~/.luqmind/conversations.sqlite3
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
-          LUQMIND_QWEN_ENABLED: "1"
-          LUQMIND_QWEN_URL: http://127.0.0.1:11434
+          LUQMIND_LOCAL_HELPER_ENABLED: "1"
+          LUQMIND_OLLAMA_URL: http://127.0.0.1:11434
           LUQMIND_LOCAL_MODEL: gpt-oss:20b
           LUQMIND_QWEN_VISION_MODEL: qwen2.5vl:3b
           LUQMIND_MODEL_LIBRARY: ~/.luqmind/models
@@ -246,8 +246,8 @@ jobs:
           LUQMIND_KEYS_PATH: ~/.luqmind/api_keys.sqlite3
           LUQMIND_CONVERSATIONS_PATH: ~/.luqmind/conversations.sqlite3
           LUQMIND_ADMIN_KEY: ${{ secrets.LUQMIND_ADMIN_KEY }}
-          LUQMIND_QWEN_ENABLED: "1"
-          LUQMIND_QWEN_URL: http://127.0.0.1:11434
+          LUQMIND_LOCAL_HELPER_ENABLED: "1"
+          LUQMIND_OLLAMA_URL: http://127.0.0.1:11434
           LUQMIND_LOCAL_MODEL: gpt-oss:20b
           LUQMIND_QWEN_VISION_MODEL: qwen2.5vl:3b
           LUQMIND_MODEL_LIBRARY: ~/.luqmind/models
