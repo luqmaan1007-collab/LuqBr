@@ -32,7 +32,7 @@ Register the redirect URI `com.luqbr.sinobot://oauthredirect` with the identity 
 
 ## MCP servers
 
-The Connections & tools screen accepts HTTPS MCP Streamable HTTP endpoints and optional bearer tokens. It performs the initialize handshake, lists tools and allows a user to invoke a tool after reviewing its JSON arguments. MCP endpoint bearer tokens are stored in secure storage. The current client does not yet implement dynamic MCP OAuth protected-resource discovery/authorization-code redirects, stdio processes, server prompts/resources, or automatic LLM-driven tool selection. Do not describe those capabilities as enabled until implemented and tested.
+The Connections & tools screen accepts HTTPS MCP Streamable HTTP endpoints and optional bearer tokens. It performs the initialize handshake, lists tools and allows a user to invoke a tool after reviewing its JSON arguments. MCP endpoint bearer tokens are stored in secure storage. The mobile client discovers MCP protected-resource and authorization-server metadata, performs authorization-code PKCE using a client ID supplied by the user, and stores the access token in secure storage. Agents can select connected MCP tools using a structured plan; every call is shown to the user for approval before execution. The current mobile transport supports remote Streamable HTTP tool listing and calls; it does not launch local stdio processes or expose MCP prompts/resources. Validate interoperability with each target MCP server before production rollout.
 
 ## Stripe checkout
 
