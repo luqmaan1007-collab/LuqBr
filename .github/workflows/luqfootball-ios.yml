@@ -23,7 +23,7 @@ jobs:
       IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ secrets.IOS_BUNDLE_ID }}
-      UE_ROOT: ${{ runner.temp }}/UnrealEngine
+      UE_ROOT: ${{ github.workspace }}/UnrealEngine
     runs-on: macos-latest
     timeout-minutes: 360
     steps:
@@ -53,7 +53,7 @@ jobs:
 
       - name: Download Unreal Engine dependencies and generate projects
         shell: bash
-        working-directory: ${{ runner.temp }}/UnrealEngine
+        working-directory: ${{ github.workspace }}/UnrealEngine
         run: |
           set -euo pipefail
           ./Setup.command
@@ -61,7 +61,7 @@ jobs:
 
       - name: Build Unreal Engine editor
         shell: bash
-        working-directory: ${{ runner.temp }}/UnrealEngine
+        working-directory: ${{ github.workspace }}/UnrealEngine
         run: |
           set -euo pipefail
           Engine/Build/BatchFiles/Mac/Build.sh UnrealEditor Mac Development -WaitMutex
