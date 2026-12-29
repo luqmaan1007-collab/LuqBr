@@ -62,19 +62,19 @@ def qwen_vision(image_base64, mime_type="image/png", prompt="Describe this image
     return {"text": content.strip(), "model": model, "provider": "local_ollama"}
 
 
-def qwen_chat(messages, max_tokens=512, timeout=180):
+def qwen_chat(messages, max_tokens=512, timeout=12):
     endpoint, model = qwen_config()
     payload = {
         "model": model,
         "messages": [
-            {"role": item["role"], "content": str(item.get("content", ""))[:20000]}
-            for item in messages[-30:]
+            {"role": item["role"], "content": str(item.get("content", ""))[:5000]}
+            for item in messages[-4:]
             if item.get("role") in {"system", "user", "assistant"}
         ],
         "stream": False,
         "options": {
             "temperature": 0.2,
-            "num_predict": max(32, min(int(max_tokens), 2048))
+            "num_predict": max(32, min(int(max_tokens), 256))
         }
     }
     request = urllib.request.Request(
