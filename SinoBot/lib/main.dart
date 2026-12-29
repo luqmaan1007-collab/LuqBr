@@ -413,7 +413,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
         trailing: FilledButton(onPressed: SinoOAuth.googleClientId.isEmpty ? null : () => connectAccount('google'), child: const Text('Connect')))),
       Card(child: ListTile(leading: const Icon(Icons.code, color: accent), title: const Text('GitHub'),
         subtitle: Text(SinoOAuth.githubClientId.isEmpty ? 'OAuth App client ID not configured' : 'Client configured · consent required'),
-        trailing: FilledButton(onPressed: oauth.githubClientId.isEmpty ? null : () => connectAccount('github'), child: const Text('Connect')))),
+        trailing: FilledButton(onPressed: SinoOAuth.githubClientId.isEmpty ? null : () => connectAccount('github'), child: const Text('Connect')))),
       const SizedBox(height: 12),
       Row(children: [const Expanded(child: Text('MCP servers', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
         TextButton.icon(onPressed: addMcpServer, icon: const Icon(Icons.add), label: const Text('Add server'))]),
