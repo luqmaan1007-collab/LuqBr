@@ -51,6 +51,7 @@ class AiRouter {
     required String agentName,
     required String instructions,
     required String ollamaEndpoint,
+    String? geminiApiKey,
   }) async {
     final models = await ollamaModels(ollamaEndpoint);
     final local = _choose(models, '$agentName $instructions $prompt');
@@ -63,9 +64,10 @@ class AiRouter {
         if (_geminiKey.isEmpty) rethrow;
       }
     }
-    if (_geminiKey.isNotEmpty) {
+    final apiKey = (geminiApiKey ?? '').trim().isNotEmpty ? geminiApiKey!.trim() : _geminiKey;
+    if (apiKey.isNotEmpty) {
       try {
-        return await _gemini(prompt, agentName, instructions);
+        return await _gemini(prompt, agentName, instructions, apiKey);
       } catch (_) {
         if (local.isEmpty) rethrow;
       }
@@ -74,9 +76,9 @@ class AiRouter {
     throw Exception('No AI provider is ready. Configure Gemini at build time or connect to an Ollama server with a downloaded model.');
   }
 
-  Future<AiReply> _gemini(String prompt, String agentName, String instructions) async {
+  Future<AiReply> _gemini(String prompt, String agentName, String instructions, String apiKey) async {
     final uri = Uri.https('generativelanguage.googleapis.com',
-      '/v1beta/models/$_geminiModel:generateContent', {'key': _geminiKey});
+      '/v1beta/models/$_geminiModel:generateContent', {'key': apiKey});
     final response = await _client.post(uri,
       headers: {'content-type': 'application/json'},
       body: jsonEncode({
