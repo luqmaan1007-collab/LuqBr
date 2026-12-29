@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lino": {
+      "command": "/absolute/path/to/LuqBr/macos/LuqEngine/.build/release/luqengine-mcp",
+      "args": [],
+      "env": {
+        "LUQENGINE_WORKSPACE": "/absolute/path/to/LuqBr"
+      }
+    }
+  }
+}
