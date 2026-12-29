@@ -21,12 +21,13 @@ struct PlayableSceneViewport: NSViewRepresentable {
     }
 }
 
-final class LuqSceneView: SCNView {
+final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     private(set) var projectURL: URL?
     var isPlaying = false
     private var player: SCNNode?
     private var heldKeys = Set<UInt16>()
     private var lastUpdate = CACurrentMediaTime()
+    private var verticalVelocity: Float = 0
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -37,8 +38,8 @@ final class LuqSceneView: SCNView {
 
     override func keyDown(with event: NSEvent) {
         heldKeys.insert(event.keyCode)
-        if event.keyCode == 49, isPlaying, let player {
-            player.position.y = max(player.position.y, 0.9) + 0.45
+        if event.keyCode == 49, isPlaying, player?.position.y ?? 0 <= 0.91 {
+            verticalVelocity = 5.2
         }
     }
 
@@ -110,6 +111,7 @@ final class LuqSceneView: SCNView {
         }
 
         self.scene = scene
+        delegate = self
         pointOfView = cameraNode
         allowsCameraControl = !isPlaying
         autoenablesDefaultLighting = false
@@ -163,21 +165,23 @@ final class LuqSceneView: SCNView {
         return node
     }
 
-    override func update(_ updateAtTime: TimeInterval) {
-        super.update(updateAtTime)
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         guard isPlaying, let player else {
-            lastUpdate = updateAtTime
+            lastUpdate = time
             return
         }
-        let dt = min(max(updateAtTime - lastUpdate, 0), 1.0 / 20.0)
-        lastUpdate = updateAtTime
-        let speed: Float = Float(4.5 * dt)
-        if heldKeys.contains(0), heldKeys.contains(13) { player.position.z -= speed }
-        if heldKeys.contains(1), heldKeys.contains(13) { player.position.z += speed }
-        if heldKeys.contains(0) { player.position.x -= speed }
-        if heldKeys.contains(2) { player.position.x += speed }
-        if heldKeys.contains(13) { player.position.z -= speed }
-        if heldKeys.contains(1) { player.position.z += speed }
-        player.position.y = max(0.9, player.position.y - Float(dt) * 2.4)
+        let dt = Float(min(max(time - lastUpdate, 0), 1.0 / 20.0))
+        lastUpdate = time
+        let speed: Float = 4.5 * dt
+        if heldKeys.contains(0) || heldKeys.contains(123) { player.position.x -= speed }
+        if heldKeys.contains(2) || heldKeys.contains(124) { player.position.x += speed }
+        if heldKeys.contains(13) || heldKeys.contains(126) { player.position.z -= speed }
+        if heldKeys.contains(1) || heldKeys.contains(125) { player.position.z += speed }
+        verticalVelocity -= 12.5 * dt
+        player.position.y += verticalVelocity * dt
+        if player.position.y < 0.9 {
+            player.position.y = 0.9
+            verticalVelocity = 0
+        }
     }
 }
