@@ -38,6 +38,18 @@ func _run() -> void:
     if goalkeeper_count != 2:
         _fail("Expected one goalkeeper per team, found %d." % goalkeeper_count)
         return
+    var away_team: Array = []
+    for footballer in footballers:
+        if not footballer.get_meta("home_team", false):
+            away_team.append(footballer)
+    var pressing_player: Node3D = tactical_ai.choose_pressing_player(away_team, game.away_player.global_position)
+    if pressing_player != game.away_player:
+        _fail("Pressing AI did not select the closest available outfield player.")
+        return
+    var grass_shader := load("res://Assets/Shaders/pitch_grass.gdshader") as Shader
+    if grass_shader == null:
+        _fail("Procedural pitch grass shader did not load.")
+        return
     if not is_instance_valid(game.ball):
         _fail("Football rigid body was not created.")
         return
@@ -57,6 +69,14 @@ func _run() -> void:
         await physics_frame
     if game.ball.linear_velocity.length() < 0.1:
         _fail("Ball impulse did not produce movement.")
+        return
+    game.ball.linear_velocity = Vector3.ZERO
+    game.ball.angular_velocity = Vector3.ZERO
+    game.ball.global_position = game.away_player.global_position + Vector3(0.0, 0.4, 0.0)
+    game._ai_play_ball(game.away_player, away_team, false)
+    await physics_frame
+    if game.ball.linear_velocity.length() < 0.1:
+        _fail("Autonomous AI passing decision did not move the ball.")
         return
     game.ball.global_position = Vector3(54.0, 1.0, 0.0)
     game._check_goal()
