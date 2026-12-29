@@ -118,7 +118,37 @@ void AFootballPlayerCharacter::PassBall()
 
 void AFootballPlayerCharacter::ShootBall()
 {
-    ServerKickBall(ShotImpulse, 0.28f);
+    BeginShootCharge();
+    ReleaseShootCharge();
+}
+
+void AFootballPlayerCharacter::BeginShootCharge()
+{
+    ShootChargeStartedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : -1.0f;
+}
+
+void AFootballPlayerCharacter::ReleaseShootCharge()
+{
+    if (!GetWorld() || ShootChargeStartedAt < 0.0f) return;
+    const float HeldFor = FMath::Clamp(GetWorld()->GetTimeSeconds() - ShootChargeStartedAt, 0.0f, 1.8f);
+    ShootChargeStartedAt = -1.0f;
+    const float Alpha = HeldFor / 1.8f;
+    const float Power = FMath::Lerp(ShotImpulse, MaximumChargedShotImpulse, Alpha);
+    ServerKickBall(Power, FMath::Lerp(0.18f, 0.42f, Alpha));
+}
+
+void AFootballPlayerCharacter::Dribble()
+{
+    ServerDribble();
+}
+
+void AFootballPlayerCharacter::ServerDribble_Implementation()
+{
+    AFootballBall* Ball = FindNearbyBall();
+    if (!Ball) return;
+    const FVector Desired = GetActorLocation() + GetActorForwardVector() * 105.0f + FVector(0.0f, 0.0f, 8.0f);
+    const FVector Correction = (Desired - Ball->GetActorLocation()).GetClampedToMaxSize(1.0f);
+    Ball->Kick(Correction + GetVelocity().GetClampedToMaxSize(0.35f), 150.0f);
 }
 
 void AFootballPlayerCharacter::ServerKickBall_Implementation(float Impulse, float Lift)
