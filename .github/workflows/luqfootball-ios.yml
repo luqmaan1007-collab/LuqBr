@@ -60,7 +60,6 @@ jobs:
           echo "LUQFOOTBALL_PROFILE=$PROFILE" >> "$GITHUB_ENV"
       - name: Build iOS archive
         shell: bash
-        env:
         run: |
           set -euo pipefail
           ARGS=()
@@ -97,7 +96,10 @@ jobs:
           fi
           if [[ -n "${IOS_P12_BASE64:-}" && -n "${IOS_MOBILEPROVISION_BASE64:-}" ]]; then
             codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-            echo "Signed IPA signature verification passed."
+            if [[ -z "$SOURCE_IPA" ]]; then
+              (cd "$RUNNER_TEMP/luqfootball-ipa" && /usr/bin/zip -qr "$GITHUB_WORKSPACE/artifacts/ios/signed/LuqFootball-signed.ipa" Payload)
+            fi
+            echo "Signed application signature verification passed."
           else
             echo "::warning::Signing credentials were not configured; no signed IPA can be delivered."
             rm -f artifacts/ios/signed/LuqFootball-signed.ipa
