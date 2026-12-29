@@ -1,4 +1,4 @@
-name: LuqEngine macOS Build
+name: Lino Engine Build
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
         run: swift build -c release
       - name: Package macOS app and DMG
         working-directory: macos/LuqEngine
-        run: ./scripts/export.sh dmg
+        run: ./scripts/build-macos.sh && ./scripts/export.sh dmg
       - name: Smoke test MCP server
         working-directory: macos/LuqEngine
         run: |
@@ -44,7 +44,7 @@ jobs:
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
       - uses: actions/upload-artifact@v4
         with:
-          name: LuqEngine-macOS-${{ runner.arch }}
+          name: Lino-macOS-${{ runner.arch }}
           path: |
             macos/LuqEngine/dist/LuqEngine.app
             macos/LuqEngine/dist/LuqEngine.dmg
@@ -95,3 +95,41 @@ jobs:
         run: cmake -S macos/LuqEngine/Runtime -B build/ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64 -DLUQ_BUILD_TESTS=OFF
       - name: Build iOS runtime
         run: cmake --build build/ios --config Release
+
+  windows-engine:
+    name: Lino Windows x64 EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Lino runtime
+        run: cmake -S macos/LuqEngine/Runtime -B build/lino-windows -A x64 -DLUQ_BUILD_TESTS=OFF
+      - name: Build Lino Windows executable
+        run: cmake --build build/lino-windows --config Release --parallel
+      - name: Stage Windows engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/lino-windows/Release/Lino.exe dist/Lino.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Windows-x64
+          path: dist/Lino.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  claude-plugin:
+    name: Package Claude plugin ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create plugin archive
+        run: |
+          mkdir -p dist
+          cd macos/LuqEngine
+          zip -qr ../../dist/Lino-Claude-Plugin.zip ClaudePlugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Claude-Plugin
+          path: dist/Lino-Claude-Plugin.zip
+          if-no-files-found: error
+          retention-days: 30
