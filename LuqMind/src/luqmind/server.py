@@ -279,14 +279,26 @@ class Handler(BaseHTTPRequestHandler):
             flags=re.IGNORECASE,
         )
         if not tool_intent:
-            self._event("agent.stage", {"stage": "responding", "label": "Generating response"})
-            draft = "".join(self._generate_text(messages, token_limit)).strip()
-            answer, repaired = self._review_answer(messages, draft, token_limit)
-            self._event("agent.review_repaired" if repaired else "agent.review_passed", {"stage": "final_response"})
-            if answer:
-                self._event("assistant.delta", {"content": answer})
-            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "reviewed": True, "repaired": repaired})
-            self.wfile.write(b"data: [DONE]\n\n")
+            self._event("agent.stage", {"stage": "responding", "label": "LuqMind is writing"})
+            greeting = greeting_response(latest_prompt)
+            if greeting:
+                self._event("assistant.delta", {"content": greeting})
+                generated_characters = len(greeting)
+            else:
+                generated_characters = 0
+                pending = ""
+                for piece in self._generate_text(messages, token_limit):
+                    if not piece:
+                        continue
+                    pending += piece
+                    generated_characters += len(piece)
+                    if len(pending) >= 32 or "\\n" in pending:
+                        self._event("assistant.delta", {"content": pending})
+                        pending = ""
+                if pending:
+                    self._event("assistant.delta", {"content": pending})
+            self._event("run.completed", {"run_id": run_id, "status": "completed", "tool_count": 0, "planning_resets": 0, "streamed": True, "generated_characters": generated_characters})
+            self.wfile.write(b"data: [DONE]\\n\\n")
             self.wfile.flush()
             return
         self._event("agent.stage", {"stage": "thinking", "label": "Planning the next action"})
