@@ -67,6 +67,8 @@ export function StudioPage(){
  const [voiceNotice,setVoiceNotice]=useState("")
  const [voiceGender,setVoiceGender]=useState<"female"|"male">(()=>localStorage.getItem("luqmind_voice_gender")==="male"?"male":"female")
  const [voiceTone,setVoiceTone]=useState(()=>Number(localStorage.getItem("luqmind_voice_tone")||"1"))
+ const [availableVoices,setAvailableVoices]=useState<SpeechSynthesisVoice[]>([])
+ const [selectedVoiceURI,setSelectedVoiceURI]=useState(()=>localStorage.getItem("luqmind_voice_uri")||"")
  const [voiceRate,setVoiceRate]=useState(()=>Number(localStorage.getItem("luqmind_voice_rate")||"1"))
  const [voiceListening,setVoiceListening]=useState(false)
  const [activePage,setActivePage]=useState<"chat"|"voice">("chat")
@@ -244,6 +246,14 @@ export function StudioPage(){
  }
  useEffect(()=>{if(OFFLINE_MODE){setAuthUser({id:"offline-local",username:"Local user"});setAuthChecking(false);return}if(!gateway||!token){if(!token)setAuthChecking(false);return}let active=true;setAuthChecking(true);void fetch(gateway+"/auth/me",{headers:{Authorization:"Bearer "+token}}).then(async response=>{if(response.status===401){localStorage.removeItem("luqmind_token");localStorage.removeItem("luqmind_user");if(active){setToken("");setAuthUser(null)}return}if(!response.ok)throw Error("Gateway temporarily unavailable (HTTP "+response.status+")");const data=await response.json();if(!active)return;localStorage.setItem("luqmind_user",JSON.stringify(data.user));setAuthUser(data.user);void loadModels(token).catch(()=>{});void loadChatHistory(token)}).catch(error=>{if(!active)return;setStatus("Gateway unavailable · retrying");if(!authUser){const cached=storedUser();if(cached)setAuthUser(cached)}console.warn(error)}).finally(()=>{if(active)setAuthChecking(false)});return()=>{active=false}},[gateway,token])
  useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"})},[messages,activity])
+ useEffect(()=>{
+  if(!("speechSynthesis" in window))return
+  const refresh=()=>setAvailableVoices(window.speechSynthesis.getVoices())
+  refresh()
+  window.speechSynthesis.addEventListener?.("voiceschanged",refresh)
+  window.speechSynthesis.onvoiceschanged=refresh
+  return()=>{window.speechSynthesis.removeEventListener?.("voiceschanged",refresh);window.speechSynthesis.onvoiceschanged=null}
+ },[])
  function speakMessage(value:string){
   const text=value.trim()
   if(!text)return
@@ -255,9 +265,13 @@ export function StudioPage(){
   const language=/[åäö]/i.test(text)?"sv-SE":"en-US"
   const voices=window.speechSynthesis.getVoices()
   const languageVoices=voices.filter(voice=>voice.lang.toLowerCase().startsWith(language.slice(0,2)))
-  const genderVoice=languageVoices.find(voice=>voice.name.toLowerCase().includes(voiceGender==="female"?"female":"male")||voice.name.toLowerCase().includes(voiceGender==="female"?"woman":"man"))
+  const malePattern=/male|man|david|mark|daniel|james|alex|fred|thomas|oliver|aaron|guy|lee|jorge/i
+  const femalePattern=/female|woman|zira|samantha|victoria|karen|susan|ava|sara/i
+  const genderVoice=languageVoices.find(voice=>voice.name.match(voiceGender==="female"?femalePattern:malePattern))
+  const selectedVoice=voices.find(voice=>voice.voiceURI===selectedVoiceURI)
   utterance.lang=language
-  utterance.voice=genderVoice||languageVoices[voiceGender==="female"?0:Math.max(0,languageVoices.length-1)]||null
+  utterance.voice=selectedVoice||genderVoice||languageVoices[0]||voices.find(voice=>voice.lang.toLowerCase().startsWith("en"))||null
+  if(!selectedVoice&&!genderVoice&&voiceGender==="male")utterance.pitch=Math.min(utterance.pitch,0.72)
   utterance.onerror=()=>setVoiceNotice("Could not play speech. Check your device voices.")
   utterance.onend=()=>setVoiceNotice("")
   window.speechSynthesis.speak(utterance)
@@ -365,11 +379,13 @@ export function StudioPage(){
         assistantText+=piece
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:item.content+piece}:item))
        }
-       if(eventName==="agent.stage"&&data.stage==="responding")setActivity(["Writing your answer…"])
-       if(eventName==="agent.stage"&&data.stage==="reviewing")setActivity(["Qwen is reviewing LuqMind’s reply…"])
-       if(eventName==="agent.review_passed")setActivity(["Qwen review passed."])
-       if(eventName==="agent.review_repaired")setActivity(["Qwen found an issue; LuqMind corrected the reply."])
-       if(eventName==="agent.review_unavailable")setActivity(["Qwen review unavailable; LuqMind’s reply was sent without it."])
+       if(eventName==="agent.stage"){
+        const labels:Record<string,string>={responding:"LuqMind is writing…",thinking:"LuqMind is thinking through the request…",reviewing:"LuqMind is checking the answer…"}
+        if(labels[data.stage])setActivity([labels[data.stage]])
+       }
+       if(eventName==="agent.review_passed")setActivity(["Finishing the answer…"])
+       if(eventName==="agent.review_repaired")setActivity([])
+       if(eventName==="agent.review_unavailable")setActivity(["Finishing the answer…"])
        if(eventName==="agent.question"){
         assistantText=String(data.question||"I need one detail before continuing.")
         setMessages(current=>current.map(item=>item.id===assistant.id?{...item,content:assistantText,question:true}:item))
@@ -449,8 +465,9 @@ export function StudioPage(){
    <section className="voice-stage"><div className="voice-brand-mark"><Sparkles size={22}/></div><span className="eyebrow">LUQMIND VOICE</span><h1>Talk naturally.</h1><p className="voice-subtitle">Speak to LuqMind. It listens, thinks, and answers out loud.</p>
     <div className={"voice-orb "+(voiceListening?"listening":busy?"thinking":"")}><button className="voice-mic-button" onClick={()=>{if(voiceListening){recognitionRef.current?.stop();setVoiceListening(false);setVoiceNotice("Microphone paused")}else startVoiceChat()}} disabled={busy} aria-label={voiceListening?"Stop listening":"Start voice chat"}><Mic size={42}/></button></div>
     <div className="voice-state">{voiceListening?"Listening…":busy?"LuqMind is thinking…":voiceNotice||"Tap the microphone and start talking"}</div>
+    {voiceGender==="male"&&!availableVoices.some(voice=>/male|man|david|mark|daniel|james|alex|fred|thomas|oliver|aaron|guy|lee|jorge/i.test(voice.name))&&<p className="voice-hint">No clearly labelled male voice is installed. LuqMind lowers the pitch; install a male voice in your device text-to-speech settings or choose one under Installed voice.</p>}
     <div className="voice-hint">{status==="Ready"?"Connected to LuqMind":"LuqMind · "+status}</div>
-    <div className="voice-options"><label>Voice<select value={voiceGender} onChange={event=>{const value=event.target.value as "female"|"male";setVoiceGender(value);localStorage.setItem("luqmind_voice_gender",value)}}><option value="female">Female</option><option value="male">Male</option></select></label><label>Tone<select value={String(voiceTone)} onChange={event=>{const value=Number(event.target.value);setVoiceTone(value);localStorage.setItem("luqmind_voice_tone",String(value))}}><option value="0.8">Soft</option><option value="1">Natural</option><option value="1.2">Bright</option><option value="1.4">Deep</option></select></label><label className="voice-speed">Speed <span>{voiceRate.toFixed(1)}x</span><input type="range" min="0.7" max="1.3" step="0.1" value={voiceRate} onChange={event=>{const value=Number(event.target.value);setVoiceRate(value);localStorage.setItem("luqmind_voice_rate",String(value))}}/></label><button className="secondary-button" onClick={()=>speakMessage("Hello! I am LuqMind. What would you like to talk about?")}><Volume2 size={14}/> Test voice</button></div>
+    <div className="voice-options"><label>Voice type<select value={voiceGender} onChange={event=>{const value=event.target.value as "female"|"male";setVoiceGender(value);localStorage.setItem("luqmind_voice_gender",value);setSelectedVoiceURI("");localStorage.removeItem("luqmind_voice_uri")}}><option value="female">Female</option><option value="male">Male</option></select></label><label>Installed voice<select value={selectedVoiceURI} onChange={event=>{setSelectedVoiceURI(event.target.value);localStorage.setItem("luqmind_voice_uri",event.target.value)}}><option value="">Automatic ({voiceGender})</option>{availableVoices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select></label><label>Tone<select value={String(voiceTone)} onChange={event=>{const value=Number(event.target.value);setVoiceTone(value);localStorage.setItem("luqmind_voice_tone",String(value))}}><option value="0.8">Soft</option><option value="1">Natural</option><option value="1.2">Bright</option><option value="1.4">Deep</option></select></label><label className="voice-speed">Speed <span>{voiceRate.toFixed(1)}x</span><input type="range" min="0.7" max="1.3" step="0.1" value={voiceRate} onChange={event=>{const value=Number(event.target.value);setVoiceRate(value);localStorage.setItem("luqmind_voice_rate",String(value))}}/></label><button className="secondary-button" onClick={()=>speakMessage("Hello! I am LuqMind. What would you like to talk about?")}><Volume2 size={14}/> Test voice</button></div>
     <div className="voice-recent">{messages.filter(item=>item.id!=="welcome"&&item.content).slice(-4).map(item=><article className={"voice-bubble "+item.role} key={item.id}><span>{item.role==="assistant"?"LUQMIND":"YOU"}</span><p>{item.content}</p>{item.role==="assistant"&&<button onClick={()=>speakMessage(item.content)}><Volume2 size={13}/> Play</button>}</article>)}</div>
    </section>
   </main>:<main className="chat-app">
