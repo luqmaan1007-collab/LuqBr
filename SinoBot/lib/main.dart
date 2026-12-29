@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_router.dart';
+import 'oauth_service.dart';
+import 'mcp_client.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const ink = Color(0xFF090B12);
 const panel = Color(0xFF141927);
@@ -37,6 +41,13 @@ class SinoBotApp extends StatefulWidget {
 
 class _SinoBotAppState extends State<SinoBotApp> {
   final router = AiRouter();
+  final oauth = SinoOAuth();
+  final mcp = SinoMcpClient();
+  final secure = FlutterSecureStorage();
+  final mcpServers = <McpServerConfig>[];
+  final mcpTools = <McpTool>[];
+  String geminiKey = '';
+  String stripeLink = '';
   final agents = <SinoAgent>[];
   final messages = <ChatLine>[];
   final plugins = <String>{};
@@ -72,6 +83,14 @@ class _SinoBotAppState extends State<SinoBotApp> {
     selectedId ??= agents.first.id;
     plugins.addAll(p.getStringList('plugins') ?? []);
     ollama = p.getString('ollama') ?? '';
+    try { mcpServers.addAll((jsonDecode(p.getString('mcp_servers') ?? '[]') as List).map((e) => McpServerConfig.fromJson(e))); } catch (_) {}
+    geminiKey = await oauth.geminiKey() ?? '';
+    stripeLink = await oauth.stripePaymentLink() ?? '';
+    for (var i = 0; i < mcpServers.length; i++) {
+      final token = await secure.read(key: 'mcp.token.${mcpServers[i].id}') ?? '';
+      final s = mcpServers[i];
+      mcpServers[i] = McpServerConfig(id: s.id, name: s.name, endpoint: s.endpoint, bearerToken: token);
+    }
     if (mounted) setState(() {});
     await save();
   }
@@ -81,6 +100,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
     await p.setString('agents', jsonEncode(agents.map((a) => a.toJson()).toList()));
     await p.setStringList('plugins', plugins.toList());
     await p.setString('ollama', ollama);
+    await p.setString('mcp_servers', jsonEncode(mcpServers.map((s) => s.toJson()).toList()));
   }
 
   void refresh() { if (mounted) setState(() {}); }
@@ -91,7 +111,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
     messages.add(ChatLine(text.trim(), user: true));
     busy = true; status = 'Choosing the best available model…'; refresh();
     try {
-      final r = await router.reply(prompt: text.trim(), agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama);
+      final r = await router.reply(prompt: text.trim(), agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
       messages.add(ChatLine(r.text, user: false, source: '${r.provider} · ${r.model}'));
       status = 'Answered by ${r.provider}';
     } catch (e) {
@@ -110,7 +130,7 @@ class _SinoBotAppState extends State<SinoBotApp> {
         status = '${a.name} is working…'; refresh();
         final r = await router.reply(
           prompt: 'Team assignment: $task\nComplete your role and provide a concise result.',
-          agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama);
+          agentName: a.name, instructions: a.instructions, ollamaEndpoint: ollama, geminiApiKey: geminiKey);
         output.add('## ${a.emoji} ${a.name}\n${r.text}\n\n${r.provider} · ${r.model}');
       }
       messages.add(ChatLine(output.join('\n\n---\n\n'), user: false, source: 'Team run · sequential delegation'));
