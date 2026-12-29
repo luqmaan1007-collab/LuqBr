@@ -128,7 +128,7 @@ func _build_world() -> void:
     var ball_scene := load("res://Assets/ball.glb") as PackedScene
     if ball_scene != null:
         var ball_visual := ball_scene.instantiate() as Node3D
-        ball_visual.scale = Vector3.ONE * 1.35
+        ball_visual.scale = Vector3.ONE * 3.25
         ball.add_child(ball_visual)
     else:
         var ball_mesh := MeshInstance3D.new()
@@ -172,17 +172,18 @@ func _build_pitch_markings() -> void:
     for side in [-1.0, 1.0]:
         var penalty_x := side * (FIELD_LENGTH / 2.0 - 16.5)
         var six_x := side * (FIELD_LENGTH / 2.0 - 5.5)
-        _line("PenaltyBoxSideA", Vector3(penalty_x, 0.04, -20.16), Vector3(0.11, 0.04, 27.5), white)
-        _line("PenaltyBoxSideB", Vector3(penalty_x, 0.04, 20.16), Vector3(0.11, 0.04, 27.5), white)
+        _line("PenaltyBoxSideA", Vector3(side * (FIELD_LENGTH / 2.0 - 8.25), 0.04, -20.16), Vector3(16.5, 0.04, 0.11), white)
+        _line("PenaltyBoxSideB", Vector3(side * (FIELD_LENGTH / 2.0 - 8.25), 0.04, 20.16), Vector3(16.5, 0.04, 0.11), white)
         _line("PenaltyBoxFront", Vector3(side * (FIELD_LENGTH / 2.0 - 16.5), 0.04, 0), Vector3(0.11, 0.04, 40.32), white)
-        _line("GoalAreaSideA", Vector3(six_x, 0.045, -9.16), Vector3(0.1, 0.045, 18.32), white)
-        _line("GoalAreaSideB", Vector3(six_x, 0.045, 9.16), Vector3(0.1, 0.045, 18.32), white)
+        _line("GoalAreaSideA", Vector3(side * (FIELD_LENGTH / 2.0 - 2.75), 0.045, -9.16), Vector3(5.5, 0.045, 0.1), white)
+        _line("GoalAreaSideB", Vector3(side * (FIELD_LENGTH / 2.0 - 2.75), 0.045, 9.16), Vector3(5.5, 0.045, 0.1), white)
         _line("GoalAreaFront", Vector3(side * (FIELD_LENGTH / 2.0 - 5.5), 0.045, 0), Vector3(0.1, 0.045, 18.32), white)
         _circle_lines("PenaltySpot", Vector3(side * (FIELD_LENGTH / 2.0 - 11.0), 0.05, 0), 0.18, 16, white, 0.08)
-        _circle_arc("PenaltyArc", Vector3(side * (FIELD_LENGTH / 2.0 - 11.0), 0.05, 0), 9.15, 24, white, 0.1, -0.82, 0.82)
+        _circle_arc("PenaltyArc", Vector3(side * (FIELD_LENGTH / 2.0 - 11.0), 0.05, 0), 9.15, 24, white, 0.1, -0.82 if side < 0 else PI - 0.82, 0.82 if side < 0 else PI + 0.82)
     for corner_x in [-FIELD_LENGTH / 2.0, FIELD_LENGTH / 2.0]:
         for corner_z in [-FIELD_WIDTH / 2.0, FIELD_WIDTH / 2.0]:
-            _circle_arc("CornerArc", Vector3(corner_x, 0.05, corner_z), 1.0, 12, white, 0.08, 0.0, PI / 2.0)
+            var corner_start := 0.0 if corner_x < 0.0 and corner_z < 0.0 else PI * 0.5 if corner_x > 0.0 and corner_z < 0.0 else PI if corner_x > 0.0 else PI * 1.5
+            _circle_arc("CornerArc", Vector3(corner_x, 0.05, corner_z), 1.0, 12, white, 0.08, corner_start, corner_start + PI / 2.0)
 
 func _line(label: String, center: Vector3, size: Vector3, color: Color) -> void:
     var mesh := MeshInstance3D.new()
