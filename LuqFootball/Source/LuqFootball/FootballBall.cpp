@@ -1,6 +1,7 @@
 #include "FootballBall.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "UObject/ConstructorHelpers.h"
 
 AFootballBall::AFootballBall()
 {
@@ -17,6 +18,9 @@ AFootballBall::AFootballBall()
     Collision->SetAngularDamping(0.12f);
     BallMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BallMesh"));
     BallMesh->SetupAttachment(Collision);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> BallAsset(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+    if (BallAsset.Succeeded()) BallMesh->SetStaticMesh(BallAsset.Object);
+    BallMesh->SetRelativeScale3D(FVector(0.22f));
     BallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }
 
