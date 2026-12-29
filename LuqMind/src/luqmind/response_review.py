@@ -121,6 +121,10 @@ def response_issues(user_text, answer):
     answer_language = detect_language(prose)
     if source_language and answer_language and source_language != answer_language:
         issues.append("language_mismatch")
+    if source_language in {"en", "sv"} and answer_language is None and len(prose_words) >= 8:
+        unknown_long_words = [word for word in prose_words if len(word) >= 6 and word not in _COMMON_LONG_WORDS and not word.isdigit()]
+        if len(unknown_long_words) >= 4 and len(unknown_long_words) / len(prose_words) >= 0.18:
+            issues.append("unintelligible_language_output")
     return issues
 
 
