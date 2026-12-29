@@ -72,3 +72,12 @@ The default virtual joystick is enabled. A player can move with the configured a
 - A gated PS5 BuildCookRun workflow for a licensed self-hosted PS5 runner. It does not create a retail-ready PS5 .pkg without Sony's platform SDK and packaging/signing environment.
 
 These additions are code foundations and prototypes, not a finished production game. No Unreal compile, Android/iOS package, or PS5 package has been verified in this environment. See Documentation/GAMEPLAY_SYSTEMS.md and Documentation/PS5_SUPPORT.md.
+
+
+## Offline single-player support
+
+- Local single-player match startup with a built-in AI opponent; the basic match path does not require a network connection.
+- Added `UFootballOfflineProfile`, a Game Instance Subsystem that loads and saves career and squad profiles in local Unreal SaveGame slots.
+- The 300-club fictional database is generated locally and does not require a server.
+- Offline limitations and Blueprint integration are documented in `Documentation/OFFLINE_MODE.md`.
+- Cloud saves, online accounts, matchmaking, friends, leaderboards and online purchases still require separate online services and are unavailable offline.
