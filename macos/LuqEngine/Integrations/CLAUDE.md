@@ -11,7 +11,7 @@ claude --plugin-dir /absolute/path/to/ClaudePlugin
 Connect the engine MCP server with the installer:
 
 ```sh
-/absolute/path/to/ClaudePlugin/install.sh /absolute/path/to/LuqBr
+bash /absolute/path/to/ClaudePlugin/install.sh /absolute/path/to/LuqBr
 ```
 
 The installer builds the Lino MCP server and registers it with LUQENGINE_WORKSPACE set to the engine repository root. This lets Claude inspect and edit engine source, scenes, runtime code, shaders, workflows and documentation within that repository. For game-only work, point LUQENGINE_WORKSPACE at the game project instead.
