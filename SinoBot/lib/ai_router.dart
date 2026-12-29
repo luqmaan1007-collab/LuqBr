@@ -54,6 +54,15 @@ class AiRouter {
   }) async {
     final models = await ollamaModels(ollamaEndpoint);
     final local = _choose(models, '$agentName $instructions $prompt');
+    final task = '$agentName $instructions $prompt'.toLowerCase();
+    final codingTask = task.contains('code') || task.contains('program') || task.contains('debug');
+    if (local.isNotEmpty && (_geminiKey.isEmpty || codingTask)) {
+      try {
+        return await _ollama(ollamaEndpoint, local, prompt, agentName, instructions);
+      } catch (_) {
+        if (_geminiKey.isEmpty) rethrow;
+      }
+    }
     if (_geminiKey.isNotEmpty) {
       try {
         return await _gemini(prompt, agentName, instructions);
