@@ -1,46 +1,34 @@
 # LuqFootball build runner setup
 
-The project uses Unreal Engine 5.4. The GitHub-hosted runners do not include Unreal Engine, so packaging jobs target dedicated self-hosted runners.
+The project uses Unreal Engine 5.4. GitHub-hosted runners do not include the required Unreal Engine installation, so packaging jobs use dedicated self-hosted runners.
 
-## Android runner
+## Android
 
-Register a Linux x64 self-hosted runner with all labels:
+Register a Linux x64 runner with labels `self-hosted`, `Linux`, `X64`, `UnrealEngine5`, and `Android`.
 
-- `self-hosted`
-- `Linux`
-- `X64`
-- `UnrealEngine5`
-- `Android`
+Install the same Unreal Engine 5.4 build used by the project, plus the Android SDK, NDK and JDK versions supported by that exact engine build. Run Unreal's Android setup script and accept the SDK licenses.
 
-Install the exact Unreal Engine 5.4 build used by the project, the UE-supported Android Studio/SDK/NDK toolchain, Java, and command-line build tools. Configure runner environment variables:
+Set runner environment variables:
 
-- `UE_ROOT`: absolute path to the Unreal Engine installation.
-- `ANDROID_HOME`: Android SDK path.
-- `JAVA_HOME`: supported JDK path if not configured globally.
+- `UE_ROOT`: Unreal Engine installation directory.
+- `ANDROID_HOME`: Android SDK directory.
+- `JAVA_HOME`: supported JDK directory.
 
-Run Unreal's Android setup scripts and accept SDK licenses before registering the runner as ready.
+The Android workflow runs Shipping BuildCookRun and requires a real APK before uploading `LuqFootball-Android-APK`. No APK is fabricated if packaging fails.
 
-## iOS runner
+## iOS
 
-Register a macOS Apple Silicon self-hosted runner with labels:
+Register a macOS Apple Silicon runner with labels `self-hosted`, `macOS`, `ARM64`, `UnrealEngine5`, and `Xcode`.
 
-- `self-hosted`
-- `macOS`
-- `ARM64`
-- `UnrealEngine5`
-- `Xcode`
+Install Unreal Engine 5.4 with iOS support and a compatible Xcode release. Set `UE_ROOT`.
 
-Install Unreal Engine 5.4 with iOS support and a compatible Xcode release. Set `UE_ROOT` to the engine directory. The runner must have access to the project and enough disk space for cooked iOS assets.
+Create these GitHub Actions secrets:
 
-## iOS repository secrets
-
-In GitHub repository Settings -> Secrets and variables -> Actions, create:
-
-- `IOS_P12_BASE64`: base64-encoded Apple Distribution .p12 file.
-- `IOS_P12_PASSWORD`: password for that .p12.
+- `IOS_P12_BASE64`: base64-encoded Apple Distribution certificate (.p12).
+- `IOS_P12_PASSWORD`: password for the certificate.
 - `IOS_MOBILEPROVISION_BASE64`: base64-encoded provisioning profile.
 - `IOS_TEAM_ID`: Apple Developer Team ID.
-- `IOS_BUNDLE_ID`: must match the provisioning profile and project bundle identifier.
+- `IOS_BUNDLE_ID`: bundle ID matching the provisioning profile and project.
 
 Example encoding commands:
 
@@ -49,12 +37,18 @@ base64 -i distribution.p12 | tr -d '\n'
 base64 -i profile.mobileprovision | tr -d '\n'
 ```
 
-Paste the output into the corresponding GitHub secrets. Never commit the original files or their encoded contents. Use a provisioning profile whose App ID matches `com.luqbr.luqfootball`, or update the project identifier and secret together.
+Never commit signing files or their encoded contents. Use a provisioning profile for `com.luqbr.luqfootball`, or update the project bundle ID and signing configuration together.
 
-The iOS workflow imports the certificate into a temporary keychain, installs the provisioning profile, verifies signed output when available, creates a separate unsigned IPA, and removes temporary keychain files. A successful signed export still requires a valid certificate/profile pair and a correctly configured Unreal iOS packaging environment.
+The iOS workflow builds through Unreal on macOS, uploads an unsigned IPA when the build output permits it, and uploads a separately verified signed IPA only when valid signing material is configured and signature verification succeeds. A successful signed export still requires a matching certificate/profile and valid Apple developer configuration.
 
-## Triggering builds
+## PlayStation 5
 
-Push changes to `feat/luqfootball-mobile`, or use Actions -> LuqFootball Android / LuqFootball iOS -> Run workflow.
+PS5 packaging requires Sony developer authorization, the confidential Prospero SDK, and an authorized Unreal Engine source build with PS5 platform integration. These cannot be supplied or installed by this repository.
 
-A queued job means GitHub has not assigned a matching self-hosted runner yet. It is not evidence that the game compiled. An artifact is only available after the relevant packaging job completes successfully.
+See [PS5 SDK setup](PS5_SDK_SETUP.md). Register a private self-hosted runner with label `ps5` and configure `UE_ROOT` and `PS5_SDK_ROOT`. The PS5 workflow runs Shipping BuildCookRun and fails unless a real `.pkg` is produced. It does not claim that a package is certified or retail-ready.
+
+## Running builds
+
+Use Actions -> the LuqFootball Android, iOS, or PS5 workflow -> Run workflow. Android and PS5 also run on pushes affecting `LuqFootball/` on `feat/luqfootball-mobile`.
+
+A queued workflow means GitHub has not assigned a matching runner. It is not evidence that the game compiled. Artifacts appear only after a successful packaging job.
