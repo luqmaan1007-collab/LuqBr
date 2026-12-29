@@ -10,12 +10,12 @@ namespace LuqFootball
         public int AwayScore { get; private set; }
         public float MatchSeconds { get; private set; }
         public bool MatchRunning { get; private set; }
+        public bool SprintEnabled { get; private set; }
         public FootballBall Ball { get; private set; }
         private FootballPlayerController human;
         private FootballAIController opponent;
         private GUIStyle hud;
         private GUIStyle button;
-        private bool sprintToggle;
         private int movementFinger = -1;
         private Vector2 movementOrigin;
         private Vector2 touchMove;
@@ -126,7 +126,7 @@ namespace LuqFootball
             float w = Mathf.Min(150, Screen.width * .22f), h = Mathf.Min(72, Screen.height * .1f);
             if (GUI.Button(new Rect(18, Screen.height - h - 18, w, h), "PASS", button)) human.Pass();
             if (GUI.Button(new Rect(28 + w, Screen.height - h - 18, w, h), "SHOOT", button)) human.Shoot();
-            if (GUI.Button(new Rect(Screen.width - w - 18, Screen.height - h - 18, w, h), sprintToggle ? "SPRINT ON" : "SPRINT", button)) sprintToggle = !sprintToggle;
+            if (GUI.Button(new Rect(Screen.width - w - 18, Screen.height - h - 18, w, h), SprintEnabled ? "SPRINT ON" : "SPRINT", button)) SprintEnabled = !SprintEnabled;
         }
     }
 
@@ -175,7 +175,7 @@ namespace LuqFootball
             ReadTouchMovement();
             if (touchMove.sqrMagnitude > input.sqrMagnitude) input = new Vector3(touchMove.x, 0, touchMove.y);
             if (input.sqrMagnitude > 1) input.Normalize();
-            float speed = SprintHeld || sprintToggle || Input.GetKey(KeyCode.LeftShift) ? 10 : 6;
+            float speed = SprintHeld || LuqFootballRuntime.Instance.SprintEnabled || Input.GetKey(KeyCode.LeftShift) ? 10 : 6;
             body.MovePosition(transform.position + input * speed * Time.deltaTime);
             if (Input.GetKeyDown(KeyCode.Space)) BeginShot();
             if (Input.GetKeyUp(KeyCode.Space)) Shoot();
