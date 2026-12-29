@@ -27,7 +27,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/godot" "$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
-          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_macos.universal.zip" -o "$RUNNER_TEMP/godot/godot.zip"
+          ARCH="$(uname -m)"
+          curl -fL "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_macos.${ARCH}.zip" -o "$RUNNER_TEMP/godot/godot.zip"
           unzip -q "$RUNNER_TEMP/godot/godot.zip" -d "$RUNNER_TEMP/godot"
           GODOT_APP="$(find "$RUNNER_TEMP/godot" -maxdepth 2 -name 'Godot.app' -print -quit)"
           GODOT_BIN="$GODOT_APP/Contents/MacOS/Godot"
