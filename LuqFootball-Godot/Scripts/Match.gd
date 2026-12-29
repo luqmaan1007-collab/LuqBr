@@ -556,9 +556,9 @@ func _build_main_menu() -> void:
     card.anchor_right = 0.5
     card.anchor_bottom = 0.5
     card.offset_left = -260
-    card.offset_top = -310
+    card.offset_top = -330
     card.offset_right = 260
-    card.offset_bottom = 310
+    card.offset_bottom = 330
     var card_style := StyleBoxFlat.new()
     card_style.bg_color = Color(0.035, 0.075, 0.105, 0.96)
     card_style.border_color = Color(0.17, 0.62, 0.47, 0.9)
@@ -573,11 +573,23 @@ func _build_main_menu() -> void:
     layout.anchor_right = 0.5
     layout.anchor_bottom = 0.5
     layout.offset_left = -230
-    layout.offset_top = -275
+    layout.offset_top = -300
     layout.offset_right = 230
-    layout.offset_bottom = 275
-    layout.add_theme_constant_override("separation", 18)
-    menu_layer.add_child(layout)
+    layout.offset_bottom = 300
+    layout.add_theme_constant_override("separation", 12)
+    card.add_child(layout)
+
+    var logo_texture := load("res://Assets/luqfootball_logo.svg") as Texture2D
+    if logo_texture != null:
+        var logo := TextureRect.new()
+        logo.name = "LuqFootballPixelLogo"
+        logo.texture = logo_texture
+        logo.custom_minimum_size = Vector2(0, 84)
+        logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+        logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        layout.add_child(logo)
+    else:
+        push_warning("LuqFootball SVG logo could not be loaded.")
 
     var title := Label.new()
     title.text = "LUQFOOTBALL"
