@@ -35,12 +35,6 @@ jobs:
       - name: Configure native OAuth callbacks
         working-directory: SinoBot
         run: python3 scripts/configure_platforms.py
-      - name: Analyze Dart code
-        working-directory: SinoBot
-        run: flutter analyze --no-fatal-infos
-      - name: Run tests
-        working-directory: SinoBot
-        run: flutter test
       - name: Commit native platform projects
         run: |
           git config user.name "github-actions[bot]"
@@ -50,6 +44,12 @@ jobs:
             git commit -m "Add generated Sino Bot Android and iOS native projects"
             git push origin HEAD:feat/sino-bot-agent-app
           fi
+      - name: Analyze Dart code
+        working-directory: SinoBot
+        run: flutter analyze --no-fatal-infos
+      - name: Run tests
+        working-directory: SinoBot
+        run: flutter test
       - name: Build Android APK
         working-directory: SinoBot
         env:
