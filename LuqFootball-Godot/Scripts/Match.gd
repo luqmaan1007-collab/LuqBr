@@ -1369,7 +1369,7 @@ func apply_snapshot(home_pos: Vector3, home_yaw: float, home_velocity: Vector3, 
 
 @rpc("any_peer", "call_remote", "reliable")
 func request_ball_action(action: String) -> void:
-    if not NetworkSession.is_host() or action not in ["pass", "shoot"]:
+    if not NetworkSession.is_host() or action not in ["pass", "through", "shoot"]:
         return
     if not multiplayer.get_peers().has(multiplayer.get_remote_sender_id()):
         return
