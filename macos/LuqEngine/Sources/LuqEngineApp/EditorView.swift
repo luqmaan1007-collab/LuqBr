@@ -291,6 +291,15 @@ struct EditorView: View {
                 ForEach(EngineExport.allCases) { item in Text(item.title).tag(item) }
             }.pickerStyle(.segmented)
             Text(model.exportTarget.description).font(.caption).foregroundStyle(.secondary)
+            if model.exportTarget == .ipa {
+                TextField("Apple Developer Team ID", text: $model.ipaTeamID)
+                TextField("Apple Distribution signing identity", text: $model.ipaSigningIdentity)
+                HStack {
+                    Button("Choose ExportOptions.plist") { model.chooseExportOptions() }
+                    Text(model.ipaExportOptionsURL?.lastPathComponent ?? "No export profile selected").font(.caption).foregroundStyle(.secondary)
+                }
+                Text("Apple ID authentication and certificates are managed securely by Xcode. Lino does not store your Apple ID password.").font(.caption2).foregroundStyle(.secondary)
+            }
             HStack {
                 Button("Cancel") { exportSheet = false }
                 Spacer()
@@ -397,6 +406,9 @@ final class EditorModel: ObservableObject {
     @Published var metallic = 0.15
     @Published var roughness = 0.42
     @Published var exportTarget: EngineExport = .dmg
+    @Published var ipaTeamID = ""
+    @Published var ipaSigningIdentity = "Apple Distribution"
+    @Published var ipaExportOptionsURL: URL?
 
     private let fm = FileManager.default
 
@@ -724,7 +736,21 @@ final class EditorModel: ObservableObject {
         }
     }
 
+    func chooseExportOptions() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Xcode ExportOptions.plist"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.propertyList]
+        if panel.runModal() == .OK { ipaExportOptionsURL = panel.url }
+    }
+
     func chooseExportFolder() {
+        if exportTarget == .ipa && (ipaTeamID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaSigningIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaExportOptionsURL == nil) {
+            log("IPA export requires an Apple Developer Team ID, signing identity, and ExportOptions.plist. Sign in to your Apple Developer account in Xcode first.")
+            status = "IPA signing settings required"
+            return
+        }
         let panel = NSOpenPanel()
         panel.title = "Choose export destination"
         panel.canChooseDirectories = true
@@ -739,7 +765,13 @@ final class EditorModel: ObservableObject {
         var args = [script.path,exportTarget.rawValue]
         args.append(exportTarget == .dmg ? "" : projectURL.path)
         args.append(destination.path)
-        run(args, directory: engineRoot, extraEnvironment: ["LINO_APP_PATH":Bundle.main.bundleURL.path, "LUQENGINE_APP_PATH":Bundle.main.bundleURL.path])
+        var environment = ["LINO_APP_PATH":Bundle.main.bundleURL.path, "LUQENGINE_APP_PATH":Bundle.main.bundleURL.path]
+        if exportTarget == .ipa {
+            environment["LINO_TEAM_ID"] = ipaTeamID
+            environment["LINO_SIGNING_IDENTITY"] = ipaSigningIdentity
+            environment["LINO_EXPORT_OPTIONS_PLIST"] = ipaExportOptionsURL?.path
+        }
+        run(args, directory: engineRoot, extraEnvironment: environment)
     }
 
     func run(_ arguments: [String], directory: URL? = nil, extraEnvironment: [String:String] = [:]) {
