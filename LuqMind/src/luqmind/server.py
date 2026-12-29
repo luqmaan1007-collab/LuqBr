@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import hmac
 import json
@@ -76,6 +77,48 @@ def _fallback_agent_decision(messages, available):
         return {"tool": "project_package_zip", "arguments": {"name": "luqmind-project"}, "done": False}
     return None
 
+
+
+def _simple_arithmetic_answer(prompt):
+    match = re.fullmatch(r"\s*(?:(?:what is|calculate|compute|how much is)\s+)?([0-9\s()+\-*/%.×÷]+?)\s*[?=]?\s*", str(prompt), re.IGNORECASE)
+    if not match:
+        return None
+    expression = match.group(1).replace("×", "*").replace("÷", "/").strip()
+    if not expression or len(expression) > 120:
+        return None
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return None
+    def calculate(node):
+        if isinstance(node, ast.Expression):
+            return calculate(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            value = calculate(node.operand)
+            return value if isinstance(node.op, ast.UAdd) else -value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)):
+            left, right = calculate(node.left), calculate(node.right)
+            if isinstance(node.op, ast.Add): result = left + right
+            elif isinstance(node.op, ast.Sub): result = left - right
+            elif isinstance(node.op, ast.Mult): result = left * right
+            elif isinstance(node.op, ast.Div): result = left / right
+            elif isinstance(node.op, ast.FloorDiv): result = left // right
+            elif isinstance(node.op, ast.Mod): result = left % right
+            else:
+                if abs(right) > 8: raise ValueError("Exponent too large")
+                result = left ** right
+            if abs(result) > 1e15: raise ValueError("Result too large")
+            return result
+        raise ValueError("Unsupported arithmetic")
+    try:
+        value = calculate(tree)
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        return str(value)
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError):
+        return None
 
 class KeyStore:
     def __init__(self, path):
@@ -281,8 +324,9 @@ class Handler(BaseHTTPRequestHandler):
         if not tool_intent:
             self._event("agent.stage", {"stage": "responding", "label": "LuqMind is writing"})
             greeting = greeting_response(latest_prompt)
-            if greeting:
-                draft = greeting
+            arithmetic = _simple_arithmetic_answer(latest_prompt)
+            if greeting or arithmetic is not None:
+                draft = greeting if greeting else arithmetic
                 self._event("assistant.delta", {"content": draft})
             else:
                 draft_parts = []
@@ -292,22 +336,21 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     draft_parts.append(piece)
                     pending += piece
-                    if len(pending) >= 32 or "\\n" in pending:
-                        self._event("assistant.delta", {"content": pending})
-                        pending = ""
+                    self._event("assistant.delta", {"content": pending})
+                    pending = ""
                 if pending:
                     self._event("assistant.delta", {"content": pending})
                 draft = "".join(draft_parts).strip()
             final_answer = draft
             self._event("agent.stage", {"stage": "reviewing", "label": "Qwen is reviewing LuqMind's reply"})
             review_messages = [
-                {"role": "system", "content": "You are Qwen, LuqMind's private quality reviewer. Review the draft for relevance to the user's request, factual or logical mistakes, accidental nonsense, corrupted fragments, language switching, and obvious omissions. Do not answer the user. Do not rewrite the draft. Return ONLY compact JSON: {\"pass\":true|false,\"issues\":[\"short issue\"],\"notes\":\"concise private correction guidance\"}. Set pass=true only when the draft is coherent and suitable to send. Do not flag harmless style choices. Preserve the user's language."},
-                {"role": "user", "content": "Latest user request:\\n" + latest_prompt[-5000:] + "\\n\\nRecent context:\\n" + json.dumps(messages[-8:], ensure_ascii=False)[:8000] + "\\n\\nLuqMind draft to review (not to rewrite):\\n" + draft[-12000:]}
+                {"role": "system", "content": "You are Qwen, a strict private quality checker. Check if LuqMind's draft correctly answers the user and is coherent. Do not rewrite or answer. Return only compact JSON: {\"pass\":true} or {\"pass\":false,\"issues\":[\"brief issue\"],\"notes\":\"brief correction guidance\"}. Do not flag style. Preserve language. For simple arithmetic, independently calculate the result."},
+                {"role": "user", "content": "User: " + latest_prompt[-1200:] + "\\nDraft: " + draft[-2400:]}
             ]
             review_status = "unavailable"
             try:
-                review_timeout = max(5, min(int(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "45")), 90))
-                review_raw = qwen_chat(review_messages, max_tokens=192, timeout=review_timeout)
+                review_timeout = max(3, min(int(os.getenv("LUQMIND_QWEN_REVIEW_TIMEOUT", "8")), 15))
+                review_raw = qwen_chat(review_messages, max_tokens=80, timeout=review_timeout)
                 candidate = review_raw.strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
                 start = candidate.find("{")
                 end = candidate.rfind("}")
@@ -317,10 +360,12 @@ class Handler(BaseHTTPRequestHandler):
                 if review.get("pass") is False:
                     issues = review.get("issues") if isinstance(review.get("issues"), list) else []
                     notes = str(review.get("notes") or "; ".join(str(item) for item in issues[:5]) or "Review the draft for coherence and relevance.")[:3000]
-                    self._event("agent.stage", {"stage": "reviewing", "label": "LuqMind is applying Qwen's feedback"})
-                    repair_messages = list(messages)
-                    repair_messages.insert(0, {"role": "system", "content": "You are LuqMind, the primary assistant. Qwen privately reviewed your draft and found issues. Correct the draft using the review notes, but independently verify the notes and keep the original intent. You alone write the final response. Preserve all code blocks byte-for-byte, and never invent facts or tool results. Respond in the user's language.\n\nPrivate Qwen review notes:\n" + notes})
-                    repaired = "".join(self._generate_text(repair_messages, token_limit)).strip()
+                    self._event("agent.stage", {"stage": "reviewing", "label": "LuqMind is refining the answer"})
+                    repair_messages = [
+                        {"role": "system", "content": "You are LuqMind. Improve your own draft using these private review notes. You alone write the final answer. Preserve code blocks exactly, preserve facts, and respond in the user's language. Do not mention the review."},
+                        {"role": "user", "content": "User request: " + latest_prompt[-1800:] + "\\nYour draft: " + draft[-3000:] + "\\nCorrection notes: " + notes}
+                    ]
+                    repaired = "".join(self._generate_text(repair_messages, min(token_limit, 160))).strip()
                     if repaired and (not code_blocks(draft) or code_blocks(repaired) == code_blocks(draft)) and not response_issues(latest_prompt, repaired):
                         final_answer = repaired
                         self._event("assistant.replace", {"content": final_answer})
