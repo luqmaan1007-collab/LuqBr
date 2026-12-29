@@ -25,11 +25,16 @@ var snapshot_clock := 0.0
 var state_clock := 0.0
 var local_player_id := 1
 var ball_action_cooldown := 0.0
+var hud_layer: CanvasLayer
+var menu_layer: CanvasLayer
 
 func _ready() -> void:
     _build_world()
     _build_hud()
     _reset_positions()
+    match_running = false
+    hud_layer.visible = false
+    _build_main_menu()
     NetworkSession.status_changed.connect(_on_network_status)
     multiplayer.connected_to_server.connect(_on_network_connected)
     multiplayer.peer_connected.connect(_on_network_peer_connected)
@@ -63,10 +68,20 @@ func _build_world() -> void:
 
     var camera := Camera3D.new()
     camera.position = Vector3(0, 68, -82)
-    camera.rotation_degrees = Vector3(-38, 0, 0)
     camera.current = true
     camera.fov = 52
     add_child(camera)
+    camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+
+    var world_environment := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_COLOR
+    environment.background_color = Color(0.035, 0.075, 0.11)
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color(0.72, 0.78, 0.9)
+    environment.ambient_light_energy = 0.7
+    world_environment.environment = environment
+    add_child(world_environment)
 
     _make_box("Pitch", Vector3(0, -0.3, 0), Vector3(FIELD_LENGTH, 0.6, FIELD_WIDTH), Color(0.07, 0.34, 0.13))
     for stripe in range(8):
@@ -261,6 +276,7 @@ func _reset_positions() -> void:
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
+    hud_layer = layer
     add_child(layer)
     var panel := PanelContainer.new()
     panel.anchor_left = 0.37
@@ -333,10 +349,93 @@ func _build_hud() -> void:
     network_status_label.add_theme_font_size_override("font_size", 16)
     layer.add_child(network_status_label)
 
+
+func _build_main_menu() -> void:
+    menu_layer = CanvasLayer.new()
+    menu_layer.layer = 10
+    add_child(menu_layer)
+
+    var backdrop := ColorRect.new()
+    backdrop.color = Color(0.018, 0.035, 0.065, 0.96)
+    backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    menu_layer.add_child(backdrop)
+
+    var layout := VBoxContainer.new()
+    layout.anchor_left = 0.5
+    layout.anchor_top = 0.5
+    layout.anchor_right = 0.5
+    layout.anchor_bottom = 0.5
+    layout.offset_left = -230
+    layout.offset_top = -245
+    layout.offset_right = 230
+    layout.offset_bottom = 245
+    layout.add_theme_constant_override("separation", 18)
+    menu_layer.add_child(layout)
+
+    var title := Label.new()
+    title.text = "LUQFOOTBALL"
+    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    title.add_theme_font_size_override("font_size", 42)
+    title.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0))
+    layout.add_child(title)
+
+    var subtitle := Label.new()
+    subtitle.text = "THE BEAUTIFUL GAME"
+    subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    subtitle.add_theme_font_size_override("font_size", 15)
+    subtitle.add_theme_color_override("font_color", Color(0.42, 0.83, 0.62))
+    layout.add_child(subtitle)
+
+    var spacer := Control.new()
+    spacer.custom_minimum_size.y = 14
+    layout.add_child(spacer)
+
+    var play_button := _make_button("PLAY OFFLINE")
+    play_button.custom_minimum_size = Vector2(0, 58)
+    play_button.pressed.connect(_start_match)
+    layout.add_child(play_button)
+
+    var host_button := _make_button("HOST 1V1")
+    host_button.custom_minimum_size = Vector2(0, 52)
+    host_button.pressed.connect(func():
+        _start_match()
+        NetworkSession.host_game()
+    )
+    layout.add_child(host_button)
+
+    var address_input := LineEdit.new()
+    address_input.placeholder_text = "Host IP address"
+    address_input.text = "127.0.0.1"
+    address_input.custom_minimum_size.y = 46
+    layout.add_child(address_input)
+
+    var join_button := _make_button("JOIN 1V1")
+    join_button.custom_minimum_size = Vector2(0, 52)
+    join_button.pressed.connect(func():
+        _start_match()
+        NetworkSession.join_game(address_input.text)
+    )
+    layout.add_child(join_button)
+
+    var footer := Label.new()
+    footer.text = "GODOT 4.8  •  MOBILE + DESKTOP"
+    footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    footer.add_theme_font_size_override("font_size", 12)
+    footer.add_theme_color_override("font_color", Color(0.55, 0.62, 0.72))
+    layout.add_child(footer)
+
+func _start_match() -> void:
+    match_running = true
+    if is_instance_valid(menu_layer):
+        menu_layer.visible = false
+    if is_instance_valid(hud_layer):
+        hud_layer.visible = true
+
 func _make_button(label: String) -> Button:
     var button := Button.new()
     button.text = label
     button.add_theme_font_size_override("font_size", 20)
+    button.custom_minimum_size.y = 44
     button.focus_mode = Control.FOCUS_NONE
     return button
 
