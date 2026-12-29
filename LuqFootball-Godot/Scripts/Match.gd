@@ -121,6 +121,13 @@ func _physics_process(delta: float) -> void:
         if event_banner_time == 0.0 and is_instance_valid(match_event_banner):
             match_event_banner.visible = false
     match_time += delta
+    if match_time >= match_duration_seconds:
+        match_time = match_duration_seconds
+        match_running = false
+        if is_instance_valid(ball):
+            ball.freeze = true
+        _show_match_event("FULL TIME")
+        return
     _record_replay_frame()
     _move_player(delta)
     _move_opponent(delta)
@@ -402,6 +409,12 @@ func _move_player(delta: float) -> void:
         Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left"),
         Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
     )
+    var wasd_input := Vector2(
+        float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
+        float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W))
+    )
+    if wasd_input.length() > input.length():
+        input = wasd_input.limit_length(1.0)
     if joystick_vector.length() > input.length():
         input = joystick_vector
     var camera_right := Vector3.RIGHT
@@ -420,7 +433,7 @@ func _move_player(delta: float) -> void:
     player.position.x = clampf(player.position.x, -FIELD_LENGTH / 2.0 + 1, FIELD_LENGTH / 2.0 - 1)
     player.position.z = clampf(player.position.z, -FIELD_WIDTH / 2.0 + 1, FIELD_WIDTH / 2.0 - 1)
     if direction.length() > 0.1:
-        player.rotation.y = atan2(direction.x, direction.z)
+        player.rotation.y = atan2(-direction.x, -direction.z)
     if player.has_method("set_motion"):
         player.set_motion(direction.length(), speed > PLAYER_SPEED)
 
@@ -441,7 +454,7 @@ func _move_opponent(delta: float) -> void:
         _kick(attack + Vector3(0, 0, randf_range(-0.18, 0.18)), 13.0, 0.18)
         ball_action_cooldown = 0.8
     if direction.length() > 0.1:
-        opponent.rotation.y = atan2(direction.x, direction.z)
+        opponent.rotation.y = atan2(-direction.x, -direction.z)
     if opponent.has_method("set_motion"):
         opponent.set_motion(minf(direction.length() / (5.2 * ai_difficulty), 1.0), false)
 
@@ -470,7 +483,7 @@ func _move_teammate_ai(delta: float) -> void:
             teammate.velocity.x = offset.normalized().x * speed
             teammate.velocity.z = offset.normalized().z * speed
             teammate.move_and_slide()
-            teammate.rotation.y = atan2(offset.x, offset.z)
+            teammate.rotation.y = atan2(-offset.x, -offset.z)
             if teammate.has_method("set_motion"):
                 teammate.set_motion(0.65, false)
         elif teammate.has_method("set_motion"):
@@ -484,7 +497,7 @@ func tackle_ball() -> void:
     if not is_instance_valid(player) or not is_instance_valid(ball):
         return
     if player.global_position.distance_to(ball.global_position) <= 3.2:
-        var attack_direction := player.global_transform.basis.z.normalized()
+        var attack_direction := -player.global_transform.basis.z.normalized()
         ball.apply_central_impulse(attack_direction * 5.5 + Vector3.UP * 0.8)
         if player.has_method("play_kick"):
             player.play_kick()
@@ -522,30 +535,63 @@ func shoot_ball() -> void:
         return
     _perform_ball_action(player, "shoot")
 
+func through_ball() -> void:
+    if NetworkSession.is_online() and not NetworkSession.is_host():
+        rpc_id(1, "request_ball_action", "through")
+        if player.has_method("play_kick"):
+            player.play_kick()
+        return
+    _perform_ball_action(player, "through")
+
+func _switch_player() -> void:
+    if not is_instance_valid(ball) or not is_instance_valid(player):
+        return
+    var next_player: CharacterBody3D
+    var nearest_distance := INF
+    for node in get_tree().get_nodes_in_group("footballers"):
+        var candidate := node as CharacterBody3D
+        if candidate == null or candidate == player or not candidate.get_meta("home_team", false):
+            continue
+        if candidate.get_meta("role", "outfield") == "goalkeeper":
+            continue
+        var distance := candidate.global_position.distance_to(ball.global_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            next_player = candidate
+    if next_player != null:
+        player.set_meta("controllable", false)
+        next_player.set_meta("controllable", true)
+        player = next_player
+
 func _perform_ball_action(actor: CharacterBody3D, action: String) -> void:
     if ball_action_cooldown > 0.0 or not is_instance_valid(actor) or not is_instance_valid(ball):
         return
-    if actor.global_position.distance_to(ball.global_position) > (3.8 if action == "pass" else 4.2):
+    var max_distance := 3.8 if action == "pass" else 4.2
+    if actor.global_position.distance_to(ball.global_position) > max_distance:
         return
     if action == "pass":
         _kick(-actor.global_transform.basis.z, 8.0, 0.08)
+    elif action == "through":
+        _kick(-actor.global_transform.basis.z, 11.5, 0.18)
     elif action == "shoot":
         if match_running and not kickoff_active:
             _commentate("He lines it up and takes the shot!")
-        var goal_direction := Vector3(1, 0.28, 0.12) if actor == home_player else Vector3(-1, 0.28, -0.12)
+        var is_home: bool = actor.get_meta("home_team", true)
+        var goal_direction := Vector3(1, 0.28, 0.12) if is_home else Vector3(-1, 0.28, -0.12)
         _kick(goal_direction, 19.0, 0.24)
     ball_action_cooldown = 0.32
     if actor.has_method("play_kick"):
         actor.play_kick()
 
 func _check_goal() -> void:
-    if ball.global_position.x > 53:
+    var inside_goal_mouth := absf(ball.global_position.z) <= 3.55 and ball.global_position.y <= 2.44
+    if ball.global_position.x > 53.0 and inside_goal_mouth:
         home_score += 1
         _commentate("What a finish! The home side finds the net!")
         _show_match_event("GOAL!  " + home_team_name)
         _reset_positions()
         _begin_kickoff(2.5)
-    elif ball.global_position.x < -53:
+    elif ball.global_position.x < -53.0 and inside_goal_mouth:
         away_score += 1
         _commentate("Goal for the away team! Brilliant football!")
         _show_match_event("GOAL!  " + away_team_name)
@@ -575,8 +621,10 @@ func _reset_positions() -> void:
         ball.global_position = Vector3(0, 0.24, 0)
     if is_instance_valid(home_player):
         home_player.global_position = Vector3(-12, 1.1, 0)
+        home_player.velocity = Vector3.ZERO
     if is_instance_valid(away_player):
         away_player.global_position = Vector3(12, 1.1, 0)
+        away_player.velocity = Vector3.ZERO
     for node in get_tree().get_nodes_in_group("footballers"):
         var footballer := node as CharacterBody3D
         if footballer == null or footballer == home_player or footballer == away_player:
@@ -732,6 +780,11 @@ func _build_hud() -> void:
     _place_round_button(pass_button, 0.72, 0.86)
     pass_button.pressed.connect(pass_ball)
     layer.add_child(pass_button)
+
+    var through_button := _make_round_button("THRU", Color(0.12, 0.62, 0.86), 78)
+    _place_round_button(through_button, 0.60, 0.86)
+    through_button.pressed.connect(through_ball)
+    layer.add_child(through_button)
 
     var replay_button := _make_round_button("REPLAY", Color(0.10, 0.62, 0.78), 76)
     _place_round_button(replay_button, 0.60, 0.70)
@@ -1323,7 +1376,19 @@ func request_ball_action(action: String) -> void:
     _perform_ball_action(away_player, action)
 
 func _input(event: InputEvent) -> void:
-    if event is InputEventScreenTouch:
+    if event is InputEventKey and event.pressed and not event.echo and match_running:
+        match event.keycode:
+            KEY_J:
+                shoot_ball()
+            KEY_K:
+                pass_ball()
+            KEY_L:
+                through_ball()
+            KEY_SPACE:
+                tackle_ball()
+            KEY_E:
+                _switch_player()
+    elif event is InputEventScreenTouch:
         if event.pressed and is_instance_valid(joystick_base) and joystick_base.get_global_rect().has_point(event.position):
             joystick_finger = event.index
             joystick_origin = joystick_base.get_global_rect().position + joystick_base.get_global_rect().size * 0.5
