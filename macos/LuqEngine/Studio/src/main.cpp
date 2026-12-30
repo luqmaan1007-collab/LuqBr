@@ -94,8 +94,7 @@ int main(int argc,char** argv) {
     std::filesystem::path project=std::filesystem::current_path()/"LinoProject";
     if (argc>1) project=std::filesystem::absolute(argv[1]);
     std::filesystem::create_directories(project);
-    std::ofstream manifest(project/"project.lino");
-    if (!std::filesystem::exists(project/"project.lino")) manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.linoscene\"\n}\n";
+    if (!std::filesystem::exists(project/"project.lino")) { std::ofstream manifest(project/"project.lino"); manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.linoscene\"\n}\n"; }
     AddObject(objects,"Cube");
     AddObject(objects,"Plane");
     int selected=0;
@@ -217,7 +216,7 @@ int main(int argc,char** argv) {
             DrawModelEx(o.model,o.position,{0,1,0},o.rotation.y*RAD2DEG,o.scale,o.color);
             if (i==selected) {
                 Vector3 p=o.position;
-                DrawBoundingBox(GetModelBoundingBox(o.model),Vector3Add(p,{-0.5f,-0.5f,-0.5f}),Vector3Add(p,{0.5f,0.5f,0.5f}),YELLOW);
+                BoundingBox bounds=GetModelBoundingBox(o.model); bounds.min=Vector3Add(bounds.min,p); bounds.max=Vector3Add(bounds.max,p); DrawBoundingBox(bounds,YELLOW);
                 DrawLine3D(p,Vector3Add(p,{1.0f,0,0}),RED);
                 DrawLine3D(p,Vector3Add(p,{0,1.0f,0}),GREEN);
                 DrawLine3D(p,Vector3Add(p,{0,0,1.0f}),BLUE);
