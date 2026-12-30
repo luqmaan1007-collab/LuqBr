@@ -10,11 +10,13 @@ struct PlayableSceneViewport: NSViewRepresentable {
         let view = LuqSceneView(frame: .zero)
         view.loadProject(projectURL)
         view.previewActive = playing
+        view.allowsCameraControl = true
         return view
     }
 
     func updateNSView(_ view: LuqSceneView, context: Context) {
         view.previewActive = playing
+        view.allowsCameraControl = true
         if view.projectURL != projectURL {
             view.loadProject(projectURL)
         }
@@ -113,7 +115,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         self.scene = scene
         delegate = self
         pointOfView = cameraNode
-        allowsCameraControl = !previewActive
+        allowsCameraControl = true
         autoenablesDefaultLighting = false
         antialiasingMode = .multisampling4X
         preferredFramesPerSecond = 60
