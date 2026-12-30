@@ -16,7 +16,7 @@ Every Lino project has a root `project.lino` JSON package manifest. It contains 
 - Source editing is a lightweight text editor. Integrated language servers, syntax-aware refactoring, breakpoints and a debugger are not implemented.
 - Help tab describes project, scene, source and export workflows.
 
-Lino Studio supports vertex selection and movement on imported or primitive meshes, live normal recalculation, OBJ export and limited single-file OBJ/glTF/GLB/IQM import. Advanced topology operations, mesh extrusion, sculpting, UV authoring, material texture graphs and full multi-file glTF asset packaging remain unfinished.
+Lino Studio supports vertex selection and movement, face selection, triangular face extrusion, inset and bevel, triangle subdivision, dominant-axis planar UV generation, live normal recalculation, OBJ export and limited single-file OBJ/glTF/GLB/IQM import. UV seam editing, island packing, retopology, sculpting, material texture graphs and full multi-file glTF asset packaging remain unfinished.
 
 ## Rendering and simulation
 
