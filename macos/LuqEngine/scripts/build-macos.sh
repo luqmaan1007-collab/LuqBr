@@ -56,14 +56,8 @@ cat > "$STUDIO/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
-SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
-if [[ "$SIGNING_IDENTITY" == "-" ]]; then
-    codesign --force --deep --sign - --timestamp=none "$APP"
-    codesign --force --deep --sign - --timestamp=none "$STUDIO"
-else
-    codesign --force --deep --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$APP"
-    codesign --force --deep --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$STUDIO"
-fi
+codesign --force --deep --sign - --timestamp=none "$APP"
+codesign --force --deep --sign - --timestamp=none "$STUDIO"
 codesign --verify --deep --strict "$APP"
 codesign --verify --deep --strict "$STUDIO"
 echo "Built and verified signed app bundles"
