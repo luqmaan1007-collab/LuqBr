@@ -1066,7 +1066,68 @@ final class EditorModel: ObservableObject {
         if panel.runModal() == .OK { ipaExportOptionsURL = panel.url }
     }
 
+    func prepareExportDependencies() -> Bool {
+        let brew = toolPath("brew")
+        let alert = NSAlert()
+        switch exportTarget {
+        case .dmg:
+            guard toolPath("hdiutil") != nil else {
+                log("DMG export requires macOS and the hdiutil system utility.")
+                return false
+            }
+            return true
+        case .apk:
+            let sdk = ProcessInfo.processInfo.environment["ANDROID_HOME"] ?? ProcessInfo.processInfo.environment["ANDROID_SDK_ROOT"]
+            let sdkExists = sdk.map { fm.fileExists(atPath: $0) } ?? fm.fileExists(atPath: NSHomeDirectory() + "/Library/Android/sdk")
+            let javaExists = toolPath("java") != nil
+            if sdkExists && javaExists { return true }
+            alert.messageText = "Android export tools are missing"
+            alert.informativeText = "Lino needs the Android SDK and Java JDK. Install Android Studio and complete its SDK setup wizard. " + (javaExists ? "" : "A Java JDK is also required.")
+            alert.addButton(withTitle: brew == nil ? "Open Android Studio" : "Install Android Studio")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn {
+                if let brew {
+                    run(["/bin/bash", "-lc", "\(brew) install --cask android-studio && brew install openjdk"], directory: engineRoot)
+                } else if let url = URL(string: "https://developer.android.com/studio") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            return false
+        case .ipa:
+            guard toolPath("xcodebuild") != nil else {
+                alert.messageText = "Xcode is required for iOS export"
+                alert.informativeText = "Install Xcode, open it once, and install its iOS platform components. Apple signing and provisioning must also be configured in Xcode."
+                alert.addButton(withTitle: "Open Xcode")
+                alert.addButton(withTitle: "Cancel")
+                if alert.runModal() == .alertFirstButtonReturn,
+                   let url = URL(string: "https://apps.apple.com/app/xcode/id497799835") {
+                    NSWorkspace.shared.open(url)
+                }
+                return false
+            }
+            return true
+        case .exe:
+            let cmakeMissing = toolPath("cmake") == nil
+            let mingwMissing = toolPath("x86_64-w64-mingw32-g++") == nil
+            if !cmakeMissing && !mingwMissing { return true }
+            alert.messageText = "Windows export dependencies are missing"
+            alert.informativeText = "Lino needs CMake and the MinGW-w64 cross-compiler to create a Windows .exe from macOS."
+            alert.addButton(withTitle: brew == nil ? "Open Homebrew" : "Install Dependencies")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() == .alertFirstButtonReturn {
+                if let brew {
+                    let packages = [cmakeMissing ? "cmake" : nil, mingwMissing ? "mingw-w64" : nil].compactMap { $0 }.joined(separator: " ")
+                    run(["/bin/bash", "-lc", "\(brew) install \(packages)"], directory: engineRoot)
+                } else if let url = URL(string: "https://brew.sh") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            return false
+        }
+    }
+
     func chooseExportFolder() {
+        guard prepareExportDependencies() else { return }
         if exportTarget == .ipa && (ipaTeamID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaSigningIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaExportOptionsURL == nil) {
             log("IPA export requires an Apple Developer Team ID, signing identity, and ExportOptions.plist. Sign in to your Apple Developer account in Xcode first.")
             status = "IPA signing settings required"
