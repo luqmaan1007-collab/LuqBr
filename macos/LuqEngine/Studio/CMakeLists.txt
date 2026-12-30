@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.24)
+project(LinoStudio VERSION 1.0.0 LANGUAGES CXX)
+
+include(FetchContent)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(raylib GIT_REPOSITORY https://github.com/raysan5/raylib.git GIT_TAG 5.5)
+FetchContent_MakeAvailable(raylib)
+
+add_executable(LinoStudio src/main.cpp)
+target_compile_features(LinoStudio PRIVATE cxx_std_20)
+target_link_libraries(LinoStudio PRIVATE raylib)
+if(WIN32)
+    target_link_libraries(LinoStudio PRIVATE winmm)
+endif()
+set_target_properties(LinoStudio PROPERTIES OUTPUT_NAME "LinoStudio")
