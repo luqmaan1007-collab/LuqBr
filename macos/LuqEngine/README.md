@@ -8,7 +8,7 @@ Every Lino project has a root `project.lino` JSON package manifest. It contains 
 
 ## Editor and languages
 
-- Scene hierarchy with cameras, lights, characters, physics placeholders and editable built-in cube, sphere, cylinder, cone, torus and capsule meshes.
+- Scene hierarchy with cameras, lights, characters, triggers and editable built-in cube, sphere, cylinder, cone, torus and capsule meshes.
 - Basic scene viewport and keyboard-controlled character preview.
 - Position, rotation and scale inspector fields with a basic drag move gizmo.
 - Source editor for C++ (`.cpp`, `.h`, `.hpp`) and C# (`.cs`, `.csproj`) source.
@@ -16,14 +16,14 @@ Every Lino project has a root `project.lino` JSON package manifest. It contains 
 - Source editing is a lightweight text editor. Integrated language servers, syntax-aware refactoring, breakpoints and a debugger are not implemented.
 - Help tab describes project, scene, source and export workflows.
 
-The current model creation workflow creates editable primitive mesh objects in the scene. Arbitrary mesh sculpting, procedural topology editing, UV authoring and a complete glTF/GLB import pipeline are not yet implemented.
+Lino Studio supports vertex selection and movement on imported or primitive meshes, live normal recalculation, OBJ export and limited single-file OBJ/glTF/GLB/IQM import. Advanced topology operations, mesh extrusion, sculpting, UV authoring, material texture graphs and full multi-file glTF asset packaging remain unfinished.
 
 ## Rendering and simulation
 
 - Metal PBR prototype with Cook-Torrance/GGX, metallic/roughness shading, directional shadow-map pass and analytic environment approximation.
 - CPU cloth stretch/bend solver, pinning, wind, normals, wrinkle-energy measurement, spatial-hash self-collision, sphere/capsule and triangle-mesh collision.
 - Shared C++20 runtime and skeletal animation sampling.
-- Experimental Metal, Vulkan and Direct3D 12 compute backends.
+- Metal compute prototype; Vulkan and Direct3D 12 backend interfaces are currently unavailable placeholders.
 - Full HDR image-based lighting, screen-space reflections, bloom, post-processing graph, production Vulkan/D3D12 graphics renderers, production frame graph and complete animation asset binding remain unfinished.
 
 ## Claude and MCP
@@ -41,7 +41,7 @@ Use Build or Export in the editor; tasks run in the background and report compil
 - Android APK: builds a compatible Gradle Android project using its debug target without release signing credentials.
 - iOS IPA: requires Xcode, an Apple Developer Team ID, a signing identity, an ExportOptions.plist and credentials/certificates configured in Xcode. Lino prompts for the project signing settings but does not store an Apple ID password.
 
-The exporters are platform project adapters, not a finished single-project cross-platform runtime. The shared runtime still needs complete platform window/input/audio, production rendering backends, scene loading/execution, glTF/GLB import, physics/gameplay systems and platform application shells before one Lino game can be exported unchanged to every platform.
+The exporters are platform project adapters, not a finished single-project cross-platform runtime. The shared runtime still needs complete platform window/input/audio, production rendering backends, integrated scene loading/execution, full glTF/GLB asset pipelines, advanced collision shapes and gameplay systems, plus platform application shells before one Lino game can be exported unchanged to every platform.
 
 Lino is an early-stage engine foundation, not a finished AAA engine. A commercial-quality AAA engine requires substantially more implementation, profiling, content tools, testing and platform certification.
 
