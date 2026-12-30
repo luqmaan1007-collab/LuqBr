@@ -231,20 +231,23 @@ struct EditorView: View {
                         ScrollView {
                             VStack(spacing: 7) {
                                 ForEach(model.recentProjectPaths, id: \.self) { path in
-                                    Button {
-                                        if model.openRecentProject(path) { showDashboard = false }
-                                    } label: {
-                                        HStack(spacing: 10) {
-                                            Image(systemName: "folder.fill").foregroundStyle(.cyan)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(URL(fileURLWithPath: path).lastPathComponent).font(.subheadline.weight(.semibold))
-                                                Text(path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                            }
-                                            Spacer()
-                                            Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "folder.fill").foregroundStyle(.cyan)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(URL(fileURLWithPath: path).lastPathComponent).font(.subheadline.weight(.semibold))
+                                            Text(path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                         }
-                                        .padding(11).background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 9))
-                                    }.buttonStyle(.plain)
+                                        Spacer()
+                                        Text("Double-click to open").font(.caption2).foregroundStyle(.tertiary)
+                                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
+                                    }
+                                    .padding(11).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 9))
+                                    .contentShape(RoundedRectangle(cornerRadius: 9))
+                                    .onTapGesture(count: 2) {
+                                        if model.openRecentProject(path) { showDashboard = false }
+                                    }
+                                    .accessibilityAddTraits(.isButton)
                                 }
                             }
                         }.frame(maxHeight: 180)
@@ -714,13 +717,12 @@ final class EditorModel: ObservableObject {
                 try process.run()
                 process.waitUntilExit()
                 guard process.terminationStatus == 0 else { throw NSError(domain: "Lino", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not extract the project ZIP."]) }
-                let enumerator = fm.enumerator(at: destination, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
-                var manifest: URL?
-                while let item = enumerator?.nextObject() as? URL {
-                    if item.lastPathComponent == "project.lino" { manifest = item; break }
+                guard let resolved = locateProjectRoot(in: destination) else {
+                    throw NSError(domain: "Lino", code: 5, userInfo: [NSLocalizedDescriptionKey: "The ZIP was extracted, but no usable project.lino manifest was found. Lino searched the archive root and nested folders."])
                 }
-                guard let manifest else { throw NSError(domain: "Lino", code: 5, userInfo: [NSLocalizedDescriptionKey: "The ZIP does not contain project.lino."]) }
-                folder = manifest.deletingLastPathComponent()
+                folder = resolved
+            } else if let resolved = locateProjectRoot(in: selected) {
+                folder = resolved
             }
             try openProjectFolder(folder)
             return true
@@ -744,11 +746,40 @@ final class EditorModel: ObservableObject {
         catch { log(error.localizedDescription); return false }
     }
 
+    func locateProjectRoot(in selected: URL) -> URL? {
+        let direct = selected.appendingPathComponent("project.lino")
+        if isValidProjectManifest(at: direct) { return selected.standardizedFileURL }
+        guard let enumerator = fm.enumerator(at: selected, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
+        var matches: [URL] = []
+        while let item = enumerator.nextObject() as? URL {
+            if item.lastPathComponent == "project.lino", isValidProjectManifest(at: item) {
+                matches.append(item.deletingLastPathComponent().standardizedFileURL)
+                if matches.count > 1 { return nil }
+            }
+        }
+        return matches.first
+    }
+
+    func isValidProjectManifest(at url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (manifest["format"] as? String) == "lino-project",
+              let version = manifest["version"] as? NSNumber,
+              version.intValue == 1 else { return false }
+        if let package = manifest["package"] as? [String: Any],
+           let identifier = package["identifier"] as? String,
+           identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        return true
+    }
+
     func openProjectFolder(_ folder: URL) throws {
-        let manifestURL = folder.appendingPathComponent("project.lino")
-        guard let data = try? Data(contentsOf: manifestURL), let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (manifest["format"] as? String) == "lino-project",
-              let package = manifest["package"] as? [String: Any], let identifier = package["identifier"] as? String, !identifier.isEmpty else { throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain a valid project.lino package manifest with a package identifier."]) }
-        projectURL = folder.standardizedFileURL
+        guard let resolved = locateProjectRoot(in: folder) else {
+            throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "No valid project.lino was found. The manifest must be JSON with format \"lino-project\" and version 1."])
+        }
+        let manifestURL = resolved.appendingPathComponent("project.lino")
+        let data = try Data(contentsOf: manifestURL)
+        let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        projectURL = resolved.standardizedFileURL
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
         rememberProject(projectURL)
         refreshFiles()
