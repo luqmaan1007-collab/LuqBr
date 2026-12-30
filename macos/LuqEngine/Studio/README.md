@@ -24,9 +24,11 @@ CMake downloads raylib 5.5 at configure time. Windows builds produce `LinoStudio
 - Delete: remove selected object
 - C: assign a random material color
 - F5: save scene
-- TAB: toggle vertex editing\n- In vertex mode, click a visible vertex, choose X/Y/Z and use arrow keys to move it; hold Shift for fine movement\n- F6: export selected mesh as OBJ
+- TAB: toggle vertex editing
+- In vertex mode, click a visible vertex, choose X/Y/Z and use arrow keys to move it; hold Shift for fine movement
+- F6: export selected mesh as OBJ
 - F1: help
 
-Projects use the shared `project.lino` manifest and save the scene to `Scenes/Main.linoscene`.
+Projects use the shared `project.lino` manifest and the JSON `Scenes/Main.luqscene` scene format used by the macOS editor. Studio preserves unknown scene object fields when loading and saving.
 
 Vertex edits recalculate normals and are written to project model assets when the scene is saved. The editor remains an early-stage modelling and game-development tool: advanced topology operations, UV editing, sculpting, rigging, animation authoring, node materials, production physics, audio, networking and AAA-scale runtime systems are not yet implemented.
