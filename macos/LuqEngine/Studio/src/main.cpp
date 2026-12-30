@@ -207,7 +207,7 @@ int main(int argc,char** argv) {
             SceneObject copy=objects[selected];
             copy.name+=" Copy";
             copy.position.x+=0.7f;
-            copy.model=MakeModel(copy.type);
+            copy.model=copy.type=="Imported"&&!copy.assetPath.empty()?LoadModel((project/copy.assetPath).string().c_str()):MakeModel(copy.type);
             objects.push_back(copy);
             selected=(int)objects.size()-1;
         }
