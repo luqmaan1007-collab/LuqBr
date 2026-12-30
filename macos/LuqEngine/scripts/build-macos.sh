@@ -56,4 +56,9 @@ cat > "$STUDIO/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
+codesign --force --deep --sign - --timestamp=none "$APP"
+codesign --force --deep --sign - --timestamp=none "$STUDIO"
+codesign --verify --deep --strict "$APP"
+codesign --verify --deep --strict "$STUDIO"
+echo "Built and verified signed app bundles"
 echo "Built $STUDIO"
