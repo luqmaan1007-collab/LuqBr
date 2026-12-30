@@ -34,31 +34,8 @@ PLIST
 echo "Built $APP"
 cmake -S "$ROOT/Studio" -B "$ROOT/.studio-build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$ROOT/.studio-build" --config Release --parallel
-STUDIO="$ROOT/dist/LinoStudio.app"
-rm -rf "$STUDIO"
-mkdir -p "$STUDIO/Contents/MacOS" "$STUDIO/Contents/Resources"
-cp "$ROOT/.studio-build/LinoStudio" "$STUDIO/Contents/MacOS/LinoStudio"
-cp "$APP/Contents/Resources/Lino.icns" "$STUDIO/Contents/Resources/Lino.icns"
-cat > "$STUDIO/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-<key>CFBundleName</key><string>Lino Studio</string>
-<key>CFBundleDisplayName</key><string>Lino Studio</string>
-<key>CFBundleIdentifier</key><string>com.luqbr.linostudio</string>
-<key>CFBundleExecutable</key><string>LinoStudio</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleIconFile</key><string>Lino</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-PLIST
-chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
+cp "$ROOT/.studio-build/LinoStudio" "$APP/Contents/Resources/Engine/bin/LinoStudio"
+chmod +x "$APP/Contents/Resources/Engine/bin/LinoStudio"
 codesign --force --deep --sign - --timestamp=none "$APP"
-codesign --force --deep --sign - --timestamp=none "$STUDIO"
 codesign --verify --deep --strict "$APP"
-codesign --verify --deep --strict "$STUDIO"
-echo "Built and verified signed app bundles"
-echo "Built $STUDIO"
+echo "Built and verified the single Lino app bundle"
