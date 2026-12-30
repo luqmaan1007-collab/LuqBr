@@ -9,12 +9,12 @@ struct PlayableSceneViewport: NSViewRepresentable {
     func makeNSView(context: Context) -> LuqSceneView {
         let view = LuqSceneView(frame: .zero)
         view.loadProject(projectURL)
-        view.isPlaying = playing
+        view.previewActive = playing
         return view
     }
 
     func updateNSView(_ view: LuqSceneView, context: Context) {
-        view.isPlaying = playing
+        view.previewActive = playing
         if view.projectURL != projectURL {
             view.loadProject(projectURL)
         }
@@ -23,11 +23,11 @@ struct PlayableSceneViewport: NSViewRepresentable {
 
 final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     private(set) var projectURL: URL?
-    var isPlaying = false
+    var previewActive = false
     private var player: SCNNode?
     private var heldKeys = Set<UInt16>()
     private var lastUpdate = CACurrentMediaTime()
-    private var verticalVelocity: Float = 0
+    private var verticalVelocity: CGFloat = 0
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -38,7 +38,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
 
     override func keyDown(with event: NSEvent) {
         heldKeys.insert(event.keyCode)
-        if event.keyCode == 49, isPlaying, player?.position.y ?? 0 <= 0.91 {
+        if event.keyCode == 49, previewActive, player?.position.y ?? 0 <= 0.91 {
             verticalVelocity = 5.2
         }
     }
@@ -113,7 +113,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         self.scene = scene
         delegate = self
         pointOfView = cameraNode
-        allowsCameraControl = !isPlaying
+        allowsCameraControl = !previewActive
         autoenablesDefaultLighting = false
         antialiasingMode = .multisampling4X
         preferredFramesPerSecond = 60
@@ -176,13 +176,13 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     }
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
-        guard isPlaying, let player else {
+        guard previewActive, let player else {
             lastUpdate = time
             return
         }
-        let dt = Float(min(max(time - lastUpdate, 0), 1.0 / 20.0))
+        let dt = CGFloat(min(max(time - lastUpdate, 0), 1.0 / 20.0))
         lastUpdate = time
-        let speed: Float = 4.5 * dt
+        let speed: CGFloat = 4.5 * dt
         if heldKeys.contains(0) || heldKeys.contains(123) { player.position.x -= speed }
         if heldKeys.contains(2) || heldKeys.contains(124) { player.position.x += speed }
         if heldKeys.contains(13) || heldKeys.contains(126) { player.position.z -= speed }
