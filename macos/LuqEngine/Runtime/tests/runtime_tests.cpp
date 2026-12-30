@@ -1,6 +1,7 @@
 #include "luq/Cloth.hpp"
 #include "luq/Animation.hpp"
 #include "luq/Backend.hpp"
+#include "luq/Physics.hpp"
 #include <cassert>
 #include <cmath>
 int main(){
@@ -34,5 +35,13 @@ int main(){
   assert(backend->dispatchClothTriangleCollision(cp,tb,1,1,1,0.02f,false));luq::GpuClothParticle corrected{};assert(backend->readback(cp,&corrected,sizeof(corrected)));assert(corrected.position[2]<-0.009f);
   backend->destroyBuffer(cp);backend->destroyBuffer(tb);
  }
+ luq::PhysicsWorld physics;
+ luq::RigidBody ground;ground.collider=luq::Collider::plane({0,1,0});ground.isStatic=true;physics.addBody(ground);
+ luq::RigidBody ball;ball.transform.position={0,2,0};ball.collider=luq::Collider::sphere(0.5f);auto ballId=physics.addBody(ball);
+ for(int i=0;i<600;i++)physics.step(1.0f/120.0f);
+ const auto* settled=physics.body(ballId);assert(settled);assert(settled->transform.position.y>0.48f);assert(settled->transform.position.y<0.53f);
+ luq::RigidBody second;second.transform.position={0.8f,0.5f,0};second.collider=luq::Collider::sphere(0.5f);auto secondId=physics.addBody(second);
+ physics.step(1.0f/60.0f);assert(physics.body(secondId)->transform.position.x>0.8f);
+ assert(physics.removeBody(secondId));assert(physics.body(secondId)==nullptr);
  return 0;
 }
