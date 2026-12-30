@@ -85,6 +85,8 @@ static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObjec
         item["scale"]={object.scale.x,object.scale.y,object.scale.z};
         item["color"]={object.color.r,object.color.g,object.color.b,object.color.a};
         if (!sceneMesh.empty()) item["mesh"]=sceneMesh;
+        item["animation"]={{"framesPerSecond",30},{"keys",nlohmann::json::array()}};
+        for(const auto& key:object.animationKeys) item["animation"]["keys"].push_back({{"time",key.time},{"position",{key.position.x,key.position.y,key.position.z}},{"rotation",{key.rotation.x,key.rotation.y,key.rotation.z}},{"scale",{key.scale.x,key.scale.y,key.scale.z}}});
         scene["objects"].push_back(item);
     }
     std::ofstream out(folder/"Scenes"/"Main.luqscene");
@@ -112,6 +114,17 @@ static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObjec
         object.position=readVector("position",{0,0,0});
         object.rotation=readVector("rotation",{0,0,0});
         object.scale=readVector("scale",{1,1,1});
+        if(item.contains("animation")&&item["animation"].is_object()&&item["animation"].contains("keys")&&item["animation"]["keys"].is_array()) {
+            for(const auto& key:item["animation"]["keys"]) {
+                if(!key.is_object()) continue;
+                auto vectorFrom=[&](const char* name,Vector3 fallback) {
+                    if(!key.contains(name)||!key[name].is_array()||key[name].size()<3) return fallback;
+                    return Vector3{key[name][0].get<float>(),key[name][1].get<float>(),key[name][2].get<float>()};
+                };
+                object.animationKeys.push_back({key.value("time",0.0f),vectorFrom("position",object.position),vectorFrom("rotation",object.rotation),vectorFrom("scale",object.scale)});
+            }
+            std::sort(object.animationKeys.begin(),object.animationKeys.end(),[](const TransformKey& a,const TransformKey& b){return a.time<b.time;});
+        }
         if (item.contains("color")&&item["color"].is_array()&&item["color"].size()>=3) {
             object.color={(unsigned char)item["color"][0].get<int>(),(unsigned char)item["color"][1].get<int>(),(unsigned char)item["color"][2].get<int>(),255};
         }
@@ -147,6 +160,26 @@ static void AddObject(std::vector<SceneObject>& objects,const std::string& type)
 }
 
 static bool Hit(Rectangle r,Vector2 p) { return CheckCollisionPointRec(p,r); }
+
+static Vector3 LerpVector(Vector3 a,Vector3 b,float t) { return Vector3Add(a,Vector3Scale(Vector3Subtract(b,a),t)); }
+static void AddTransformKey(SceneObject& object,float time) {
+    auto it=std::lower_bound(object.animationKeys.begin(),object.animationKeys.end(),time,[](const TransformKey& key,float value){return key.time<value;});
+    TransformKey key{time,object.position,object.rotation,object.scale};
+    if(it!=object.animationKeys.end()&&std::fabs(it->time-time)<0.0001f) *it=key;
+    else object.animationKeys.insert(it,key);
+}
+static void SampleTransform(SceneObject& object,float time) {
+    if(object.animationKeys.empty()) return;
+    if(time<=object.animationKeys.front().time) { const auto& k=object.animationKeys.front(); object.position=k.position; object.rotation=k.rotation; object.scale=k.scale; return; }
+    if(time>=object.animationKeys.back().time) { const auto& k=object.animationKeys.back(); object.position=k.position; object.rotation=k.rotation; object.scale=k.scale; return; }
+    auto upper=std::upper_bound(object.animationKeys.begin(),object.animationKeys.end(),time,[](float value,const TransformKey& key){return value<key.time;});
+    const auto& b=*upper; const auto& a=*(upper-1);
+    float t=(time-a.time)/std::max(0.0001f,b.time-a.time);
+    object.position=LerpVector(a.position,b.position,t);
+    object.rotation=LerpVector(a.rotation,b.rotation,t);
+    object.scale=LerpVector(a.scale,b.scale,t);
+}
+
 
 static Vector3 VertexWorld(const SceneObject& object,int index) {
     const Mesh& mesh=object.model.meshes[0];
@@ -326,6 +359,9 @@ int main(int argc,char** argv) {
     bool meshEdit=false;
     int selectedVertex=-1;
     int selectedFace=-1;
+    int currentFrame=0;
+    bool animationPlaying=false;
+    float animationClock=0.0f;
     bool showGrid=true;
     bool showHelp=false;
     std::string status="Ready";
@@ -511,6 +547,11 @@ int main(int argc,char** argv) {
             DrawText("U: subdivide   B: bevel",w-252,477,10,GRAY);
             DrawText("P: generate planar UVs",w-252,496,10,GRAY);
             DrawText(TextFormat("Selected face: %d",selectedFace),w-252,496,10,selectedFace>=0?YELLOW:GRAY);
+            DrawText("ANIMATION",w-252,526,11,SKYBLUE);
+            DrawText(TextFormat("Frame %d  Time %.2fs",currentFrame,currentFrame/30.0f),w-252,546,10,LIGHTGRAY);
+            DrawText(TextFormat("Transform keys: %d",(int)o.animationKeys.size()),w-252,564,10,LIGHTGRAY);
+            DrawText("K: add key   SPACE: play/pause",w-252,582,10,GRAY);
+            DrawText(", / . : previous / next frame",w-252,600,10,GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
