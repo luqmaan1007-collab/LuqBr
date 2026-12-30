@@ -34,7 +34,7 @@ jobs:
         run: swift build -c release
       - name: Package macOS app and DMG
         working-directory: macos/LuqEngine
-        run: ./scripts/build-macos.sh && ./scripts/export.sh dmg
+        run: ./scripts/build-macos.sh && bash ./scripts/export.sh dmg
       - uses: actions/upload-artifact@v4
         with:
           name: Lino-macOS-${{ runner.arch }}
