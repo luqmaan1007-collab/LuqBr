@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PATH="/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:$PATH"
+export PATH
 TARGET="${1:-help}"
 PROJECT="${2:-}"
 OUT="${3:-$ROOT/dist}"
@@ -59,13 +61,12 @@ case "$TARGET" in
     ;;
   exe)
     need_project
+    command -v cmake >/dev/null || { echo "CMake was not found. Install it with: brew install cmake (macOS) or install CMake from cmake.org on Windows." >&2; exit 2; }
     if [[ "$(uname -s)" == "MINGW"* || "$(uname -s)" == "MSYS"* || "$(uname -s)" == "CYGWIN"* ]]; then
       cmake -S "$PROJECT" -B "$OUT/windows-build" -A x64 -DCMAKE_BUILD_TYPE=Release
     elif command -v x86_64-w64-mingw32-g++ >/dev/null && command -v x86_64-w64-mingw32-gcc >/dev/null; then
       cmake -S "$PROJECT" -B "$OUT/windows-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
-    elif command -v brew >/dev/null; then
-      brew list mingw-w64 >/dev/null 2>&1 || brew install mingw-w64
-      command -v x86_64-w64-mingw32-g++ >/dev/null || { echo "Homebrew did not install the MinGW compiler." >&2; exit 2; }
+    elif command -v brew >/dev/null && command -v x86_64-w64-mingw32-g++ >/dev/null; then
       cmake -S "$PROJECT" -B "$OUT/windows-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
     else
       echo "Windows EXE export requires a Windows build host or Homebrew to install the cross-compiler automatically." >&2
