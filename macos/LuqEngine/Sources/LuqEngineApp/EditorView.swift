@@ -181,7 +181,7 @@ struct EditorView: View {
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $buildSheet) { buildPanel }
         .sheet(isPresented: $mcpSheet) { mcpPanel }
-        .onOpenURL { model.openProject(at: $0); showDashboard = false }
+        .onOpenURL { if model.openProject(at: $0) { showDashboard = false } }
         .alert("Create project file", isPresented: $newFileAlert) {
             TextField("Relative path", text: $newFilePath)
             Button("Create") { model.createFile(at: newFilePath) }
@@ -563,15 +563,19 @@ final class EditorModel: ObservableObject {
     @Published var ipaTeamID = ""
     @Published var ipaSigningIdentity = "Apple Distribution"
     @Published var ipaExportOptionsURL: URL?
+    @Published var recentProjectPaths: [String] = []
 
     private let fm = FileManager.default
+    private let recentProjectsKey = "Lino.RecentProjects"
 
     init() {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Lino/Projects/StarterGame", isDirectory: true)
         projectURL = base
+        recentProjectPaths = (UserDefaults.standard.stringArray(forKey: recentProjectsKey) ?? []).filter { FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0).appendingPathComponent("project.lino").path) }
         do {
             try makeStarter(at: base, name: "StarterGame")
+            rememberProject(base)
             refreshFiles()
             refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
@@ -619,6 +623,23 @@ final class EditorModel: ObservableObject {
         try data.write(to: url, options: .atomic)
     }
 
+    func rememberProject(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        recentProjectPaths.removeAll { $0 == path }
+        recentProjectPaths.insert(path, at: 0)
+        recentProjectPaths = Array(recentProjectPaths.prefix(12))
+        UserDefaults.standard.set(recentProjectPaths, forKey: recentProjectsKey)
+    }
+
+    func openRecentProject(_ path: String) {
+        do { try openProjectFolder(URL(fileURLWithPath: path, isDirectory: true)) }
+        catch {
+            recentProjectPaths.removeAll { $0 == path }
+            UserDefaults.standard.set(recentProjectPaths, forKey: recentProjectsKey)
+            log("Could not open recent project: " + error.localizedDescription)
+        }
+    }
+
     func createProject(named name: String) {
         let panel = NSOpenPanel()
         panel.title = "Choose a location for the new game"
@@ -633,19 +654,21 @@ final class EditorModel: ObservableObject {
             try makeStarter(at: folder, name: clean.isEmpty ? "NewGame" : clean)
             projectURL = folder
             projectName = folder.lastPathComponent
+            rememberProject(folder)
             refreshFiles()
             openFile("Scenes/Main.luqscene")
             log("Created game project at " + folder.path)
         } catch { log("Project creation failed: " + error.localizedDescription) }
     }
 
-    func openProject() {
+    @discardableResult
+    func openProject() -> Bool {
         let panel = NSOpenPanel()
         panel.title = "Open Lino project"
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.folder, .zip]
-        guard panel.runModal() == .OK, let selected = panel.url else { return }
+        guard panel.runModal() == .OK, let selected = panel.url else { return false }
         do {
             var folder = selected
             if selected.pathExtension.lowercased() == "zip" {
@@ -666,20 +689,34 @@ final class EditorModel: ObservableObject {
                 folder = manifest.deletingLastPathComponent()
             }
             try openProjectFolder(folder)
-        } catch { log("Project import failed: " + error.localizedDescription) }
+            return true
+        } catch {
+            log("Project import rejected: " + error.localizedDescription)
+            status = "Import rejected — not a valid Lino project"
+            let alert = NSAlert()
+            alert.messageText = "This is not a Lino project"
+            alert.informativeText = error.localizedDescription + "\n\nA project folder or ZIP must contain a valid project.lino manifest. Nothing was opened."
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            return false
+        }
     }
 
-    func openProject(at url: URL) {
+    @discardableResult
+    func openProject(at url: URL) -> Bool {
         let folder = url.lastPathComponent == "project.lino" ? url.deletingLastPathComponent() : url
-        do { try openProjectFolder(folder) } catch { log(error.localizedDescription) }
+        do { try openProjectFolder(folder); return true }
+        catch { log(error.localizedDescription); return false }
     }
 
     func openProjectFolder(_ folder: URL) throws {
         let manifestURL = folder.appendingPathComponent("project.lino")
         guard let data = try? Data(contentsOf: manifestURL), let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any], (manifest["format"] as? String) == "lino-project",
               let package = manifest["package"] as? [String: Any], let identifier = package["identifier"] as? String, !identifier.isEmpty else { throw NSError(domain: "Lino", code: 3, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain a valid project.lino package manifest with a package identifier."]) }
-        projectURL = folder
+        projectURL = folder.standardizedFileURL
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
+        rememberProject(projectURL)
         refreshFiles()
         refreshSceneObjects()
         selectedFile = nil
