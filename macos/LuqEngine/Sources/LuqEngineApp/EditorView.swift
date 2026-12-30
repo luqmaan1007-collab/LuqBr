@@ -35,6 +35,7 @@ struct EditorView: View {
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
                 Button { model.togglePreview() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
+                Button { launchStudio() } label: { Label("Studio", systemImage: "cube.transparent") }
                 Button { buildSheet = true } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
@@ -405,6 +406,30 @@ struct EditorView: View {
         case "png","jpg","jpeg","webp": return "photo"
         case "wav","ogg","mp3": return "waveform"
         default: return "doc.text"
+        }
+    }
+
+    private func launchStudio() {
+        let executable = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Resources/Engine/bin/LinoStudio")
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            let alert = NSAlert()
+            alert.messageText = "Lino Studio component is missing"
+            alert.informativeText = "Rebuild or reinstall Lino to restore its bundled Studio component."
+            alert.runModal()
+            return
+        }
+        let process = Process()
+        process.executableURL = executable
+        process.currentDirectoryURL = model.projectURL
+        do {
+            try process.run()
+            model.log("Launched bundled Lino Studio.")
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Could not launch Lino Studio"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
         }
     }
 
