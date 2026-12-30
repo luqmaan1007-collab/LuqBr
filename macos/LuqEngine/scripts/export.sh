@@ -19,17 +19,10 @@ case "$TARGET" in
       APP="$ROOT/dist/Lino.app"
     fi
     command -v hdiutil >/dev/null || { echo "DMG export requires macOS." >&2; exit 2; }
-    STUDIO="$ROOT/dist/LinoStudio.app"
-    if [[ ! -d "$STUDIO" ]]; then
-      bash "$ROOT/scripts/build-macos.sh"
-      APP="$ROOT/dist/Lino.app"
-      STUDIO="$ROOT/dist/LinoStudio.app"
-    fi
     PACKAGE="$OUT/Lino-DMG-Contents"
     rm -rf "$PACKAGE"
     mkdir -p "$PACKAGE"
     cp -R "$APP" "$PACKAGE/Lino.app"
-    cp -R "$STUDIO" "$PACKAGE/Lino Studio.app"
     hdiutil create -volname "Lino" -srcfolder "$PACKAGE" -ov -format UDZO "$OUT/Lino.dmg"
     rm -rf "$PACKAGE"
     echo "Created $OUT/Lino.dmg"
