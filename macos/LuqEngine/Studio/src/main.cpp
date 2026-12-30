@@ -2,6 +2,7 @@
 #include "raymath.h"
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -12,6 +13,7 @@
 struct SceneObject {
     std::string name;
     std::string type;
+    std::string assetPath;
     Model model{};
     Vector3 position{0,0,0};
     Vector3 rotation{0,0,0};
@@ -43,7 +45,7 @@ static void SaveScene(const std::filesystem::path& folder,const std::vector<Scen
     std::ofstream out(folder/"Scenes"/"Main.linoscene");
     out<<std::setprecision(7);
     for (const auto& o:objects) {
-        out<<o.type<<'|'<<o.name<<'|'<<o.position.x<<'|'<<o.position.y<<'|'<<o.position.z<<'|'<<o.rotation.x<<'|'<<o.rotation.y<<'|'<<o.rotation.z<<'|'<<o.scale.x<<'|'<<o.scale.y<<'|'<<o.scale.z<<'|'<<static_cast<int>(o.color.r)<<'|'<<static_cast<int>(o.color.g)<<'|'<<static_cast<int>(o.color.b)<<'\n';
+        out<<o.type<<'|'<<o.name<<'|'<<o.assetPath<<'|'<<o.position.x<<'|'<<o.position.y<<'|'<<o.position.z<<'|'<<o.rotation.x<<'|'<<o.rotation.y<<'|'<<o.rotation.z<<'|'<<o.scale.x<<'|'<<o.scale.y<<'|'<<o.scale.z<<'|'<<static_cast<int>(o.color.r)<<'|'<<static_cast<int>(o.color.g)<<'|'<<static_cast<int>(o.color.b)<<'\n';
     }
 }
 
@@ -58,10 +60,11 @@ static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObjec
         SceneObject o;
         int r=116,g=164,b=224;
         char sep;
-        if (!std::getline(s,o.type,'|') || !std::getline(s,o.name,'|')) continue;
+        if (!std::getline(s,o.type,'|') || !std::getline(s,o.name,'|') || !std::getline(s,o.assetPath,'|')) continue;
         s>>o.position.x>>sep>>o.position.y>>sep>>o.position.z>>sep>>o.rotation.x>>sep>>o.rotation.y>>sep>>o.rotation.z>>sep>>o.scale.x>>sep>>o.scale.y>>sep>>o.scale.z>>sep>>r>>sep>>g>>sep>>b;
         o.color={(unsigned char)r,(unsigned char)g,(unsigned char)b,255};
-        o.model=MakeModel(o.type);
+        if (o.type=="Imported" && !o.assetPath.empty()) o.model=LoadModel((folder/o.assetPath).string().c_str());
+        else o.model=MakeModel(o.type);
         objects.push_back(o);
     }
 }
@@ -176,6 +179,7 @@ int main(int argc,char** argv) {
                         SceneObject imported;
                         imported.name=asset.stem().string();
                         imported.type="Imported";
+                        imported.assetPath=std::filesystem::relative(destination,project).generic_string();
                         imported.model=LoadModel(destination.string().c_str());
                         if (imported.model.meshCount>0) {
                             imported.position={0,0.5f,0};
