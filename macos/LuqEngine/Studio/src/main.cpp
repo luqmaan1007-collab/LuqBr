@@ -384,7 +384,17 @@ int main(int argc,char** argv) {
         if (IsKeyPressed(KEY_X)) axis=0;
         if (IsKeyPressed(KEY_Y)) axis=1;
         if (IsKeyPressed(KEY_Z)) axis=2;
-        if (IsKeyPressed(KEY_TAB)) { meshEdit=!meshEdit; selectedVertex=-1; status=meshEdit?"Vertex editing enabled":"Object editing enabled"; }
+        if (IsKeyPressed(KEY_TAB)) { meshEdit=!meshEdit; selectedVertex=-1; status=meshEdit?"Mesh editing enabled":"Object editing enabled"; }
+        if (IsKeyPressed(KEY_K)&&selected>=0&&selected<(int)objects.size()) { AddTransformKey(objects[selected],(float)currentFrame/30.0f); status="Transform keyframe added"; }
+        if (IsKeyPressed(KEY_SPACE)) { animationPlaying=!animationPlaying; animationClock=(float)currentFrame/30.0f; }
+        if (IsKeyPressed(KEY_COMMA)) { animationPlaying=false; currentFrame=std::max(0,currentFrame-1); if(selected>=0&&selected<(int)objects.size()) SampleTransform(objects[selected],(float)currentFrame/30.0f); }
+        if (IsKeyPressed(KEY_PERIOD)) { animationPlaying=false; currentFrame++; if(selected>=0&&selected<(int)objects.size()) SampleTransform(objects[selected],(float)currentFrame/30.0f); }
+        if (animationPlaying&&selected>=0&&selected<(int)objects.size()) {
+            animationClock+=GetFrameTime();
+            if(!objects[selected].animationKeys.empty()&&animationClock>=objects[selected].animationKeys.back().time) { animationClock=objects[selected].animationKeys.back().time; animationPlaying=false; }
+            currentFrame=(int)std::floor(animationClock*30.0f);
+            SampleTransform(objects[selected],animationClock);
+        }
         if (meshEdit && selected>=0 && selected<(int)objects.size() && objects[selected].model.meshCount>0) {
             SceneObject& object=objects[selected];
             Mesh& mesh=object.model.meshes[0];
@@ -546,12 +556,12 @@ int main(int argc,char** argv) {
             DrawText("E: extrude   I: inset",w-252,458,10,GRAY);
             DrawText("U: subdivide   B: bevel",w-252,477,10,GRAY);
             DrawText("P: generate planar UVs",w-252,496,10,GRAY);
-            DrawText(TextFormat("Selected face: %d",selectedFace),w-252,496,10,selectedFace>=0?YELLOW:GRAY);
-            DrawText("ANIMATION",w-252,526,11,SKYBLUE);
-            DrawText(TextFormat("Frame %d  Time %.2fs",currentFrame,currentFrame/30.0f),w-252,546,10,LIGHTGRAY);
-            DrawText(TextFormat("Transform keys: %d",(int)o.animationKeys.size()),w-252,564,10,LIGHTGRAY);
-            DrawText("K: add key   SPACE: play/pause",w-252,582,10,GRAY);
-            DrawText(", / . : previous / next frame",w-252,600,10,GRAY);
+            DrawText(TextFormat("Selected face: %d",selectedFace),w-252,514,10,selectedFace>=0?YELLOW:GRAY);
+            DrawText("ANIMATION",w-252,536,11,SKYBLUE);
+            DrawText(TextFormat("Frame %d  Time %.2fs",currentFrame,currentFrame/30.0f),w-252,556,10,LIGHTGRAY);
+            DrawText(TextFormat("Transform keys: %d",(int)o.animationKeys.size()),w-252,574,10,LIGHTGRAY);
+            DrawText("K: add key   SPACE: play/pause",w-252,592,10,GRAY);
+            DrawText(", / . : previous / next frame",w-252,610,10,GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
