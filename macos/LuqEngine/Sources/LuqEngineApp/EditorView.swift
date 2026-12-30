@@ -727,6 +727,64 @@ final class EditorModel: ObservableObject {
         } catch { log("Save failed: " + error.localizedDescription) }
     }
 
+
+    func createFolder() {
+        let alert = NSAlert()
+        alert.messageText = "Create project folder"
+        alert.informativeText = "Enter a folder path relative to the project root."
+        let field = NSTextField(string: "Assets/Audio")
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let relative = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !relative.isEmpty, !relative.hasPrefix("/"), !relative.split(separator: "/").contains("..") else {
+            log("Folder path must stay inside the project.")
+            return
+        }
+        do {
+            try fm.createDirectory(at: projectURL.appendingPathComponent(relative), withIntermediateDirectories: true)
+            refreshFiles()
+            log("Created folder " + relative)
+        } catch { log("Folder creation failed: " + error.localizedDescription) }
+    }
+
+    func createFile(at rawPath: String) {
+        let path = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.split(separator: "/", omittingEmptySubsequences: false).contains(".."),
+              !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0.isEmpty }) else {
+            log("Use a valid relative file path inside the project.")
+            return
+        }
+        let url = projectURL.appendingPathComponent(path).standardizedFileURL
+        guard url.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else {
+            log("File path escapes the project.")
+            return
+        }
+        do {
+            guard !fm.fileExists(atPath: url.path) else {
+                throw NSError(domain: "Lino", code: 21, userInfo: [NSLocalizedDescriptionKey: "That file already exists."])
+            }
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let ext = url.pathExtension.lowercased()
+            let starter: String
+            if ext == "cpp" {
+                starter = "#include <iostream>\n\nvoid update(float deltaTime) {\n}\n"
+            } else if ext == "cs" {
+                starter = "namespace LinoGame;\n\npublic sealed class NewFile\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n"
+            } else if ext == "json" {
+                starter = "{}\n"
+            } else {
+                starter = ""
+            }
+            try starter.write(to: url, atomically: true, encoding: .utf8)
+            refreshFiles()
+            openFile(path)
+            log("Created " + path)
+        } catch { log("File creation failed: " + error.localizedDescription) }
+    }
+
     func createScript(language: String = "cpp") {
         let path = language == "cs" ? "Scripts/NewScript.cs" : "Scripts/NewScript.cpp"
         let url = projectURL.appendingPathComponent(path)
