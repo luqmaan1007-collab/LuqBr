@@ -131,6 +131,64 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows-studio:
+    name: Lino Studio Windows editor
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure cross-platform editor
+        run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -A x64 -DCMAKE_BUILD_TYPE=Release
+      - name: Build Lino Studio
+        run: cmake --build build/lino-studio --config Release --parallel
+      - name: Stage editor
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/lino-studio/Release/LinoStudio.exe dist/LinoStudio.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Studio-Windows-x64
+          path: dist/LinoStudio.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  macos-studio:
+    name: Lino Studio macOS editor
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure cross-platform editor
+        run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -DCMAKE_BUILD_TYPE=Release
+      - name: Build Lino Studio
+        run: cmake --build build/lino-studio --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Studio-macOS
+          path: build/lino-studio/LinoStudio
+          if-no-files-found: error
+          retention-days: 30
+
+  linux-studio:
+    name: Lino Studio Linux editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install desktop dependencies
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev
+      - name: Configure cross-platform editor
+        run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -DCMAKE_BUILD_TYPE=Release
+      - name: Build Lino Studio
+        run: cmake --build build/lino-studio --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Studio-Linux-x64
+          path: build/lino-studio/LinoStudio
+          if-no-files-found: error
+          retention-days: 30
+
   claude-plugin:
     name: Package Claude plugin ZIP
     runs-on: ubuntu-latest
