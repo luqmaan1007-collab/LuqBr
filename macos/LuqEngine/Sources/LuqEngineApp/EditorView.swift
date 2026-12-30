@@ -15,6 +15,9 @@ struct EditorView: View {
     @State private var showConsole = true
     @State private var tab = "Viewport"
     @State private var sidebar = "Scene"
+    @State private var showDashboard = true
+    @State private var newFileAlert = false
+    @State private var newFilePath = "Scripts/NewFile.txt"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -178,7 +181,86 @@ struct EditorView: View {
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $buildSheet) { buildPanel }
         .sheet(isPresented: $mcpSheet) { mcpPanel }
-        .onOpenURL { model.openProject(at: $0) }
+        .onOpenURL { model.openProject(at: $0); showDashboard = false }
+        .alert("Create project file", isPresented: $newFileAlert) {
+            TextField("Relative path", text: $newFilePath)
+            Button("Create") { model.createFile(at: newFilePath) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Example: Scripts/Enemy.cpp or Data/levels.json") }
+        .overlay { if showDashboard { dashboardPanel.transition(.opacity) } }
+    }
+
+
+    private var dashboardPanel: some View {
+        ZStack {
+            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 26) {
+                HStack(spacing: 14) {
+                    Image(systemName: "cube.transparent").font(.system(size: 42, weight: .light)).foregroundStyle(.cyan)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Lino").font(.system(size: 34, weight: .bold, design: .rounded))
+                        Text("GAME DEVELOPMENT STUDIO").font(.caption2.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("PROJECT HUB").font(.caption.bold()).tracking(1.5).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 14) {
+                    dashboardAction("Create Project", subtitle: "Start a new .lino game", icon: "plus.square.fill", tint: .cyan) {
+                        showDashboard = false
+                        newProjectSheet = true
+                    }
+                    dashboardAction("Open Project", subtitle: "Open a folder or project.lino", icon: "folder.fill", tint: .blue) {
+                        model.openProject()
+                        showDashboard = false
+                    }
+                    dashboardAction("Import ZIP", subtitle: "Import a Lino project archive", icon: "archivebox.fill", tint: .purple) {
+                        model.openProject()
+                        showDashboard = false
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("GET STARTED").font(.caption.bold()).tracking(1.2).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        dashboardInfo("Project Explorer", "Browse folders, create files and edit source.", "folder")
+                        dashboardInfo("Game Preview", "Run the scene and control the player.", "gamecontroller")
+                        dashboardInfo("AI Assistant", "Connect ChatGPT or Claude using MCP.", "sparkles")
+                    }
+                }
+                Spacer()
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Continue with starter project").font(.headline)
+                        Text(model.projectName + " • " + model.projectURL.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Open Editor") { showDashboard = false }.buttonStyle(.borderedProminent).controlSize(.large)
+                }
+                .padding(18).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
+            }
+            .padding(34).frame(maxWidth: 1050, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .zIndex(20)
+    }
+
+    private func dashboardAction(_ title: String, subtitle: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: icon).font(.system(size: 28)).foregroundStyle(tint)
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading)
+            .padding(18).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(tint.opacity(0.25), lineWidth: 1))
+        }.buttonStyle(.plain)
+    }
+
+    private func dashboardInfo(_ title: String, _ detail: String, _ icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+            .padding(12).background(.quaternary.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func sidebarButton(_ title: String) -> some View {
@@ -243,14 +325,21 @@ struct EditorView: View {
             HStack {
                 Text("PROJECT FILES").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
-                Menu { Button("C++ Source") { model.createScript(language: "cpp") }; Button("C# Source") { model.createScript(language: "cs") } } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
+                Menu {
+                    Button("New C++ Source") { model.createScript(language: "cpp") }
+                    Button("New C# Source") { model.createScript(language: "cs") }
+                    Button("New File…") { newFilePath = "Scripts/NewFile.txt"; newFileAlert = true }
+                    Button("New Folder…") { model.createFolder() }
+                } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
             }
             ScrollView {
                 ForEach(model.files, id: \.self) { path in
                     Button { model.openFile(path); tab = "Code" } label: {
-                        Label(path, systemImage: icon(for: path)).font(.system(size: 10))
+                        Label(URL(fileURLWithPath: path).lastPathComponent, systemImage: icon(for: path)).font(.system(size: 10))
                             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(5).background(model.selectedFile == path ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 4))
+                            .padding(.leading, CGFloat(max(0, path.split(separator: "/").count - 1) * 13))
+                            .padding(.vertical, 5).padding(.trailing, 5)
+                            .background(model.selectedFile == path ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 4))
                     }.buttonStyle(.plain)
                 }
             }
