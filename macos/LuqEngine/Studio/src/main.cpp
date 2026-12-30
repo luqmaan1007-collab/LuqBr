@@ -418,6 +418,52 @@ int main(int argc,char** argv) {
     bool showHelp=false;
     std::string status="Ready";
     std::string projectText=project.string();
+    auto importAsset=[&](const std::filesystem::path& source) {
+        if (!std::filesystem::is_regular_file(source)) { status="Import failed: not a regular file"; return; }
+        std::filesystem::path folder=project/"Assets"/"Imported";
+        std::error_code ec;
+        std::filesystem::create_directories(folder,ec);
+        if (ec) { status="Import failed: cannot create asset folder"; return; }
+        std::filesystem::path destination=folder/source.filename();
+        for (int suffix=1;std::filesystem::exists(destination);suffix++) destination=folder/(source.stem().string()+"_"+std::to_string(suffix)+source.extension().string());
+        std::filesystem::copy_file(source,destination,std::filesystem::copy_options::none,ec);
+        if (ec) { status="Import failed: "+source.filename().string(); return; }
+        std::string ext=destination.extension().string();
+        std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){ return (char)std::tolower(c); });
+        std::string category="file";
+        if (ext==".png"||ext==".jpg"||ext==".jpeg"||ext==".bmp"||ext==".tga"||ext==".gif"||ext==".webp"||ext==".tif"||ext==".tiff"||ext==".hdr") category="image";
+        else if (ext==".obj"||ext==".gltf"||ext==".glb"||ext==".iqm"||ext==".m3d"||ext==".vox") category="3d-model";
+        else if (ext==".wav"||ext==".mp3"||ext==".ogg"||ext==".flac"||ext==".xm"||ext==".mod") category="audio";
+        else if (ext==".mp4"||ext==".mov"||ext==".avi"||ext==".mkv"||ext==".webm") category="video";
+        else if (ext==".c"||ext==".h"||ext==".cc"||ext==".cpp"||ext==".hpp"||ext==".cxx"||ext==".cs"||ext==".java"||ext==".kt"||ext==".swift"||ext==".rs"||ext==".go"||ext==".py"||ext==".lua"||ext==".js"||ext==".ts"||ext==".html"||ext==".css"||ext==".json"||ext==".xml"||ext==".yaml"||ext==".yml"||ext==".sh"||ext==".md") category="source-code";
+        nlohmann::json manifest=nlohmann::json::array();
+        std::filesystem::path manifestPath=project/"Assets"/"ImportedAssets.json";
+        if (std::filesystem::exists(manifestPath)) {
+            std::ifstream input(manifestPath);
+            try { input>>manifest; } catch (...) { manifest=nlohmann::json::array(); }
+            if (!manifest.is_array()) manifest=nlohmann::json::array();
+        }
+        manifest.push_back({{"name",source.filename().string()},{"path",std::filesystem::relative(destination,project).generic_string()},{"extension",ext},{"category",category}});
+        std::ofstream output(manifestPath);
+        output<<manifest.dump(2);
+        if (category=="3d-model") {
+            Model model=LoadModel(destination.string().c_str());
+            if (model.meshCount>0) {
+                SceneObject imported;
+                imported.name=source.stem().string();
+                imported.type="Imported";
+                imported.assetPath=std::filesystem::relative(destination,project).generic_string();
+                imported.model=model;
+                imported.position={0,0.5f,0};
+                objects.push_back(std::move(imported));
+                selected=(int)objects.size()-1;
+                status="Imported model "+source.filename().string();
+                return;
+            }
+            UnloadModel(model);
+        }
+        status="Imported "+source.filename().string()+" to Assets/Imported";
+    };
     while (!WindowShouldClose()) {
         Vector2 mouse=GetMousePosition();
         int w=GetScreenWidth(),h=GetScreenHeight();
@@ -534,33 +580,7 @@ int main(int argc,char** argv) {
         if (IsKeyPressed(KEY_F1)) showHelp=!showHelp;
         if (IsFileDropped()) {
             FilePathList dropped=LoadDroppedFiles();
-            for (unsigned int i=0;i<dropped.count;i++) {
-                std::filesystem::path asset=dropped.paths[i];
-                std::string ext=asset.extension().string();
-                std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){ return (char)std::tolower(c); });
-                if (ext==".obj"||ext==".gltf"||ext==".glb"||ext==".iqm") {
-                    std::filesystem::create_directories(project/"Assets"/"Models");
-                    std::filesystem::path destination=project/"Assets"/"Models"/asset.filename();
-                    std::error_code ec;
-                    std::filesystem::copy_file(asset,destination,std::filesystem::copy_options::overwrite_existing,ec);
-                    if (!ec) {
-                        SceneObject imported;
-                        imported.name=asset.stem().string();
-                        imported.type="Imported";
-                        imported.assetPath=std::filesystem::relative(destination,project).generic_string();
-                        imported.model=LoadModel(destination.string().c_str());
-                        if (imported.model.meshCount>0) {
-                            imported.position={0,0.5f,0};
-                            objects.push_back(imported);
-                            selected=(int)objects.size()-1;
-                            status="Imported "+asset.filename().string();
-                        } else {
-                            UnloadModel(imported.model);
-                            status="Model import failed";
-                        }
-                    } else status="Could not copy imported asset";
-                }
-            }
+            for (unsigned int i=0;i<dropped.count;i++) importAsset(std::filesystem::path(dropped.paths[i]));
             UnloadDroppedFiles(dropped);
         }
         if (IsKeyPressed(KEY_F6) && selected>=0 && selected<(int)objects.size()) {
@@ -614,7 +634,7 @@ int main(int argc,char** argv) {
             DrawText("C: random material color",w-252,353,10,GRAY);
             DrawText("D: duplicate   DEL: delete",w-252,382,10,GRAY);
             DrawText("F6: export selected OBJ",w-252,401,10,GRAY);
-            DrawText("Drop OBJ / glTF / GLB / IQM",w-252,420,10,GRAY);
+            DrawText("Drop any file type to import",w-252,420,10,GRAY);
             DrawText("TAB: mesh edit mode",w-252,439,10,GRAY);
             DrawText("E: extrude   I: inset",w-252,458,10,GRAY);
             DrawText("U: subdivide   B: bevel",w-252,477,10,GRAY);
@@ -685,7 +705,7 @@ int main(int argc,char** argv) {
             DrawText("Right mouse orbit          F1 close help",w/2-240,h/2+26,13,LIGHTGRAY);
             DrawText("TAB mesh mode: click vertices to move; click faces to select.",w/2-240,h/2+56,12,LIGHTGRAY);
             DrawText("E extrude face   I inset face   U subdivide selected mesh.",w/2-240,h/2+76,12,LIGHTGRAY);
-            DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+96,12,LIGHTGRAY);
+            DrawText("Drop any file: models, images, audio, video, code or data.",w/2-240,h/2+96,12,LIGHTGRAY);
             DrawText("Save creates Scenes/Main.luqscene in the project folder.",w/2-240,h/2+116,12,SKYBLUE);
         }
         EndDrawing();
