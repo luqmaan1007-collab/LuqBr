@@ -7,6 +7,7 @@ on:
     paths:
       - "macos/LuqEngine/Runtime/**"
       - "macos/LuqEngine/Studio/**"
+      - "macos/LuqEngine/Packaging/Windows/**"
       - ".github/workflows/lino-windows.yml"
   pull_request:
     paths:
@@ -39,23 +40,36 @@ jobs:
         run: cmake -S macos/LuqEngine/Studio -B build/studio -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build Lino Studio
         run: cmake --build build/studio --config Release --parallel
-      - name: Stage Windows executables
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Package all Windows components into one EXE
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          New-Item -ItemType Directory -Force -Path dist, build/launcher | Out-Null
           $runtime = Get-ChildItem -Path build/runtime -Filter Lino.exe -File -Recurse | Select-Object -First 1
           $studio = Get-ChildItem -Path build/studio -Filter LinoStudio.exe -File -Recurse | Select-Object -First 1
-          if (-not $runtime) { throw "CMake completed but Lino.exe was not produced." }
-          if (-not $studio) { throw "CMake completed but LinoStudio.exe was not produced." }
-          Copy-Item $runtime.FullName dist/Lino.exe
-          Copy-Item $studio.FullName dist/LinoStudio.exe
-          Get-ChildItem dist
+          if (-not $runtime) { throw "CMake completed but the Lino player executable was not produced." }
+          if (-not $studio) { throw "CMake completed but Lino Studio was not produced." }
+          Copy-Item $runtime.FullName build/launcher/LinoPlayer.exe -Force
+          Copy-Item $studio.FullName build/launcher/LinoStudio.exe -Force
+          Copy-Item macos/LuqEngine/Packaging/Windows/LinoLauncher.cpp build/launcher/LinoLauncher.cpp -Force
+          Copy-Item macos/LuqEngine/Packaging/Windows/LinoResources.rc.in build/launcher/LinoResources.rc -Force
+          Push-Location build/launcher
+          try {
+            rc.exe /nologo /fo LinoResources.res LinoResources.rc
+            if ($LASTEXITCODE -ne 0) { throw "Windows resource compilation failed." }
+            cl.exe /nologo /EHsc /std:c++20 /DUNICODE /D_UNICODE LinoLauncher.cpp LinoResources.res /link /SUBSYSTEM:WINDOWS shell32.lib ole32.lib /OUT:../../dist/Lino.exe
+            if ($LASTEXITCODE -ne 0) { throw "Single-file Lino launcher compilation failed." }
+          } finally {
+            Pop-Location
+          }
+          if (-not (Test-Path dist/Lino.exe)) { throw "Single-file Lino.exe was not generated." }
+          Get-Item dist/Lino.exe | Format-List Name,Length,FullName
       - uses: actions/upload-artifact@v4
         with:
-          name: Lino-Windows-x64-EXE
-          path: |
-            dist/Lino.exe
-            dist/LinoStudio.exe
+          name: Lino-Windows-x64
+          path: dist/Lino.exe
           if-no-files-found: error
           retention-days: 30
