@@ -149,7 +149,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         let lightProjection=orthographic(4.5,near:0.1,far:20)
         let lightVP=lightProjection*lightView
         var u=PBRUniforms(modelViewProjection:projection*viewMatrix*model,model:model,normalMatrix:model.inverse.transpose,lightViewProjection:lightVP,cameraPosition:SIMD4(0,0,4.2,1),lightDirection:SIMD4(-0.45,-0.8,-0.35,0),lightColor:SIMD4(1.0,0.91,0.78,4.2),baseColor:SIMD4(0.16,0.48,0.82,1),material:SIMD4(0.72,0.28,1.0,0))
-        if let shadowMap,let shadowPipeline,let shadowPass=makeShadowPass(texture:shadowMap),let shadowEncoder=command.makeRenderCommandEncoder(descriptor:shadowPass) {
+        if let shadowMap,let shadowPipeline,let shadowEncoder=command.makeRenderCommandEncoder(descriptor:makeShadowPass(texture:shadowMap)) {
             shadowEncoder.setRenderPipelineState(shadowPipeline)
             shadowEncoder.setDepthStencilState(depthState)
             shadowEncoder.setVertexBuffer(vertexBuffer,offset:0,index:0)
