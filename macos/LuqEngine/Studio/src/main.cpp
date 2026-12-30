@@ -21,6 +21,7 @@ struct SceneObject {
     Color color{116,164,224,255};
     float metallic{0.15f};
     float roughness{0.55f};
+    bool meshDirty{false};
 };
 
 static Model MakeModel(const std::string& type) {
@@ -40,8 +41,17 @@ static Model MakeModel(const std::string& type) {
     return model;
 }
 
-static void SaveScene(const std::filesystem::path& folder,const std::vector<SceneObject>& objects) {
+static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObject>& objects) {
     std::filesystem::create_directories(folder/"Scenes");
+    std::filesystem::create_directories(folder/"Assets"/"Models");
+    for (auto& object:objects) if (object.meshDirty && object.model.meshCount>0) {
+        std::filesystem::path asset=folder/"Assets"/"Models"/(object.name+".obj");
+        if (ExportMesh(object.model.meshes[0],asset.string().c_str())) {
+            object.type="Imported";
+            object.assetPath=std::filesystem::relative(asset,folder).generic_string();
+            object.meshDirty=false;
+        }
+    }
     std::ofstream out(folder/"Scenes"/"Main.linoscene");
     out<<std::setprecision(7);
     for (const auto& o:objects) {
@@ -82,6 +92,45 @@ static void AddObject(std::vector<SceneObject>& objects,const std::string& type)
 
 static bool Hit(Rectangle r,Vector2 p) { return CheckCollisionPointRec(p,r); }
 
+static Vector3 VertexWorld(const SceneObject& object,int index) {
+    const Mesh& mesh=object.model.meshes[0];
+    float x=mesh.vertices[index*3]*object.scale.x;
+    float y=mesh.vertices[index*3+1]*object.scale.y;
+    float z=mesh.vertices[index*3+2]*object.scale.z;
+    float c=std::cos(object.rotation.y),s=std::sin(object.rotation.y);
+    return {object.position.x+x*c+z*s,object.position.y+y,object.position.z-x*s+z*c};
+}
+
+static void RefreshMesh(SceneObject& object) {
+    if (object.model.meshCount==0) return;
+    Mesh& mesh=object.model.meshes[0];
+    if (!mesh.vertices) return;
+    std::vector<Vector3> normals(mesh.vertexCount,{0,0,0});
+    for (int i=0;i<mesh.triangleCount*3;i+=3) {
+        unsigned int ia=mesh.indices?mesh.indices[i]:i;
+        unsigned int ib=mesh.indices?mesh.indices[i+1]:i+1;
+        unsigned int ic=mesh.indices?mesh.indices[i+2]:i+2;
+        Vector3 a={mesh.vertices[ia*3],mesh.vertices[ia*3+1],mesh.vertices[ia*3+2]};
+        Vector3 b={mesh.vertices[ib*3],mesh.vertices[ib*3+1],mesh.vertices[ib*3+2]};
+        Vector3 c={mesh.vertices[ic*3],mesh.vertices[ic*3+1],mesh.vertices[ic*3+2]};
+        Vector3 n=Vector3CrossProduct(Vector3Subtract(b,a),Vector3Subtract(c,a));
+        normals[ia]=Vector3Add(normals[ia],n);
+        normals[ib]=Vector3Add(normals[ib],n);
+        normals[ic]=Vector3Add(normals[ic],n);
+    }
+    if (mesh.normals) {
+        for (int i=0;i<mesh.vertexCount;i++) {
+            Vector3 n=Vector3Normalize(normals[i]);
+            mesh.normals[i*3]=n.x;
+            mesh.normals[i*3+1]=n.y;
+            mesh.normals[i*3+2]=n.z;
+        }
+        UpdateMeshBuffer(mesh,2,mesh.normals,mesh.vertexCount*3*sizeof(float),0);
+    }
+    UpdateMeshBuffer(mesh,0,mesh.vertices,mesh.vertexCount*3*sizeof(float),0);
+    object.meshDirty=true;
+}
+
 int main(int argc,char** argv) {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE|FLAG_MSAA_4X_HINT);
     InitWindow(1440,900,"Lino Studio");
@@ -104,6 +153,8 @@ int main(int argc,char** argv) {
     int selected=0;
     int mode=0;
     int axis=0;
+    bool meshEdit=false;
+    int selectedVertex=-1;
     bool showGrid=true;
     bool showHelp=false;
     std::string status="Ready";
@@ -126,6 +177,27 @@ int main(int argc,char** argv) {
         if (IsKeyPressed(KEY_X)) axis=0;
         if (IsKeyPressed(KEY_Y)) axis=1;
         if (IsKeyPressed(KEY_Z)) axis=2;
+        if (IsKeyPressed(KEY_TAB)) { meshEdit=!meshEdit; selectedVertex=-1; status=meshEdit?"Vertex editing enabled":"Object editing enabled"; }
+        if (meshEdit && selected>=0 && selected<(int)objects.size() && objects[selected].model.meshCount>0) {
+            SceneObject& object=objects[selected];
+            Mesh& mesh=object.model.meshes[0];
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && mouse.x>236 && mouse.x<w-270 && mouse.y>80 && mouse.y<h-35) {
+                float closest=16.0f;
+                selectedVertex=-1;
+                for (int i=0;i<mesh.vertexCount;i++) {
+                    Vector2 point=GetWorldToScreen(VertexWorld(object,i),camera);
+                    float distance=Vector2Distance(point,mouse);
+                    if (distance<closest) { closest=distance; selectedVertex=i; }
+                }
+            }
+            if (selectedVertex>=0) {
+                float delta=IsKeyDown(KEY_LEFT_SHIFT)?0.0025f:0.025f;
+                bool changed=false;
+                if (IsKeyPressed(KEY_UP)||IsKeyPressed(KEY_RIGHT)) { mesh.vertices[selectedVertex*3+axis]+=delta; changed=true; }
+                if (IsKeyPressed(KEY_DOWN)||IsKeyPressed(KEY_LEFT)) { mesh.vertices[selectedVertex*3+axis]-=delta; changed=true; }
+                if (changed) RefreshMesh(object);
+            }
+        }
         if (IsKeyPressed(KEY_DELETE) && selected>=0 && selected<(int)objects.size()) {
             UnloadModel(objects[selected].model);
             objects.erase(objects.begin()+selected);
@@ -198,8 +270,12 @@ int main(int argc,char** argv) {
         if (IsKeyPressed(KEY_F6) && selected>=0 && selected<(int)objects.size()) {
             std::filesystem::create_directories(project/"Assets"/"Models");
             std::string file=(project/"Assets"/"Models"/(objects[selected].name+".obj")).string();
-            ExportMesh(objects[selected].model.meshes[0],file.c_str());
-            status="Exported "+file;
+            if (ExportMesh(objects[selected].model.meshes[0],file.c_str())) {
+                objects[selected].type="Imported";
+                objects[selected].assetPath=std::filesystem::relative(file,project).generic_string();
+                objects[selected].meshDirty=false;
+                status="Exported "+file;
+            } else status="OBJ export failed";
         }
         BeginDrawing();
         ClearBackground({18,22,31,255});
@@ -242,7 +318,8 @@ int main(int argc,char** argv) {
             DrawText("C: random material color",w-252,353,10,GRAY);
             DrawText("D: duplicate   DEL: delete",w-252,382,10,GRAY);
             DrawText("F6: export selected OBJ",w-252,401,10,GRAY);
-            DrawText("Drop OBJ / GLTF / GLB / IQM",w-252,420,10,GRAY);
+            DrawText("Drop OBJ / glTF / GLB / IQM",w-252,420,10,GRAY);
+            DrawText("TAB: mesh vertex edit",w-252,439,10,GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
@@ -251,6 +328,12 @@ int main(int argc,char** argv) {
             auto& o=objects[i];
             DrawModelEx(o.model,o.position,{0,1,0},o.rotation.y*RAD2DEG,o.scale,o.color);
             if (i==selected) {
+                if (meshEdit && o.model.meshCount>0) {
+                    for (int vertex=0;vertex<o.model.meshes[0].vertexCount;vertex++) {
+                        Vector2 point=GetWorldToScreen(VertexWorld(o,vertex),camera);
+                        DrawCircleV(point,vertex==selectedVertex?7.0f:3.5f,vertex==selectedVertex?ORANGE:YELLOW);
+                    }
+                }
                 Vector3 p=o.position;
                 BoundingBox bounds=GetModelBoundingBox(o.model); bounds.min=Vector3Add(bounds.min,p); bounds.max=Vector3Add(bounds.max,p); DrawBoundingBox(bounds,YELLOW);
                 DrawLine3D(p,Vector3Add(p,{1.0f,0,0}),RED);
@@ -263,7 +346,7 @@ int main(int argc,char** argv) {
         DrawText("VIEWPORT   |   RIGHT MOUSE: ORBIT   |   WHEEL: ZOOM",viewportX+12,58,10,LIGHTGRAY);
         DrawRectangle(236,h-28,w-506,28,{25,31,43,255});
         DrawText(status.c_str(),250,h-20,10,GREEN);
-        DrawText(mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-390,h-20,10,SKYBLUE);
+        DrawText(meshEdit?"VERTEX EDIT  (TAB)":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-390,h-20,10,SKYBLUE);
         if (showHelp) {
             DrawRectangle(w/2-270,h/2-170,540,340,{16,20,29,245});
             DrawText("LINO STUDIO SHORTCUTS",w/2-240,h/2-140,20,RAYWHITE);
@@ -272,6 +355,7 @@ int main(int argc,char** argv) {
             DrawText("Shift: fine movement      D duplicate      Delete remove",w/2-240,h/2-34,13,LIGHTGRAY);
             DrawText("C material color          F5 save scene    F6 export OBJ",w/2-240,h/2-4,13,LIGHTGRAY);
             DrawText("Right mouse orbit          F1 close help",w/2-240,h/2+26,13,LIGHTGRAY);
+            DrawText("TAB vertex mode: click a vertex, choose X/Y/Z, then use arrows to move it.",w/2-240,h/2+56,12,LIGHTGRAY);
             DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+56,12,LIGHTGRAY);
             DrawText("Save creates Scenes/Main.linoscene in the project folder.",w/2-240,h/2+76,12,SKYBLUE);
         }
