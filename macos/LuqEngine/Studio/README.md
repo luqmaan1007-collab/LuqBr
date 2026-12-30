@@ -1,6 +1,6 @@
 # Lino Studio
 
-Lino Studio is the cross-platform C++ desktop editor target. It builds on Windows, macOS and Linux and provides a real-time 3D viewport, scene hierarchy, primitive mesh creation, object transforms, material color editing, scene persistence and OBJ export.
+Lino Studio is the cross-platform C++ desktop editor target. It builds on Windows, macOS and Linux and provides a real-time 3D viewport, scene hierarchy, primitive mesh creation, object transforms, material color editing, scene persistence, OBJ/glTF/GLB/IQM import, OBJ export and vertex-level mesh editing.
 
 ## Build
 
@@ -24,9 +24,9 @@ CMake downloads raylib 5.5 at configure time. Windows builds produce `LinoStudio
 - Delete: remove selected object
 - C: assign a random material color
 - F5: save scene
-- F6: export selected mesh as OBJ
+- TAB: toggle vertex editing\n- In vertex mode, click a visible vertex, choose X/Y/Z and use arrow keys to move it; hold Shift for fine movement\n- F6: export selected mesh as OBJ
 - F1: help
 
 Projects use the shared `project.lino` manifest and save the scene to `Scenes/Main.linoscene`.
 
-This editor target is the cross-platform foundation. It does not yet provide feature parity with the macOS SwiftUI editor, a complete polygon modelling toolset, animation authoring, node materials, or a production AAA runtime.
+Vertex edits recalculate normals and are written to project model assets when the scene is saved. The editor remains an early-stage modelling and game-development tool: advanced topology operations, UV editing, sculpting, rigging, animation authoring, node materials, production physics, audio, networking and AAA-scale runtime systems are not yet implemented.
