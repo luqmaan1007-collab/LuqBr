@@ -47,3 +47,27 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 echo "Built $APP"
+
+cmake -S "$ROOT/Studio" -B "$ROOT/.studio-build" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$ROOT/.studio-build" --config Release --parallel
+STUDIO="$ROOT/dist/LinoStudio.app"
+rm -rf "$STUDIO"
+mkdir -p "$STUDIO/Contents/MacOS"
+cp "$ROOT/.studio-build/LinoStudio" "$STUDIO/Contents/MacOS/LinoStudio"
+cat > "$STUDIO/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>CFBundleName</key><string>Lino Studio</string>
+<key>CFBundleDisplayName</key><string>Lino Studio</string>
+<key>CFBundleIdentifier</key><string>com.luqbr.linostudio</string>
+<key>CFBundleExecutable</key><string>LinoStudio</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
+echo "Built $STUDIO"
