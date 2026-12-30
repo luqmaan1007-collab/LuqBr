@@ -58,8 +58,12 @@ case "$TARGET" in
       cmake -S "$PROJECT" -B "$OUT/windows-build" -A x64 -DCMAKE_BUILD_TYPE=Release
     elif command -v x86_64-w64-mingw32-g++ >/dev/null && command -v x86_64-w64-mingw32-gcc >/dev/null; then
       cmake -S "$PROJECT" -B "$OUT/windows-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
+    elif command -v brew >/dev/null; then
+      brew list mingw-w64 >/dev/null 2>&1 || brew install mingw-w64
+      command -v x86_64-w64-mingw32-g++ >/dev/null || { echo "Homebrew did not install the MinGW compiler." >&2; exit 2; }
+      cmake -S "$PROJECT" -B "$OUT/windows-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
     else
-      echo "Windows EXE export needs Windows or the x86_64-w64-mingw32 cross compiler. Install the toolchain and retry from Lino." >&2
+      echo "Windows EXE export requires a Windows build host or Homebrew to install the cross-compiler automatically." >&2
       exit 2
     fi
     cmake --build "$OUT/windows-build" --config Release --parallel
