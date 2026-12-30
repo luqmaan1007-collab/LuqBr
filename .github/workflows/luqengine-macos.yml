@@ -86,9 +86,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
-          xcrun notarytool submit dist/Lino.app --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+          ditto -c -k --keepParent dist/Lino.app "$RUNNER_TEMP/Lino-notary.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Lino-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
           xcrun stapler staple dist/Lino.app
-          xcrun notarytool submit dist/LinoStudio.app --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+          ditto -c -k --keepParent dist/LinoStudio.app "$RUNNER_TEMP/LinoStudio-notary.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/LinoStudio-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
           xcrun stapler staple dist/LinoStudio.app
       - name: Package macOS DMG
         working-directory: macos/LuqEngine
