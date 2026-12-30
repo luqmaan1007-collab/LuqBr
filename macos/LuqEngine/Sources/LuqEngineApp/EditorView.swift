@@ -29,6 +29,7 @@ struct EditorView: View {
                 }
                 Divider().frame(height: 26)
                 Button { newProjectSheet = true } label: { Label("New", systemImage: "plus") }
+                Button { showDashboard = true } label: { Label("Dashboard", systemImage: "square.grid.2x2") }
                 Button { model.openProject() } label: { Label("Open / Import ZIP", systemImage: "folder") }
                 Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .disabled(model.selectedFile == nil)
@@ -231,8 +232,7 @@ struct EditorView: View {
                             VStack(spacing: 7) {
                                 ForEach(model.recentProjectPaths, id: \.self) { path in
                                     Button {
-                                        model.openRecentProject(path)
-                                        if model.projectURL.path == path { showDashboard = false }
+                                        if model.openRecentProject(path) { showDashboard = false }
                                     } label: {
                                         HStack(spacing: 10) {
                                             Image(systemName: "folder.fill").foregroundStyle(.cyan)
@@ -663,12 +663,14 @@ final class EditorModel: ObservableObject {
         UserDefaults.standard.set(recentProjectPaths, forKey: recentProjectsKey)
     }
 
-    func openRecentProject(_ path: String) {
-        do { try openProjectFolder(URL(fileURLWithPath: path, isDirectory: true)) }
+    @discardableResult
+    func openRecentProject(_ path: String) -> Bool {
+        do { try openProjectFolder(URL(fileURLWithPath: path, isDirectory: true)); return true }
         catch {
             recentProjectPaths.removeAll { $0 == path }
             UserDefaults.standard.set(recentProjectPaths, forKey: recentProjectsKey)
             log("Could not open recent project: " + error.localizedDescription)
+            return false
         }
     }
 
