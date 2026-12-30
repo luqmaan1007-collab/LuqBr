@@ -7,6 +7,7 @@ add_library(luq_runtime STATIC
     src/Runtime.cpp
     src/Cloth.cpp
     src/Animation.cpp
+    src/Physics.cpp
     src/Backend.cpp
 )
 target_include_directories(luq_runtime PUBLIC include)
