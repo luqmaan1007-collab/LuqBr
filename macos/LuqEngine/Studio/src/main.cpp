@@ -14,6 +14,8 @@
 #include <vector>
 
 struct TransformKey { float time{}; Vector3 position{}; Vector3 rotation{}; Vector3 scale{1,1,1}; };
+struct BoneKey { float time{}; Vector3 rotation{}; };
+struct RigBone { std::string name; int parent{-1}; Vector3 head{}; Vector3 tail{}; Vector3 rotation{}; std::vector<BoneKey> keys; };
 
 struct SceneObject {
     nlohmann::json metadata=nlohmann::json::object();
@@ -31,6 +33,8 @@ struct SceneObject {
     float roughness{0.55f};
     bool meshDirty{false};
     std::vector<TransformKey> animationKeys;
+    std::vector<RigBone> rig;
+    std::vector<std::pair<std::string,std::string>> retargetMap;
 };
 
 static Model MakeModel(const std::string& type) {
@@ -86,6 +90,14 @@ static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObjec
         item["color"]={object.color.r,object.color.g,object.color.b,object.color.a};
         if (!sceneMesh.empty()) item["mesh"]=sceneMesh;
         item["animation"]={{"framesPerSecond",30},{"keys",nlohmann::json::array()}};
+        item["rig"]=nlohmann::json::array();
+        for(const auto& bone:object.rig) {
+            nlohmann::json b={{"name",bone.name},{"parent",bone.parent},{"head",{bone.head.x,bone.head.y,bone.head.z}},{"tail",{bone.tail.x,bone.tail.y,bone.tail.z}},{"rotation",{bone.rotation.x,bone.rotation.y,bone.rotation.z}},{"keys",nlohmann::json::array()}};
+            for(const auto& key:bone.keys) b["keys"].push_back({{"time",key.time},{"rotation",{key.rotation.x,key.rotation.y,key.rotation.z}}});
+            item["rig"].push_back(b);
+        }
+        item["retargetMap"]=nlohmann::json::array();
+        for(const auto& mapping:object.retargetMap) item["retargetMap"].push_back({{"source",mapping.first},{"target",mapping.second}});
         for(const auto& key:object.animationKeys) item["animation"]["keys"].push_back({{"time",key.time},{"position",{key.position.x,key.position.y,key.position.z}},{"rotation",{key.rotation.x,key.rotation.y,key.rotation.z}},{"scale",{key.scale.x,key.scale.y,key.scale.z}}});
         scene["objects"].push_back(item);
     }
@@ -128,6 +140,14 @@ static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObjec
         if (item.contains("color")&&item["color"].is_array()&&item["color"].size()>=3) {
             object.color={(unsigned char)item["color"][0].get<int>(),(unsigned char)item["color"][1].get<int>(),(unsigned char)item["color"][2].get<int>(),255};
         }
+        if(item.contains("rig")&&item["rig"].is_array()) for(const auto& b:item["rig"]) {
+            if(!b.is_object()) continue;
+            auto boneVector=[&](const char* name,Vector3 fallback) { if(!b.contains(name)||!b[name].is_array()||b[name].size()<3) return fallback; return Vector3{b[name][0].get<float>(),b[name][1].get<float>(),b[name][2].get<float>()}; };
+            RigBone bone; bone.name=b.value("name",std::string{"Bone"}); bone.parent=b.value("parent",-1); bone.head=boneVector("head",{0,0,0}); bone.tail=boneVector("tail",{0,0.5f,0}); bone.rotation=boneVector("rotation",{0,0,0});
+            if(b.contains("keys")&&b["keys"].is_array()) for(const auto& k:b["keys"]) if(k.is_object()&&k.contains("rotation")&&k["rotation"].is_array()&&k["rotation"].size()>=3) bone.keys.push_back({k.value("time",0.0f),{k["rotation"][0].get<float>(),k["rotation"][1].get<float>(),k["rotation"][2].get<float>()}});
+            std::sort(bone.keys.begin(),bone.keys.end(),[](const BoneKey& a,const BoneKey& c){return a.time<c.time;}); object.rig.push_back(std::move(bone));
+        }
+        if(item.contains("retargetMap")&&item["retargetMap"].is_array()) for(const auto& m:item["retargetMap"]) if(m.is_object()) object.retargetMap.emplace_back(m.value("source",std::string{}),m.value("target",std::string{}));
         std::string meshPath=item.value("mesh",std::string{});
         std::string primitive="Cube";
         if (meshPath=="builtin:plane") primitive="Plane";
@@ -167,6 +187,36 @@ static void AddTransformKey(SceneObject& object,float time) {
     TransformKey key{time,object.position,object.rotation,object.scale};
     if(it!=object.animationKeys.end()&&std::fabs(it->time-time)<0.0001f) *it=key;
     else object.animationKeys.insert(it,key);
+}
+static void AddBoneKey(RigBone& bone,float time) {
+    auto it=std::lower_bound(bone.keys.begin(),bone.keys.end(),time,[](const BoneKey& key,float value){return key.time<value;});
+    BoneKey key{time,bone.rotation}; if(it!=bone.keys.end()&&std::fabs(it->time-time)<0.0001f) *it=key; else bone.keys.insert(it,key);
+}
+static void SampleBone(RigBone& bone,float time) {
+    if(bone.keys.empty()) return;
+    if(time<=bone.keys.front().time) { bone.rotation=bone.keys.front().rotation; return; }
+    if(time>=bone.keys.back().time) { bone.rotation=bone.keys.back().rotation; return; }
+    auto upper=std::upper_bound(bone.keys.begin(),bone.keys.end(),time,[](float value,const BoneKey& key){return value<key.time;});
+    const auto& b=*upper; const auto& a=*(upper-1); bone.rotation=LerpVector(a.rotation,b.rotation,(time-a.time)/std::max(0.0001f,b.time-a.time));
+}
+static Vector3 RotateBonePoint(Vector3 p,Vector3 pivot,Vector3 rotation) { return Vector3Add(pivot,Vector3Transform(Vector3Subtract(p,pivot),MatrixRotateXYZ(rotation))); }
+static void SampleRig(SceneObject& object,float time) { for(auto& bone:object.rig) SampleBone(bone,time); }
+static void AddHumanoidRig(SceneObject& object) {
+    object.rig.clear();
+    object.rig.push_back({"Root",-1,{0,0,0},{0,0.12f,0},{},{}});
+    object.rig.push_back({"Spine",0,{0,0.12f,0},{0,0.75f,0},{},{}});
+    object.rig.push_back({"Head",1,{0,0.75f,0},{0,1.05f,0},{},{}});
+    object.rig.push_back({"LeftArm",1,{-0.05f,0.68f,0},{-0.42f,0.35f,0},{},{}});
+    object.rig.push_back({"RightArm",1,{0.05f,0.68f,0},{0.42f,0.35f,0},{},{}});
+    object.rig.push_back({"LeftLeg",0,{-0.12f,0.12f,0},{-0.16f,-0.48f,0},{},{}});
+    object.rig.push_back({"RightLeg",0,{0.12f,0.12f,0},{0.16f,-0.48f,0},{},{}});
+}
+static void RetargetRig(SceneObject& source,SceneObject& target) {
+    for(const auto& mapping:source.retargetMap) {
+        auto from=std::find_if(source.rig.begin(),source.rig.end(),[&](const RigBone& b){return b.name==mapping.first;});
+        auto to=std::find_if(target.rig.begin(),target.rig.end(),[&](const RigBone& b){return b.name==mapping.second;});
+        if(from!=source.rig.end()&&to!=target.rig.end()) to->rotation=from->rotation;
+    }
 }
 static void SampleTransform(SceneObject& object,float time) {
     if(object.animationKeys.empty()) return;
@@ -360,6 +410,8 @@ int main(int argc,char** argv) {
     int selectedVertex=-1;
     int selectedFace=-1;
     int currentFrame=0;
+    int selectedBone=0;
+    bool rigMode=false;
     bool animationPlaying=false;
     float animationClock=0.0f;
     bool showGrid=true;
@@ -384,16 +436,27 @@ int main(int argc,char** argv) {
         if (IsKeyPressed(KEY_X)) axis=0;
         if (IsKeyPressed(KEY_Y)) axis=1;
         if (IsKeyPressed(KEY_Z)) axis=2;
-        if (IsKeyPressed(KEY_TAB)) { meshEdit=!meshEdit; selectedVertex=-1; status=meshEdit?"Mesh editing enabled":"Object editing enabled"; }
+        if (IsKeyPressed(KEY_TAB)) { meshEdit=!meshEdit; rigMode=false; selectedVertex=-1; status=meshEdit?"Mesh editing enabled":"Object editing enabled"; }
+        if (IsKeyPressed(KEY_B)&&!meshEdit&&selected>=0&&selected<(int)objects.size()) { rigMode=!rigMode; if(rigMode&&objects[selected].rig.empty()) AddHumanoidRig(objects[selected]); selectedBone=std::clamp(selectedBone,0,std::max(0,(int)objects[selected].rig.size()-1)); status=rigMode?"Rig editing enabled":"Rig editing disabled"; }
+        if(rigMode&&selected>=0&&selected<(int)objects.size()&&!objects[selected].rig.empty()) {
+            auto& bones=objects[selected].rig;
+            if(IsKeyPressed(KEY_LEFT_BRACKET)) selectedBone=(selectedBone+(int)bones.size()-1)%(int)bones.size();
+            if(IsKeyPressed(KEY_RIGHT_BRACKET)) selectedBone=(selectedBone+1)%(int)bones.size();
+            auto& bone=bones[selectedBone]; float boneStep=IsKeyDown(KEY_LEFT_SHIFT)?0.1f:0.025f;
+            if(IsKeyDown(KEY_LEFT)) bone.rotation.z-=boneStep; if(IsKeyDown(KEY_RIGHT)) bone.rotation.z+=boneStep;
+            if(IsKeyDown(KEY_UP)) bone.rotation.x-=boneStep; if(IsKeyDown(KEY_DOWN)) bone.rotation.x+=boneStep;
+            if(IsKeyPressed(KEY_K)) { AddBoneKey(bone,(float)currentFrame/30.0f); status="Bone keyframe added"; }
+        }
         if (IsKeyPressed(KEY_K)&&selected>=0&&selected<(int)objects.size()) { AddTransformKey(objects[selected],(float)currentFrame/30.0f); status="Transform keyframe added"; }
         if (IsKeyPressed(KEY_SPACE)) { animationPlaying=!animationPlaying; animationClock=(float)currentFrame/30.0f; }
-        if (IsKeyPressed(KEY_COMMA)) { animationPlaying=false; currentFrame=std::max(0,currentFrame-1); if(selected>=0&&selected<(int)objects.size()) SampleTransform(objects[selected],(float)currentFrame/30.0f); }
+        if (IsKeyPressed(KEY_COMMA)) { animationPlaying=false; currentFrame=std::max(0,currentFrame-1); if(selected>=0&&selected<(int)objects.size()) { SampleTransform(objects[selected],(float)currentFrame/30.0f); SampleRig(objects[selected],(float)currentFrame/30.0f); } }
         if (IsKeyPressed(KEY_PERIOD)) { animationPlaying=false; currentFrame++; if(selected>=0&&selected<(int)objects.size()) SampleTransform(objects[selected],(float)currentFrame/30.0f); }
         if (animationPlaying&&selected>=0&&selected<(int)objects.size()) {
             animationClock+=GetFrameTime();
             if(!objects[selected].animationKeys.empty()&&animationClock>=objects[selected].animationKeys.back().time) { animationClock=objects[selected].animationKeys.back().time; animationPlaying=false; }
             currentFrame=(int)std::floor(animationClock*30.0f);
             SampleTransform(objects[selected],animationClock);
+            SampleRig(objects[selected],animationClock);
         }
         if (meshEdit && selected>=0 && selected<(int)objects.size() && objects[selected].model.meshCount>0) {
             SceneObject& object=objects[selected];
@@ -557,11 +620,16 @@ int main(int argc,char** argv) {
             DrawText("U: subdivide   B: bevel",w-252,477,10,GRAY);
             DrawText("P: generate planar UVs",w-252,496,10,GRAY);
             DrawText(TextFormat("Selected face: %d",selectedFace),w-252,514,10,selectedFace>=0?YELLOW:GRAY);
-            DrawText("ANIMATION",w-252,536,11,SKYBLUE);
-            DrawText(TextFormat("Frame %d  Time %.2fs",currentFrame,currentFrame/30.0f),w-252,556,10,LIGHTGRAY);
-            DrawText(TextFormat("Transform keys: %d",(int)o.animationKeys.size()),w-252,574,10,LIGHTGRAY);
-            DrawText("K: add key   SPACE: play/pause",w-252,592,10,GRAY);
-            DrawText(", / . : previous / next frame",w-252,610,10,GRAY);
+            DrawText("RIG / SKELETON",w-252,536,11,SKYBLUE);
+            DrawText(TextFormat("Bones: %d  Selected: %s",(int)o.rig.size(),o.rig.empty()?"none":o.rig[std::clamp(selectedBone,0,(int)o.rig.size()-1)].name.c_str()),w-252,554,10,LIGHTGRAY);
+            DrawText("B: rig mode  [ / ]: select bone",w-252,571,10,GRAY);
+            DrawText("Arrows: rotate bone  K: key bone",w-252,588,10,GRAY);
+            DrawText(TextFormat("Retarget mappings: %d",(int)o.retargetMap.size()),w-252,605,10,LIGHTGRAY);
+            DrawText("ANIMATION",w-252,626,11,SKYBLUE);
+            DrawText(TextFormat("Frame %d  Time %.2fs",currentFrame,currentFrame/30.0f),w-252,646,10,LIGHTGRAY);
+            DrawText(TextFormat("Object keys: %d",(int)o.animationKeys.size()),w-252,664,10,LIGHTGRAY);
+            DrawText("K: object key outside rig mode",w-252,682,10,GRAY);
+            DrawText(", / . : previous / next frame",w-252,700,10,GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
@@ -575,6 +643,14 @@ int main(int argc,char** argv) {
                 o.model.transform=baseTransform;
             }
             if (i==selected) {
+                if(rigMode) for(int bi=0;bi<(int)o.rig.size();bi++) {
+                    const auto& bone=o.rig[bi];
+                    Vector3 head=Vector3Add(o.position,RotateBonePoint(bone.head,bone.head,bone.rotation));
+                    Vector3 tail=Vector3Add(o.position,RotateBonePoint(bone.tail,bone.head,bone.rotation));
+                    DrawLine3D(head,tail,bi==selectedBone?ORANGE:SKYBLUE);
+                    DrawSphere(head,bi==selectedBone?0.065f:0.04f,bi==selectedBone?YELLOW:WHITE);
+                    DrawSphere(tail,0.035f,WHITE);
+                }
                 if (meshEdit && o.model.meshCount>0) {
                     for (int vertex=0;vertex<o.model.meshes[0].vertexCount;vertex++) {
                         Vector2 point=GetWorldToScreen(VertexWorld(o,vertex),camera);
@@ -594,6 +670,11 @@ int main(int argc,char** argv) {
         DrawRectangle(236,h-28,w-506,28,{25,31,43,255});
         DrawText(status.c_str(),250,h-20,10,GREEN);
         DrawText(meshEdit?"MESH EDIT  E EXTRUDE  I INSET  B BEVEL  U SUBDIVIDE  P UV":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-490,h-20,10,SKYBLUE);
+        if(rigMode&&selected>=0&&selected<(int)objects.size()) {
+            DrawRectangle(246,88,300,58,{20,27,39,230});
+            DrawText("SKELETON EDIT MODE",258,98,12,SKYBLUE);
+            DrawText("B exit  [ ] select bone  arrows rotate  K key",258,120,10,RAYWHITE);
+        }
         if (showHelp) {
             DrawRectangle(w/2-270,h/2-170,540,340,{16,20,29,245});
             DrawText("LINO STUDIO SHORTCUTS",w/2-240,h/2-140,20,RAYWHITE);
