@@ -1,3 +1,2 @@
-#include <windows.h>
-LINO_STUDIO RCDATA "LinoStudio.exe"
-LINO_PLAYER RCDATA "LinoPlayer.exe"
+"LINO_STUDIO" RCDATA "LinoStudio.exe"
+"LINO_PLAYER" RCDATA "LinoPlayer.exe"
