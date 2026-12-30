@@ -186,8 +186,8 @@ static Vector3 VertexWorld(const SceneObject& object,int index) {
     float x=mesh.vertices[index*3]*object.scale.x;
     float y=mesh.vertices[index*3+1]*object.scale.y;
     float z=mesh.vertices[index*3+2]*object.scale.z;
-    float c=std::cos(object.rotation.y),s=std::sin(object.rotation.y);
-    return {object.position.x+x*c+z*s,object.position.y+y,object.position.z-x*s+z*c};
+    Vector3 rotated=Vector3Transform({x,y,z},MatrixRotateXYZ(object.rotation));
+    return Vector3Add(object.position,rotated);
 }
 
 
@@ -568,7 +568,12 @@ int main(int argc,char** argv) {
         if (showGrid) DrawGrid(40,1.0f);
         for (int i=0;i<(int)objects.size();i++) {
             auto& o=objects[i];
-            if (o.visible) DrawModelEx(o.model,o.position,{0,1,0},o.rotation.y*RAD2DEG,o.scale,o.color);
+            if (o.visible) {
+                Matrix baseTransform=o.model.transform;
+                o.model.transform=MatrixMultiply(baseTransform,MatrixRotateXYZ(o.rotation));
+                DrawModelEx(o.model,o.position,{0,1,0},0,o.scale,o.color);
+                o.model.transform=baseTransform;
+            }
             if (i==selected) {
                 if (meshEdit && o.model.meshCount>0) {
                     for (int vertex=0;vertex<o.model.meshes[0].vertexCount;vertex++) {
