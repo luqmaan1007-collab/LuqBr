@@ -32,80 +32,12 @@ jobs:
       - name: Build editor and MCP server
         working-directory: macos/LuqEngine
         run: swift build -c release
-      - name: Prepare Apple Developer ID signing
-        id: apple-signing
-        shell: bash
-        env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$APPLE_CERTIFICATE_P12_BASE64" || -z "$APPLE_CERTIFICATE_PASSWORD" ]]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Developer ID certificate not configured; producing an ad-hoc signed build."
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/lino-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 -D > "$RUNNER_TEMP/lino-developer-id.p12"
-          security import "$RUNNER_TEMP/lino-developer-id.p12" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN"
-          IDENTITY="$APPLE_IDENTITY"
-          if [[ -z "$IDENTITY" ]]; then
-            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F '"' '/Developer ID Application:/ {print $2; exit}')"
-          fi
-          if [[ -z "$IDENTITY" ]]; then
-            echo "No Developer ID Application identity was found in the imported certificate." >&2
-            exit 1
-          fi
-          echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-          if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
-            echo "notary_enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "notary_enabled=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Build signed macOS app bundles
+      - name: Build macOS app bundles
         working-directory: macos/LuqEngine
-        env:
-          APPLE_SIGNING_IDENTITY: ${{ steps.apple-signing.outputs.identity }}
         run: ./scripts/build-macos.sh
-      - name: Notarize and staple app bundles
-        if: ${{ steps.apple-signing.outputs.notary_enabled == 'true' }}
-        working-directory: macos/LuqEngine
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          ditto -c -k --keepParent dist/Lino.app "$RUNNER_TEMP/Lino-notary.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/Lino-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
-          xcrun stapler staple dist/Lino.app
-          ditto -c -k --keepParent dist/LinoStudio.app "$RUNNER_TEMP/LinoStudio-notary.zip"
-          xcrun notarytool submit "$RUNNER_TEMP/LinoStudio-notary.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
-          xcrun stapler staple dist/LinoStudio.app
       - name: Package macOS DMG
         working-directory: macos/LuqEngine
         run: bash ./scripts/export.sh dmg
-      - name: Notarize and staple DMG
-        if: ${{ steps.apple-signing.outputs.notary_enabled == 'true' }}
-        working-directory: macos/LuqEngine
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: |
-          xcrun notarytool submit dist/Lino.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
-          xcrun stapler staple dist/Lino.dmg
-          xcrun stapler validate dist/Lino.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: Lino-macOS-${{ runner.arch }}
