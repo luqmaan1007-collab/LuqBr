@@ -49,3 +49,8 @@ Lino is an early-stage engine foundation, not a finished AAA engine. A commercia
 ## Cross-platform editor
 
 The `Studio/` target is a native C++ desktop editor built with raylib. It provides a real-time 3D viewport, hierarchy, primitive mesh creation, transforms, material color editing, scene save/load and OBJ export. GitHub Actions builds Windows, macOS and Linux editor binaries independently of the SwiftUI macOS editor. The Windows artifact is `LinoStudio.exe`, a desktop editor rather than the command-line runtime executable.
+
+
+## Physics runtime
+
+The shared C++ runtime now includes a deterministic CPU rigid-body foundation with gravity, accumulated forces, sphere colliders, static planes, restitution, friction, sphere-to-sphere contacts and configurable solver substeps. Runtime tests cover resting contact, sphere separation, body lookup and removal. This is a starter physics layer, not a replacement for a mature production physics engine.
