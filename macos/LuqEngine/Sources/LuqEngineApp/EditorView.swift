@@ -210,12 +210,44 @@ struct EditorView: View {
                         newProjectSheet = true
                     }
                     dashboardAction("Open Project", subtitle: "Open a folder or project.lino", icon: "folder.fill", tint: .blue) {
-                        model.openProject()
-                        showDashboard = false
+                        if model.openProject() { showDashboard = false }
                     }
                     dashboardAction("Import ZIP", subtitle: "Import a Lino project archive", icon: "archivebox.fill", tint: .purple) {
-                        model.openProject()
-                        showDashboard = false
+                        if model.openProject() { showDashboard = false }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("YOUR PROJECTS").font(.caption.bold()).tracking(1.2).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(model.recentProjectPaths.count) saved").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    if model.recentProjectPaths.isEmpty {
+                        Text("Your created and opened projects will appear here.").font(.caption).foregroundStyle(.secondary)
+                            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 7) {
+                                ForEach(model.recentProjectPaths, id: \\.self) { path in
+                                    Button {
+                                        model.openRecentProject(path)
+                                        if model.projectURL.path == path { showDashboard = false }
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: "folder.fill").foregroundStyle(.cyan)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(URL(fileURLWithPath: path).lastPathComponent).font(.subheadline.weight(.semibold))
+                                                Text(path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.tertiary)
+                                        }
+                                        .padding(11).background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 9))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
+                        }.frame(maxHeight: 180)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
