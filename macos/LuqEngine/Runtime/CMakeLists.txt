@@ -22,8 +22,16 @@ set_target_properties(luq_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(luq_runtime PRIVATE src/MetalBackend.mm)
-    target_link_libraries(luq_runtime PUBLIC "-framework Foundation" "-framework Metal")
+    target_link_libraries(luq_runtime PUBLIC "-framework Foundation" "-framework Metal" "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreFoundation")
     set_source_files_properties(src/MetalBackend.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+endif()
+
+if(WIN32)
+    target_link_libraries(luq_runtime PUBLIC winmm ole32 avrt uuid)
+endif()
+
+if(ANDROID)
+    target_link_libraries(luq_runtime PUBLIC OpenSLES aaudio log android)
 endif()
 
 add_executable(lino-player src/LinoPlayer.cpp)

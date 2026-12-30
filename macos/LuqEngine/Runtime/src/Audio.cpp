@@ -11,6 +11,7 @@ struct AudioEngine::Impl {
     bool ready{};
     std::uint32_t nextId{1};
     std::unordered_map<std::uint32_t,ma_sound*> sounds;
+    std::unordered_map<std::uint32_t,ma_uint64> pausedCursors;
 };
 AudioEngine::AudioEngine():impl_(std::make_unique<Impl>()){}
 AudioEngine::~AudioEngine(){shutdown();}
@@ -28,6 +29,7 @@ void AudioEngine::shutdown() noexcept {
     if(!impl_||!impl_->ready) return;
     for(auto& entry:impl_->sounds){ma_sound_stop(entry.second);ma_sound_uninit(entry.second);delete entry.second;}
     impl_->sounds.clear();
+    impl_->pausedCursors.clear();
     ma_engine_uninit(&impl_->engine);
     impl_->ready=false;
 }
@@ -52,10 +54,15 @@ bool AudioEngine::stop(AudioPlayback playback) noexcept {
 }
 bool AudioEngine::pause(AudioPlayback playback) noexcept {
     if(!initialized())return false;auto it=impl_->sounds.find(playback.id);if(it==impl_->sounds.end())return false;
+    ma_uint64 cursor=0;
+    ma_sound_get_cursor_in_pcm_frames(it->second,&cursor);
+    impl_->pausedCursors[playback.id]=cursor;
     return ma_sound_stop(it->second)==MA_SUCCESS;
 }
 bool AudioEngine::resume(AudioPlayback playback) noexcept {
     if(!initialized())return false;auto it=impl_->sounds.find(playback.id);if(it==impl_->sounds.end())return false;
+    auto cursor=impl_->pausedCursors.find(playback.id);
+    if(cursor!=impl_->pausedCursors.end()) { ma_sound_seek_to_pcm_frame(it->second,cursor->second); impl_->pausedCursors.erase(cursor); }
     return ma_sound_start(it->second)==MA_SUCCESS;
 }
 bool AudioEngine::setVolume(AudioPlayback playback,float volume) noexcept {
