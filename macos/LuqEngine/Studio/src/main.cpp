@@ -62,12 +62,21 @@ static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObjec
         if (object.id.empty()) object.id=object.name;
         item["id"]=object.id;
         item["name"]=object.name;
-        item["type"]=object.type;
+        std::string sceneType=object.type;
+        std::string sceneMesh=object.assetPath;
+        if (object.type=="Cube") { sceneType="mesh"; sceneMesh="builtin:cube"; }
+        else if (object.type=="Sphere") { sceneType="mesh"; sceneMesh="builtin:sphere"; }
+        else if (object.type=="Cylinder") { sceneType="mesh"; sceneMesh="builtin:cylinder"; }
+        else if (object.type=="Cone") { sceneType="mesh"; sceneMesh="builtin:cone"; }
+        else if (object.type=="Torus") { sceneType="mesh"; sceneMesh="builtin:torus"; }
+        else if (object.type=="Plane") { sceneType="mesh"; sceneMesh="builtin:plane"; }
+        else if (object.type=="Capsule") { sceneType="mesh"; sceneMesh="builtin:capsule"; }
+        item["type"]=sceneType;
         item["position"]={object.position.x,object.position.y,object.position.z};
         item["rotation"]={object.rotation.x,object.rotation.y,object.rotation.z};
         item["scale"]={object.scale.x,object.scale.y,object.scale.z};
         item["color"]={object.color.r,object.color.g,object.color.b,object.color.a};
-        if (!object.assetPath.empty()) item["mesh"]=object.assetPath;
+        if (!sceneMesh.empty()) item["mesh"]=sceneMesh;
         scene["objects"].push_back(item);
     }
     std::ofstream out(folder/"Scenes"/"Main.luqscene");
@@ -101,6 +110,11 @@ static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObjec
         std::string meshPath=item.value("mesh",std::string{});
         std::string primitive="Cube";
         if (meshPath=="builtin:plane") primitive="Plane";
+        else if (meshPath=="builtin:sphere") primitive="Sphere";
+        else if (meshPath=="builtin:cylinder") primitive="Cylinder";
+        else if (meshPath=="builtin:cone") primitive="Cone";
+        else if (meshPath=="builtin:torus") primitive="Torus";
+        else if (meshPath=="builtin:capsule") primitive="Capsule";
         else if (object.type=="character") primitive="Capsule";
         else if (object.type=="trigger"||object.type=="point_light"||object.type=="directional_light") primitive="Sphere";
         else if (object.type=="camera") { primitive="Cube"; object.visible=false; }
