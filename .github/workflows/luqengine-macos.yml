@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     name: macOS editor and DMG
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -100,7 +100,7 @@ jobs:
 
   ios-runtime:
     name: Shared runtime - iOS simulator
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - name: Configure iOS simulator
@@ -153,7 +153,7 @@ jobs:
 
   macos-studio:
     name: Lino Studio macOS editor
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
