@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cfloat>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -209,6 +210,51 @@ static bool InsetFace(SceneObject& object,int face,float factor) {
     AppendTriangle(out,c,a,A); AppendTriangle(out,c,A,C);
     ReplaceMesh(object,out); return true;
 }
+static bool GeneratePlanarUV(SceneObject& object) {
+    if(object.model.meshCount==0) return false;
+    Mesh& mesh=object.model.meshes[0];
+    if(!mesh.vertices||!mesh.texcoords) return false;
+    Vector3 lo={FLT_MAX,FLT_MAX,FLT_MAX},hi={-FLT_MAX,-FLT_MAX,-FLT_MAX};
+    for(int i=0;i<mesh.vertexCount;i++) {
+        Vector3 p=MeshVertex(mesh,i);
+        lo.x=std::min(lo.x,p.x); lo.y=std::min(lo.y,p.y); lo.z=std::min(lo.z,p.z);
+        hi.x=std::max(hi.x,p.x); hi.y=std::max(hi.y,p.y); hi.z=std::max(hi.z,p.z);
+    }
+    float sx=std::max(hi.x-lo.x,0.0001f),sy=std::max(hi.y-lo.y,0.0001f),sz=std::max(hi.z-lo.z,0.0001f);
+    for(int t=0;t<mesh.triangleCount;t++) {
+        int ia=MeshTriangleIndex(mesh,t,0),ib=MeshTriangleIndex(mesh,t,1),ic=MeshTriangleIndex(mesh,t,2);
+        Vector3 a=MeshVertex(mesh,ia),b=MeshVertex(mesh,ib),c=MeshVertex(mesh,ic);
+        Vector3 n=Vector3CrossProduct(Vector3Subtract(b,a),Vector3Subtract(c,a));
+        int axis=std::fabs(n.x)>std::fabs(n.y)?(std::fabs(n.x)>std::fabs(n.z)?0:2):(std::fabs(n.y)>std::fabs(n.z)?1:2);
+        for(int k=0;k<3;k++) {
+            int index=MeshTriangleIndex(mesh,t,k); Vector3 p=MeshVertex(mesh,index);
+            if(axis==0) { mesh.texcoords[index*2]=(p.z-lo.z)/sz; mesh.texcoords[index*2+1]=(p.y-lo.y)/sy; }
+            else if(axis==1) { mesh.texcoords[index*2]=(p.x-lo.x)/sx; mesh.texcoords[index*2+1]=(p.z-lo.z)/sz; }
+            else { mesh.texcoords[index*2]=(p.x-lo.x)/sx; mesh.texcoords[index*2+1]=(p.y-lo.y)/sy; }
+        }
+    }
+    UpdateMeshBuffer(mesh,1,mesh.texcoords,mesh.vertexCount*2*sizeof(float),0);
+    object.meshDirty=true;
+    return true;
+}
+static bool BevelFace(SceneObject& object,int face,float width,float depth) {
+    if(object.model.meshCount==0) return false;
+    const Mesh& mesh=object.model.meshes[0];
+    if(face<0||face>=mesh.triangleCount||!mesh.vertices) return false;
+    std::vector<Vector3> out; out.reserve((mesh.triangleCount+6)*3);
+    Vector3 a=MeshVertex(mesh,MeshTriangleIndex(mesh,face,0)),b=MeshVertex(mesh,MeshTriangleIndex(mesh,face,1)),c=MeshVertex(mesh,MeshTriangleIndex(mesh,face,2));
+    Vector3 normal=Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b,a),Vector3Subtract(c,a)));
+    Vector3 center=Vector3Scale(Vector3Add(Vector3Add(a,b),c),1.0f/3.0f),shift=Vector3Scale(normal,depth);
+    Vector3 A=Vector3Add(Vector3Add(center,Vector3Scale(Vector3Subtract(a,center),1.0f-width)),shift);
+    Vector3 B=Vector3Add(Vector3Add(center,Vector3Scale(Vector3Subtract(b,center),1.0f-width)),shift);
+    Vector3 C=Vector3Add(Vector3Add(center,Vector3Scale(Vector3Subtract(c,center),1.0f-width)),shift);
+    for(int t=0;t<mesh.triangleCount;t++) if(t!=face) AppendTriangle(out,MeshVertex(mesh,MeshTriangleIndex(mesh,t,0)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,1)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,2)));
+    AppendTriangle(out,A,B,C);
+    AppendTriangle(out,a,b,B); AppendTriangle(out,a,B,A);
+    AppendTriangle(out,b,c,C); AppendTriangle(out,b,C,B);
+    AppendTriangle(out,c,a,A); AppendTriangle(out,c,A,C);
+    ReplaceMesh(object,out); return true;
+}
 static bool SubdivideMesh(SceneObject& object) {
     if (object.model.meshCount==0) return false;
     const Mesh& mesh=object.model.meshes[0];
@@ -333,6 +379,8 @@ int main(int argc,char** argv) {
             if (IsKeyPressed(KEY_E)) { status=ExtrudeFace(objects[selected],selectedFace,0.25f)?"Face extruded":"Select a face first"; selectedFace=-1; selectedVertex=-1; }
             if (IsKeyPressed(KEY_I)) { status=InsetFace(objects[selected],selectedFace,0.72f)?"Face inset":"Select a face first"; selectedFace=-1; selectedVertex=-1; }
             if (IsKeyPressed(KEY_U)) { status=SubdivideMesh(objects[selected])?"Mesh subdivided":"Subdivision unavailable"; selectedFace=-1; selectedVertex=-1; }
+            if (IsKeyPressed(KEY_B)) { status=BevelFace(objects[selected],selectedFace,0.18f,0.035f)?"Face bevelled":"Select a face first"; selectedFace=-1; selectedVertex=-1; }
+            if (IsKeyPressed(KEY_P)) { status=GeneratePlanarUV(objects[selected])?"Planar UVs generated":"UV generation unavailable"; }
         }
         if (IsKeyPressed(KEY_DELETE) && selected>=0 && selected<(int)objects.size()) {
             UnloadModel(objects[selected].model);
@@ -457,7 +505,8 @@ int main(int argc,char** argv) {
             DrawText("Drop OBJ / glTF / GLB / IQM",w-252,420,10,GRAY);
             DrawText("TAB: mesh edit mode",w-252,439,10,GRAY);
             DrawText("E: extrude   I: inset",w-252,458,10,GRAY);
-            DrawText("U: subdivide",w-252,477,10,GRAY);
+            DrawText("U: subdivide   B: bevel",w-252,477,10,GRAY);
+            DrawText("P: generate planar UVs",w-252,496,10,GRAY);
             DrawText(TextFormat("Selected face: %d",selectedFace),w-252,496,10,selectedFace>=0?YELLOW:GRAY);
         }
         int viewportX=236,viewportW=w-506;
@@ -485,7 +534,7 @@ int main(int argc,char** argv) {
         DrawText("VIEWPORT   |   RIGHT MOUSE: ORBIT   |   WHEEL: ZOOM",viewportX+12,58,10,LIGHTGRAY);
         DrawRectangle(236,h-28,w-506,28,{25,31,43,255});
         DrawText(status.c_str(),250,h-20,10,GREEN);
-        DrawText(meshEdit?"MESH EDIT  E EXTRUDE  I INSET  U SUBDIVIDE":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-490,h-20,10,SKYBLUE);
+        DrawText(meshEdit?"MESH EDIT  E EXTRUDE  I INSET  B BEVEL  U SUBDIVIDE  P UV":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-490,h-20,10,SKYBLUE);
         if (showHelp) {
             DrawRectangle(w/2-270,h/2-170,540,340,{16,20,29,245});
             DrawText("LINO STUDIO SHORTCUTS",w/2-240,h/2-140,20,RAYWHITE);
