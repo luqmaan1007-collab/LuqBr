@@ -918,7 +918,7 @@ final class EditorModel: ObservableObject {
     func togglePreview() {
         playing.toggle()
         status = playing ? "Viewport preview mode" : "Editor mode"
-        log(playing ? "Preview mode selected. The current viewport displays the renderer demo; scene gameplay execution is not yet integrated." : "Returned to editor mode.")
+        log(playing ? "Preview started. Click the viewport to focus it; use WASD or arrow keys to move and Space to jump. Drag to orbit the camera." : "Returned to editor mode.")
     }
 
     func saveBrief() {
