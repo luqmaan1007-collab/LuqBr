@@ -229,7 +229,7 @@ struct EditorView: View {
                     } else {
                         ScrollView {
                             VStack(spacing: 7) {
-                                ForEach(model.recentProjectPaths, id: \\.self) { path in
+                                ForEach(model.recentProjectPaths, id: \.self) { path in
                                     Button {
                                         model.openRecentProject(path)
                                         if model.projectURL.path == path { showDashboard = false }
