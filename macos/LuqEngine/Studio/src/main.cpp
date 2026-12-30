@@ -1,5 +1,6 @@
 #include "raylib.h"
 #include "raymath.h"
+#include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cctype>
@@ -11,6 +12,9 @@
 #include <vector>
 
 struct SceneObject {
+    nlohmann::json metadata=nlohmann::json::object();
+    std::string id;
+    bool visible{true};
     std::string name;
     std::string type;
     std::string assetPath;
@@ -44,44 +48,74 @@ static Model MakeModel(const std::string& type) {
 static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObject>& objects) {
     std::filesystem::create_directories(folder/"Scenes");
     std::filesystem::create_directories(folder/"Assets"/"Models");
-    for (auto& object:objects) if (object.meshDirty && object.model.meshCount>0) {
-        std::filesystem::path asset=folder/"Assets"/"Models"/(object.name+".obj");
-        if (ExportMesh(object.model.meshes[0],asset.string().c_str())) {
-            object.type="Imported";
-            object.assetPath=std::filesystem::relative(asset,folder).generic_string();
-            object.meshDirty=false;
+    nlohmann::json scene={{"format","luqscene"},{"version",1},{"name","Main"},{"objects",nlohmann::json::array()}};
+    for (auto& object:objects) {
+        if (object.meshDirty && object.model.meshCount>0) {
+            std::filesystem::path asset=folder/"Assets"/"Models"/(object.name+".obj");
+            if (ExportMesh(object.model.meshes[0],asset.string().c_str())) {
+                object.type="mesh";
+                object.assetPath=std::filesystem::relative(asset,folder).generic_string();
+                object.meshDirty=false;
+            }
         }
+        nlohmann::json item=object.metadata.is_object()?object.metadata:nlohmann::json::object();
+        if (object.id.empty()) object.id=object.name;
+        item["id"]=object.id;
+        item["name"]=object.name;
+        item["type"]=object.type;
+        item["position"]={object.position.x,object.position.y,object.position.z};
+        item["rotation"]={object.rotation.x,object.rotation.y,object.rotation.z};
+        item["scale"]={object.scale.x,object.scale.y,object.scale.z};
+        item["color"]={object.color.r,object.color.g,object.color.b,object.color.a};
+        if (!object.assetPath.empty()) item["mesh"]=object.assetPath;
+        scene["objects"].push_back(item);
     }
-    std::ofstream out(folder/"Scenes"/"Main.linoscene");
-    out<<std::setprecision(7);
-    for (const auto& o:objects) {
-        out<<o.type<<'|'<<o.name<<'|'<<o.assetPath<<'|'<<o.position.x<<'|'<<o.position.y<<'|'<<o.position.z<<'|'<<o.rotation.x<<'|'<<o.rotation.y<<'|'<<o.rotation.z<<'|'<<o.scale.x<<'|'<<o.scale.y<<'|'<<o.scale.z<<'|'<<static_cast<int>(o.color.r)<<'|'<<static_cast<int>(o.color.g)<<'|'<<static_cast<int>(o.color.b)<<'\n';
-    }
+    std::ofstream out(folder/"Scenes"/"Main.luqscene");
+    out<<scene.dump(2);
 }
-
 static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObject>& objects) {
-    std::ifstream in(folder/"Scenes"/"Main.linoscene");
+    std::ifstream in(folder/"Scenes"/"Main.luqscene");
     if (!in) return;
-    for (auto& o:objects) UnloadModel(o.model);
+    nlohmann::json scene;
+    try { in>>scene; } catch (...) { return; }
+    if (!scene.is_object()||!scene.contains("objects")||!scene["objects"].is_array()) return;
+    for (auto& object:objects) UnloadModel(object.model);
     objects.clear();
-    std::string line;
-    while (std::getline(in,line)) {
-        std::stringstream s(line);
-        SceneObject o;
-        int r=116,g=164,b=224;
-        char sep;
-        if (!std::getline(s,o.type,'|') || !std::getline(s,o.name,'|') || !std::getline(s,o.assetPath,'|')) continue;
-        s>>o.position.x>>sep>>o.position.y>>sep>>o.position.z>>sep>>o.rotation.x>>sep>>o.rotation.y>>sep>>o.rotation.z>>sep>>o.scale.x>>sep>>o.scale.y>>sep>>o.scale.z>>sep>>r>>sep>>g>>sep>>b;
-        o.color={(unsigned char)r,(unsigned char)g,(unsigned char)b,255};
-        if (o.type=="Imported" && !o.assetPath.empty()) o.model=LoadModel((folder/o.assetPath).string().c_str());
-        else o.model=MakeModel(o.type);
-        objects.push_back(o);
+    for (const auto& item:scene["objects"]) {
+        if (!item.is_object()) continue;
+        SceneObject object;
+        object.metadata=item;
+        object.id=item.value("id",std::string{});
+        object.name=item.value("name",std::string{"Object"});
+        object.type=item.value("type",std::string{"mesh"});
+        auto readVector=[&](const char* key,Vector3 fallback) {
+            if (!item.contains(key)||!item[key].is_array()||item[key].size()<3) return fallback;
+            return Vector3{item[key][0].get<float>(),item[key][1].get<float>(),item[key][2].get<float>()};
+        };
+        object.position=readVector("position",{0,0,0});
+        object.rotation=readVector("rotation",{0,0,0});
+        object.scale=readVector("scale",{1,1,1});
+        if (item.contains("color")&&item["color"].is_array()&&item["color"].size()>=3) {
+            object.color={(unsigned char)item["color"][0].get<int>(),(unsigned char)item["color"][1].get<int>(),(unsigned char)item["color"][2].get<int>(),255};
+        }
+        std::string meshPath=item.value("mesh",std::string{});
+        std::string primitive="Cube";
+        if (meshPath=="builtin:plane") primitive="Plane";
+        else if (object.type=="character") primitive="Capsule";
+        else if (object.type=="trigger"||object.type=="point_light"||object.type=="directional_light") primitive="Sphere";
+        else if (object.type=="camera") { primitive="Cube"; object.visible=false; }
+        else if (!meshPath.empty()&&meshPath.rfind("builtin:",0)!=0) {
+            object.assetPath=meshPath;
+            object.model=LoadModel((folder/meshPath).string().c_str());
+        }
+        if (object.model.meshCount==0) object.model=MakeModel(primitive);
+        objects.push_back(std::move(object));
     }
 }
-
 static void AddObject(std::vector<SceneObject>& objects,const std::string& type) {
     SceneObject o;
     o.type=type;
+    o.id=type+"-"+std::to_string(objects.size()+1);
     int count=1;
     for (const auto& item:objects) if (item.type==type) count++;
     o.name=type+" "+std::to_string(count);
@@ -146,7 +180,7 @@ int main(int argc,char** argv) {
     std::filesystem::path project=std::filesystem::current_path()/"LinoProject";
     if (argc>1) project=std::filesystem::absolute(argv[1]);
     std::filesystem::create_directories(project);
-    if (!std::filesystem::exists(project/"project.lino")) { std::ofstream manifest(project/"project.lino"); manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.linoscene\"\n}\n"; }
+    if (!std::filesystem::exists(project/"project.lino")) { std::ofstream manifest(project/"project.lino"); manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.luqscene\"\n}\n"; }
     AddObject(objects,"Cube");
     AddObject(objects,"Plane");
     LoadScene(project,objects);
@@ -326,7 +360,7 @@ int main(int argc,char** argv) {
         if (showGrid) DrawGrid(40,1.0f);
         for (int i=0;i<(int)objects.size();i++) {
             auto& o=objects[i];
-            DrawModelEx(o.model,o.position,{0,1,0},o.rotation.y*RAD2DEG,o.scale,o.color);
+            if (o.visible) DrawModelEx(o.model,o.position,{0,1,0},o.rotation.y*RAD2DEG,o.scale,o.color);
             if (i==selected) {
                 if (meshEdit && o.model.meshCount>0) {
                     for (int vertex=0;vertex<o.model.meshes[0].vertexCount;vertex++) {
@@ -357,7 +391,7 @@ int main(int argc,char** argv) {
             DrawText("Right mouse orbit          F1 close help",w/2-240,h/2+26,13,LIGHTGRAY);
             DrawText("TAB vertex mode: click a vertex, choose X/Y/Z, then use arrows to move it.",w/2-240,h/2+56,12,LIGHTGRAY);
             DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+56,12,LIGHTGRAY);
-            DrawText("Save creates Scenes/Main.linoscene in the project folder.",w/2-240,h/2+76,12,SKYBLUE);
+            DrawText("Save creates Scenes/Main.luqscene in the project folder.",w/2-240,h/2+76,12,SKYBLUE);
         }
         EndDrawing();
     }
