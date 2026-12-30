@@ -9,6 +9,7 @@ struct EditorView: View {
     @State private var newName = "MyGame"
     @State private var newProjectSheet = false
     @State private var exportSheet = false
+    @State private var buildSheet = false
     @State private var mcpSheet = false
     @State private var showInspector = true
     @State private var showConsole = true
@@ -30,7 +31,7 @@ struct EditorView: View {
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
                 Button { model.togglePreview() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
-                Button { model.build() } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
+                Button { buildSheet = true } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
                 Button { mcpSheet = true } label: { Label("AI / MCP", systemImage: "sparkles") }.tint(.purple)
@@ -175,6 +176,7 @@ struct EditorView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Choose a destination folder for your new game.") }
         .sheet(isPresented: $exportSheet) { exportPanel }
+        .sheet(isPresented: $buildSheet) { buildPanel }
         .sheet(isPresented: $mcpSheet) { mcpPanel }
         .onOpenURL { model.openProject(at: $0) }
     }
@@ -282,6 +284,39 @@ struct EditorView: View {
         }
     }
 
+    private var buildPanel: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Build Game", systemImage: "hammer.fill").font(.title2.bold())
+            Text("Choose the platform you want to build for. Lino checks the required tools and reports missing dependencies.")
+                .font(.caption).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(EngineBuildTarget.allCases) { target in
+                    Button {
+                        model.buildTarget = target
+                    } label: {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Image(systemName: target.icon).font(.title2)
+                            Text(target.title).font(.headline)
+                            Text(target.subtitle).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+                        .padding(12)
+                        .background(model.buildTarget == target ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(model.buildTarget == target ? Color.accentColor : Color.clear, lineWidth: 1.5))
+                    }.buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Button("Cancel") { buildSheet = false }
+                Spacer()
+                Button("Build for " + model.buildTarget.title) {
+                    buildSheet = false
+                    model.build(for: model.buildTarget)
+                }.buttonStyle(.borderedProminent).disabled(model.busy)
+            }
+        }.padding(20).frame(width: 470)
+    }
+
     private var exportPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Build & Export", systemImage: "shippingbox.fill").font(.title2.bold())
@@ -365,6 +400,35 @@ private struct SceneGizmo: View {
     }
 }
 
+enum EngineBuildTarget: String, CaseIterable, Identifiable {
+    case macOS, windows, android, iPhone
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .macOS: return "macOS"
+        case .windows: return "Windows"
+        case .android: return "Android"
+        case .iPhone: return "iPhone (iOS)"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .macOS: return "Build a Mac game"
+        case .windows: return "Export a Windows .exe"
+        case .android: return "Export an Android .apk"
+        case .iPhone: return "Archive an iOS .ipa"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .macOS: return "laptopcomputer"
+        case .windows: return "desktopcomputer"
+        case .android: return "smartphone"
+        case .iPhone: return "iphone"
+        }
+    }
+}
+
 enum EngineExport: String, CaseIterable, Identifiable {
     case dmg, apk, ipa, exe
     var id: String { rawValue }
@@ -406,6 +470,7 @@ final class EditorModel: ObservableObject {
     @Published var metallic = 0.15
     @Published var roughness = 0.42
     @Published var exportTarget: EngineExport = .dmg
+    @Published var buildTarget: EngineBuildTarget = .macOS
     @Published var ipaTeamID = ""
     @Published var ipaSigningIdentity = "Apple Distribution"
     @Published var ipaExportOptionsURL: URL?
@@ -717,22 +782,62 @@ final class EditorModel: ObservableObject {
         } catch { log(error.localizedDescription) }
     }
 
-    func build() {
+    func toolPath(_ name: String) -> String? {
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        let candidates = path.split(separator: ":").map { String($0) + "/" + name } + [
+            "/opt/homebrew/bin/" + name,
+            "/usr/local/bin/" + name,
+            "/opt/local/bin/" + name,
+            "/usr/local/share/dotnet/" + name,
+            "/opt/homebrew/share/dotnet/" + name,
+            "/usr/bin/" + name
+        ]
+        return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    func build(for target: EngineBuildTarget) {
         guard fm.fileExists(atPath: projectURL.appendingPathComponent("project.lino").path) else {
             log("Build stopped: project.lino package manifest is missing.")
+            status = "Project manifest missing"
             return
         }
-        if let project = files.first(where: { $0.hasSuffix(".csproj") }) {
-            run(["dotnet", "build", project, "-c", "Debug"])
-        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
-            run(["bash","-c","cmake -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && cmake --build .luqbuild --parallel 2"])
-        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
-            run(["bash","-c","swift build -c debug"])
-        } else if fm.fileExists(atPath: projectURL.appendingPathComponent("gradlew").path) {
-            run(["./gradlew","assembleDebug"])
-        } else {
-            log("No build configuration found. Ask your MCP-connected AI to add a CMake, Swift Package or Gradle build target.")
-            status = "Build configuration needed"
+        switch target {
+        case .macOS:
+            if let project = files.first(where: { $0.hasSuffix(".csproj") }) {
+                guard let dotnet = toolPath("dotnet") else {
+                    log("The .NET SDK was not found. Install it from https://dotnet.microsoft.com/download, then restart Lino.")
+                    status = ".NET SDK missing"
+                    return
+                }
+                run([dotnet, "build", project, "-c", "Debug"])
+            } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
+                guard let cmake = toolPath("cmake") else {
+                    log("CMake was not found. Install it with 'brew install cmake', then quit and reopen Lino. Lino now searches Homebrew's standard Apple Silicon and Intel locations.")
+                    status = "CMake missing — install cmake"
+                    return
+                }
+                let command = cmake + " -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && " + cmake + " --build .luqbuild --parallel 2"
+                run(["/bin/bash", "-c", command])
+            } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
+                guard let swift = toolPath("swift") else {
+                    log("Swift was not found. Install Xcode Command Line Tools with 'xcode-select --install'.")
+                    status = "Swift toolchain missing"
+                    return
+                }
+                run([swift, "build", "-c", "debug"])
+            } else {
+                log("No macOS build configuration found. Add a CMakeLists.txt, .csproj or Package.swift.")
+                status = "Build configuration needed"
+            }
+        case .windows:
+            exportTarget = .exe
+            chooseExportFolder()
+        case .android:
+            exportTarget = .apk
+            chooseExportFolder()
+        case .iPhone:
+            exportTarget = .ipa
+            chooseExportFolder()
         }
     }
 
@@ -789,6 +894,8 @@ final class EditorModel: ObservableObject {
             process.standardOutput = pipe
             process.standardError = pipe
             var env = ProcessInfo.processInfo.environment
+            let inheritedPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:/usr/local/share/dotnet:/opt/homebrew/share/dotnet:" + inheritedPath
             for (key,value) in extraEnvironment { env[key] = value }
             process.environment = env
             do {
