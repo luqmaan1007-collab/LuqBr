@@ -21,11 +21,9 @@ case "$TARGET" in
     command -v hdiutil >/dev/null || { echo "DMG export requires macOS." >&2; exit 2; }
     STUDIO="$ROOT/dist/LinoStudio.app"
     if [[ ! -d "$STUDIO" ]]; then
-      cmake -S "$ROOT/Studio" -B "$ROOT/.studio-build" -DCMAKE_BUILD_TYPE=Release
-      cmake --build "$ROOT/.studio-build" --config Release --parallel
-      mkdir -p "$STUDIO/Contents/MacOS"
-      cp "$ROOT/.studio-build/LinoStudio" "$STUDIO/Contents/MacOS/LinoStudio"
-      chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
+      bash "$ROOT/scripts/build-macos.sh"
+      APP="$ROOT/dist/Lino.app"
+      STUDIO="$ROOT/dist/LinoStudio.app"
     fi
     PACKAGE="$OUT/Lino-DMG-Contents"
     rm -rf "$PACKAGE"
