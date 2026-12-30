@@ -455,7 +455,7 @@ final class EditorModel: ObservableObject {
         try cmake.write(to: url.appendingPathComponent("CMakeLists.txt"), atomically: true, encoding: .utf8)
         let gameMain = "#include <iostream>\nint main(){std::cout << \"Lino game booted. Add your gameplay loop in Scripts/PlayerController.cpp and connect it to your selected runtime target.\\n\";return 0;}\n"
         try gameMain.write(to: url.appendingPathComponent("Scripts/LinoGame.cpp"), atomically: true, encoding: .utf8)
-        try "# " + name + "\n\nLino game project.\n".write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try ("# " + name + "\n\nLino game project.\n").write(to: url.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
         try "# Asset licences\n\nRecord source, author and licence for imported assets.\n".write(to: url.appendingPathComponent("ASSET_LICENSES.md"), atomically: true, encoding: .utf8)
         try "# Game design\n\n## Core loop\n\n## Controls\n\n## Levels\n\n## Enemies\n\n## Progression\n\n## UI and audio\n".write(to: url.appendingPathComponent("GAME_DESIGN.md"), atomically: true, encoding: .utf8)
     }
