@@ -15,8 +15,8 @@ struct AudioEngine::Impl {
 };
 AudioEngine::AudioEngine():impl_(std::make_unique<Impl>()){}
 AudioEngine::~AudioEngine(){shutdown();}
-AudioEngine::AudioEngine(AudioEngine&&) noexcept=default;
-AudioEngine& AudioEngine::operator=(AudioEngine&&) noexcept=default;
+AudioEngine::AudioEngine(AudioEngine&& other) noexcept:impl_(std::move(other.impl_)){}
+AudioEngine& AudioEngine::operator=(AudioEngine&& other) noexcept { if(this!=&other){shutdown();impl_=std::move(other.impl_);}return *this; }
 bool AudioEngine::initialize(){
     if(!impl_) impl_=std::make_unique<Impl>();
     if(impl_->ready) return true;
