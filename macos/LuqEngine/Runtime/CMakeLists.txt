@@ -3,14 +3,20 @@ project(LinoRuntime VERSION 1.0.0 LANGUAGES CXX)
 
 option(LUQ_BUILD_TESTS "Build runtime tests" ON)
 
+include(FetchContent)
+FetchContent_Declare(miniaudio URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.21.tar.gz)
+FetchContent_MakeAvailable(miniaudio)
+
 add_library(luq_runtime STATIC
     src/Runtime.cpp
     src/Cloth.cpp
     src/Animation.cpp
     src/Physics.cpp
+    src/Audio.cpp
     src/Backend.cpp
 )
-target_include_directories(luq_runtime PUBLIC include)
+target_include_directories(luq_runtime PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR})
+target_link_libraries(luq_runtime PRIVATE miniaudio)
 target_compile_features(luq_runtime PUBLIC cxx_std_20)
 set_target_properties(luq_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
