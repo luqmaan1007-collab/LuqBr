@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct SceneObject {
@@ -35,7 +36,10 @@ static Model MakeModel(const std::string& type) {
     else if (type=="Cone") mesh=GenMeshCone(0.55f,1.0f,32);
     else if (type=="Torus") mesh=GenMeshTorus(0.5f,0.16f,32,16);
     else if (type=="Plane") mesh=GenMeshPlane(2.0f,2.0f,16,16);
-    else if (type=="Capsule") mesh=GenMeshHemiSphere(0.5f,16,16);
+    else if (type=="Capsule") {
+        mesh=GenMeshSphere(0.5f,32,24);
+        for (int i=0;i<mesh.vertexCount;i++) mesh.vertices[i*3+1]+=(mesh.vertices[i*3+1]>=0?0.5f:-0.5f);
+    }
     else mesh=GenMeshCube(1.0f,1.0f,1.0f);
     Model model=LoadModelFromMesh(mesh);
     if (model.materialCount>0) {
@@ -255,7 +259,7 @@ int main(int argc,char** argv) {
             SceneObject copy=objects[selected];
             copy.name+=" Copy";
             copy.position.x+=0.7f;
-            copy.model=copy.type=="Imported"&&!copy.assetPath.empty()?LoadModel((project/copy.assetPath).string().c_str()):MakeModel(copy.type);
+            copy.model=!copy.assetPath.empty()?LoadModel((project/copy.assetPath).string().c_str()):MakeModel(copy.type);
             objects.push_back(copy);
             selected=(int)objects.size()-1;
         }
