@@ -153,6 +153,75 @@ static Vector3 VertexWorld(const SceneObject& object,int index) {
     return {object.position.x+x*c+z*s,object.position.y+y,object.position.z-x*s+z*c};
 }
 
+
+static Vector3 MeshVertex(const Mesh& mesh,int index) { return {mesh.vertices[index*3],mesh.vertices[index*3+1],mesh.vertices[index*3+2]}; }
+static void AppendTriangle(std::vector<Vector3>& vertices,Vector3 a,Vector3 b,Vector3 c) { vertices.push_back(a); vertices.push_back(b); vertices.push_back(c); }
+static void ReplaceMesh(SceneObject& object,const std::vector<Vector3>& vertices) {
+    if (vertices.empty()) return;
+    Mesh mesh{};
+    mesh.vertexCount=(int)vertices.size(); mesh.triangleCount=mesh.vertexCount/3;
+    mesh.vertices=(float*)MemAlloc((unsigned int)(mesh.vertexCount*3*sizeof(float)));
+    mesh.normals=(float*)MemAlloc((unsigned int)(mesh.vertexCount*3*sizeof(float)));
+    mesh.texcoords=(float*)MemAlloc((unsigned int)(mesh.vertexCount*2*sizeof(float)));
+    for (int i=0;i<mesh.vertexCount;i++) {
+        mesh.vertices[i*3]=vertices[i].x; mesh.vertices[i*3+1]=vertices[i].y; mesh.vertices[i*3+2]=vertices[i].z;
+        mesh.texcoords[i*2]=0; mesh.texcoords[i*2+1]=0;
+    }
+    for (int i=0;i<mesh.vertexCount;i+=3) {
+        Vector3 n=Vector3Normalize(Vector3CrossProduct(Vector3Subtract(vertices[i+1],vertices[i]),Vector3Subtract(vertices[i+2],vertices[i])));
+        for (int j=0;j<3;j++) { mesh.normals[(i+j)*3]=n.x; mesh.normals[(i+j)*3+1]=n.y; mesh.normals[(i+j)*3+2]=n.z; }
+    }
+    UploadMesh(&mesh,true);
+    Model replacement=LoadModelFromMesh(mesh);
+    if (replacement.materialCount>0) replacement.materials[0].maps[MATERIAL_MAP_DIFFUSE].color=WHITE;
+    UnloadModel(object.model); object.model=replacement; object.meshDirty=true;
+}
+static int MeshTriangleIndex(const Mesh& mesh,int triangle,int corner) { int i=triangle*3+corner; return mesh.indices?(int)mesh.indices[i]:i; }
+static bool ExtrudeFace(SceneObject& object,int face,float distance) {
+    if (object.model.meshCount==0) return false;
+    const Mesh& mesh=object.model.meshes[0];
+    if (face<0||face>=mesh.triangleCount||!mesh.vertices) return false;
+    std::vector<Vector3> out; out.reserve((mesh.triangleCount+7)*3);
+    Vector3 a=MeshVertex(mesh,MeshTriangleIndex(mesh,face,0)),b=MeshVertex(mesh,MeshTriangleIndex(mesh,face,1)),c=MeshVertex(mesh,MeshTriangleIndex(mesh,face,2));
+    Vector3 n=Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b,a),Vector3Subtract(c,a))),offset=Vector3Scale(n,distance);
+    for (int t=0;t<mesh.triangleCount;t++) if(t!=face) AppendTriangle(out,MeshVertex(mesh,MeshTriangleIndex(mesh,t,0)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,1)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,2)));
+    Vector3 A=Vector3Add(a,offset),B=Vector3Add(b,offset),C=Vector3Add(c,offset);
+    AppendTriangle(out,A,B,C);
+    AppendTriangle(out,a,b,B); AppendTriangle(out,a,B,A);
+    AppendTriangle(out,b,c,C); AppendTriangle(out,b,C,B);
+    AppendTriangle(out,c,a,A); AppendTriangle(out,c,A,C);
+    ReplaceMesh(object,out); return true;
+}
+static bool InsetFace(SceneObject& object,int face,float factor) {
+    if (object.model.meshCount==0) return false;
+    const Mesh& mesh=object.model.meshes[0];
+    if (face<0||face>=mesh.triangleCount||!mesh.vertices) return false;
+    std::vector<Vector3> out; out.reserve((mesh.triangleCount+6)*3);
+    Vector3 a=MeshVertex(mesh,MeshTriangleIndex(mesh,face,0)),b=MeshVertex(mesh,MeshTriangleIndex(mesh,face,1)),c=MeshVertex(mesh,MeshTriangleIndex(mesh,face,2));
+    Vector3 center=Vector3Scale(Vector3Add(Vector3Add(a,b),c),1.0f/3.0f);
+    Vector3 A=Vector3Add(center,Vector3Scale(Vector3Subtract(a,center),factor));
+    Vector3 B=Vector3Add(center,Vector3Scale(Vector3Subtract(b,center),factor));
+    Vector3 C=Vector3Add(center,Vector3Scale(Vector3Subtract(c,center),factor));
+    for (int t=0;t<mesh.triangleCount;t++) if(t!=face) AppendTriangle(out,MeshVertex(mesh,MeshTriangleIndex(mesh,t,0)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,1)),MeshVertex(mesh,MeshTriangleIndex(mesh,t,2)));
+    AppendTriangle(out,A,B,C);
+    AppendTriangle(out,a,b,B); AppendTriangle(out,a,B,A);
+    AppendTriangle(out,b,c,C); AppendTriangle(out,b,C,B);
+    AppendTriangle(out,c,a,A); AppendTriangle(out,c,A,C);
+    ReplaceMesh(object,out); return true;
+}
+static bool SubdivideMesh(SceneObject& object) {
+    if (object.model.meshCount==0) return false;
+    const Mesh& mesh=object.model.meshes[0];
+    if (!mesh.vertices||mesh.triangleCount>200000) return false;
+    std::vector<Vector3> out; out.reserve((std::size_t)mesh.triangleCount*12);
+    for(int t=0;t<mesh.triangleCount;t++) {
+        Vector3 a=MeshVertex(mesh,MeshTriangleIndex(mesh,t,0)),b=MeshVertex(mesh,MeshTriangleIndex(mesh,t,1)),c=MeshVertex(mesh,MeshTriangleIndex(mesh,t,2));
+        Vector3 ab=Vector3Scale(Vector3Add(a,b),0.5f),bc=Vector3Scale(Vector3Add(b,c),0.5f),ca=Vector3Scale(Vector3Add(c,a),0.5f);
+        AppendTriangle(out,a,ab,ca); AppendTriangle(out,ab,b,bc); AppendTriangle(out,ca,bc,c); AppendTriangle(out,ab,bc,ca);
+    }
+    ReplaceMesh(object,out); return true;
+}
+
 static void RefreshMesh(SceneObject& object) {
     if (object.model.meshCount==0) return;
     Mesh& mesh=object.model.meshes[0];
@@ -207,6 +276,7 @@ int main(int argc,char** argv) {
     int axis=0;
     bool meshEdit=false;
     int selectedVertex=-1;
+    int selectedFace=-1;
     bool showGrid=true;
     bool showHelp=false;
     std::string status="Ready";
@@ -234,6 +304,15 @@ int main(int argc,char** argv) {
             SceneObject& object=objects[selected];
             Mesh& mesh=object.model.meshes[0];
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && mouse.x>236 && mouse.x<w-270 && mouse.y>80 && mouse.y<h-35) {
+                float closestFace=1000000.0f; selectedFace=-1;
+                Ray faceRay=GetMouseRay(mouse,camera);
+                for (int triangle=0;triangle<mesh.triangleCount;triangle++) {
+                    Vector3 a=VertexWorld(object,MeshTriangleIndex(mesh,triangle,0));
+                    Vector3 b=VertexWorld(object,MeshTriangleIndex(mesh,triangle,1));
+                    Vector3 c=VertexWorld(object,MeshTriangleIndex(mesh,triangle,2));
+                    RayCollision hit=GetRayCollisionTriangle(faceRay,a,b,c);
+                    if(hit.hit&&hit.distance<closestFace){closestFace=hit.distance;selectedFace=triangle;}
+                }
                 float closest=16.0f;
                 selectedVertex=-1;
                 for (int i=0;i<mesh.vertexCount;i++) {
@@ -249,6 +328,11 @@ int main(int argc,char** argv) {
                 if (IsKeyPressed(KEY_DOWN)||IsKeyPressed(KEY_LEFT)) { mesh.vertices[selectedVertex*3+axis]-=delta; changed=true; }
                 if (changed) RefreshMesh(object);
             }
+        }
+        if (meshEdit && selected>=0 && selected<(int)objects.size()) {
+            if (IsKeyPressed(KEY_E)) { status=ExtrudeFace(objects[selected],selectedFace,0.25f)?"Face extruded":"Select a face first"; selectedFace=-1; selectedVertex=-1; }
+            if (IsKeyPressed(KEY_I)) { status=InsetFace(objects[selected],selectedFace,0.72f)?"Face inset":"Select a face first"; selectedFace=-1; selectedVertex=-1; }
+            if (IsKeyPressed(KEY_U)) { status=SubdivideMesh(objects[selected])?"Mesh subdivided":"Subdivision unavailable"; selectedFace=-1; selectedVertex=-1; }
         }
         if (IsKeyPressed(KEY_DELETE) && selected>=0 && selected<(int)objects.size()) {
             UnloadModel(objects[selected].model);
@@ -371,7 +455,10 @@ int main(int argc,char** argv) {
             DrawText("D: duplicate   DEL: delete",w-252,382,10,GRAY);
             DrawText("F6: export selected OBJ",w-252,401,10,GRAY);
             DrawText("Drop OBJ / glTF / GLB / IQM",w-252,420,10,GRAY);
-            DrawText("TAB: mesh vertex edit",w-252,439,10,GRAY);
+            DrawText("TAB: mesh edit mode",w-252,439,10,GRAY);
+            DrawText("E: extrude   I: inset",w-252,458,10,GRAY);
+            DrawText("U: subdivide",w-252,477,10,GRAY);
+            DrawText(TextFormat("Selected face: %d",selectedFace),w-252,496,10,selectedFace>=0?YELLOW:GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
@@ -398,7 +485,7 @@ int main(int argc,char** argv) {
         DrawText("VIEWPORT   |   RIGHT MOUSE: ORBIT   |   WHEEL: ZOOM",viewportX+12,58,10,LIGHTGRAY);
         DrawRectangle(236,h-28,w-506,28,{25,31,43,255});
         DrawText(status.c_str(),250,h-20,10,GREEN);
-        DrawText(meshEdit?"VERTEX EDIT  (TAB)":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-390,h-20,10,SKYBLUE);
+        DrawText(meshEdit?"MESH EDIT  E EXTRUDE  I INSET  U SUBDIVIDE":mode==0?"MOVE  (G)":mode==1?"ROTATE  (R)":"SCALE  (S)",w-490,h-20,10,SKYBLUE);
         if (showHelp) {
             DrawRectangle(w/2-270,h/2-170,540,340,{16,20,29,245});
             DrawText("LINO STUDIO SHORTCUTS",w/2-240,h/2-140,20,RAYWHITE);
@@ -407,9 +494,10 @@ int main(int argc,char** argv) {
             DrawText("Shift: fine movement      D duplicate      Delete remove",w/2-240,h/2-34,13,LIGHTGRAY);
             DrawText("C material color          F5 save scene    F6 export OBJ",w/2-240,h/2-4,13,LIGHTGRAY);
             DrawText("Right mouse orbit          F1 close help",w/2-240,h/2+26,13,LIGHTGRAY);
-            DrawText("TAB vertex mode: click a vertex, choose X/Y/Z, then use arrows to move it.",w/2-240,h/2+56,12,LIGHTGRAY);
-            DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+56,12,LIGHTGRAY);
-            DrawText("Save creates Scenes/Main.luqscene in the project folder.",w/2-240,h/2+76,12,SKYBLUE);
+            DrawText("TAB mesh mode: click vertices to move; click faces to select.",w/2-240,h/2+56,12,LIGHTGRAY);
+            DrawText("E extrude face   I inset face   U subdivide selected mesh.",w/2-240,h/2+76,12,LIGHTGRAY);
+            DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+96,12,LIGHTGRAY);
+            DrawText("Save creates Scenes/Main.luqscene in the project folder.",w/2-240,h/2+116,12,SKYBLUE);
         }
         EndDrawing();
     }
