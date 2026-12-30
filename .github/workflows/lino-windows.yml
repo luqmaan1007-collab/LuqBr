@@ -13,6 +13,7 @@ on:
     paths:
       - "macos/LuqEngine/Runtime/**"
       - "macos/LuqEngine/Studio/**"
+      - "macos/LuqEngine/Packaging/Windows/**"
       - ".github/workflows/lino-windows.yml"
   workflow_dispatch:
 
