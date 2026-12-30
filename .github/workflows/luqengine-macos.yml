@@ -58,7 +58,7 @@ jobs:
       - name: Verify MCP initialization and tools
         working-directory: macos/LuqEngine
         run: |
-          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
           grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
           grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
