@@ -5,7 +5,10 @@ cd "$ROOT"
 swift build -c release
 APP="$ROOT/dist/Lino.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine/bin" "$APP/Contents/Resources/Engine/scripts" "$APP/Contents/Resources/Engine/Integrations"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Engine/bin" "$APP/Contents/Resources/Engine/scripts" "$APP/Contents/Resources/Engine/Integrations" "$ROOT/dist/Lino.iconset"
+swift scripts/make-icon.swift Resources/LinoIcon.svg "$ROOT/dist/Lino.iconset"
+iconutil -c icns "$ROOT/dist/Lino.iconset" -o "$APP/Contents/Resources/Lino.icns"
+rm -rf "$ROOT/dist/Lino.iconset"
 cp ".build/release/Lino" "$APP/Contents/MacOS/Lino"
 cp ".build/release/luqengine-mcp" "$APP/Contents/Resources/Engine/bin/luqengine-mcp"
 cp scripts/export.sh scripts/build-macos.sh "$APP/Contents/Resources/Engine/scripts/"
@@ -22,6 +25,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.luqbr.lino</string>
 <key>CFBundleExecutable</key><string>Lino</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Lino</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key>
