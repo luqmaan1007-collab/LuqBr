@@ -709,7 +709,10 @@ final class EditorModel: ObservableObject {
         do {
             var folder = selected
             if selected.pathExtension.lowercased() == "zip" {
-                let destination = fm.temporaryDirectory.appendingPathComponent("LinoImport-" + UUID().uuidString, isDirectory: true)
+                let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("Lino/Imported", isDirectory: true)
+                try fm.createDirectory(at: support, withIntermediateDirectories: true)
+                let destination = support.appendingPathComponent(URL(fileURLWithPath: selected.deletingPathExtension().lastPathComponent).lastPathComponent + "-" + UUID().uuidString, isDirectory: true)
                 try fm.createDirectory(at: destination, withIntermediateDirectories: true)
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -718,11 +721,15 @@ final class EditorModel: ObservableObject {
                 process.waitUntilExit()
                 guard process.terminationStatus == 0 else { throw NSError(domain: "Lino", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not extract the project ZIP."]) }
                 guard let resolved = locateProjectRoot(in: destination) else {
-                    throw NSError(domain: "Lino", code: 5, userInfo: [NSLocalizedDescriptionKey: "The ZIP was extracted, but no usable project.lino manifest was found. Lino searched the archive root and nested folders."])
+                    throw NSError(domain: "Lino", code: 5, userInfo: [NSLocalizedDescriptionKey: "The ZIP was extracted, but Lino could not find a readable project.lino JSON manifest. The extracted files were kept at " + destination.path])
                 }
                 folder = resolved
+            } else if selected.lastPathComponent == "project.lino" {
+                folder = selected.deletingLastPathComponent()
             } else if let resolved = locateProjectRoot(in: selected) {
                 folder = resolved
+            } else {
+                throw NSError(domain: "Lino", code: 6, userInfo: [NSLocalizedDescriptionKey: "This folder has no readable project.lino manifest. Select the folder that contains project.lino, or a ZIP containing one."])
             }
             try openProjectFolder(folder)
             return true
@@ -747,29 +754,41 @@ final class EditorModel: ObservableObject {
     }
 
     func locateProjectRoot(in selected: URL) -> URL? {
-        let direct = selected.appendingPathComponent("project.lino")
-        if isValidProjectManifest(at: direct) { return selected.standardizedFileURL }
-        guard let enumerator = fm.enumerator(at: selected, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
-        var matches: [URL] = []
+        let root = selected.standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+        let direct = root.appendingPathComponent("project.lino")
+        if isValidProjectManifest(at: direct) { return root }
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return nil }
+        var matches: [(url: URL, depth: Int)] = []
         while let item = enumerator.nextObject() as? URL {
             if item.lastPathComponent == "project.lino", isValidProjectManifest(at: item) {
-                matches.append(item.deletingLastPathComponent().standardizedFileURL)
-                if matches.count > 1 { return nil }
+                let projectRoot = item.deletingLastPathComponent().standardizedFileURL
+                let depth = projectRoot.pathComponents.count - root.pathComponents.count
+                matches.append((projectRoot, depth))
             }
         }
-        return matches.first
+        return matches.sorted { $0.depth < $1.depth }.first?.url
     }
 
     func isValidProjectManifest(at url: URL) -> Bool {
         guard let data = try? Data(contentsOf: url),
-              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              (manifest["format"] as? String) == "lino-project",
-              let version = manifest["version"] as? NSNumber,
-              version.intValue == 1 else { return false }
+              let manifest = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any] else { return false }
+        if let format = manifest["format"] as? String, !["lino-project", "lino"].contains(format) { return false }
+        if let version = manifest["version"] {
+            let parsed: Int?
+            if let number = version as? NSNumber { parsed = number.intValue }
+            else if let string = version as? String { parsed = Int(string) }
+            else { parsed = nil }
+            guard parsed == 1 else { return false }
+        }
         if let package = manifest["package"] as? [String: Any],
            let identifier = package["identifier"] as? String,
            identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-        return true
+        let hasLinoMarker = manifest["format"] as? String == "lino-project"
+            || manifest["engine"] as? String == "Lino"
+            || manifest["package"] is [String: Any]
+        return hasLinoMarker
     }
 
     func openProjectFolder(_ folder: URL) throws {
