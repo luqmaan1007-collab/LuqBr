@@ -191,3 +191,157 @@ jobs:
           path: dist/Lino-Claude-Plugin.zip
           if-no-files-found: error
           retention-days: 30
+
+  package-project-zips:
+    name: Create Lino project and ChatGPT ZIP packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create starter project ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/LinoStarterProject"
+          mkdir -p "$ROOT/Scenes" "$ROOT/Scripts" "$ROOT/Assets"
+          cat > "$ROOT/project.lino" <<'JSON'
+          {
+            "format": "lino-project",
+            "version": 1,
+            "name": "LinoStarterProject",
+            "engine": "Lino",
+            "package": {
+              "identifier": "com.example.linostarterproject",
+              "version": "1.0.0",
+              "entryScene": "Scenes/Main.luqscene"
+            },
+            "rendering": {
+              "pipeline": "pbr",
+              "toneMapping": "aces",
+              "shadows": true
+            },
+            "gameplay": {
+              "entryScene": "Scenes/Main.luqscene",
+              "fixedUpdateHz": 60
+            }
+          }
+          JSON
+          cat > "$ROOT/Scenes/Main.luqscene" <<'JSON'
+          {
+            "format": "luqscene",
+            "version": 1,
+            "name": "Main",
+            "objects": [
+              {"id":"camera-main","name":"Main Camera","type":"camera","position":[0,3.2,8]},
+              {"id":"sun","name":"Sun","type":"directional_light","intensity":4.0,"shadows":true},
+              {"id":"ground","name":"Ground","type":"mesh","mesh":"builtin:plane","position":[0,0,0]},
+              {"id":"player","name":"Player","type":"character","controller":"Scripts/PlayerController.cpp","position":[0,1,0]},
+              {"id":"objective","name":"First Objective","type":"trigger","position":[0,0.5,-5]}
+            ]
+          }
+          JSON
+          cat > "$ROOT/Scripts/PlayerController.cpp" <<'CPP'
+          #include <algorithm>
+          namespace game {
+          struct PlayerInput { float moveX=0.0f; float moveY=0.0f; bool jumpPressed=false; };
+          struct PlayerState { float x=0.0f; float y=0.0f; float z=0.0f; float verticalVelocity=0.0f; bool grounded=true; };
+          void updatePlayer(PlayerState& player,const PlayerInput& input,float deltaTime) {
+              const float speed=4.5f;
+              player.x+=input.moveX*speed*deltaTime;
+              player.z+=input.moveY*speed*deltaTime;
+              if(input.jumpPressed&&player.grounded){player.verticalVelocity=5.0f;player.grounded=false;}
+              player.verticalVelocity-=9.81f*deltaTime;
+              player.y+=player.verticalVelocity*deltaTime;
+              if(player.y<0.0f){player.y=0.0f;player.verticalVelocity=0.0f;player.grounded=true;}
+          }
+          }
+          CPP
+          cat > "$ROOT/Scripts/LinoGame.cpp" <<'CPP'
+          #include <iostream>
+          int main() { std::cout << "Lino starter project\\n"; return 0; }
+          CPP
+          cat > "$ROOT/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.24)
+          project(LinoStarterProject LANGUAGES CXX)
+          add_library(GameLogic STATIC Scripts/PlayerController.cpp)
+          target_compile_features(GameLogic PUBLIC cxx_std_20)
+          add_executable(Game Scripts/LinoGame.cpp)
+          target_link_libraries(Game PRIVATE GameLogic)
+          target_compile_features(Game PRIVATE cxx_std_20)
+          CMAKE
+          cat > "$ROOT/README.md" <<'MD'
+          # Lino Starter Project
+
+          This ZIP contains the Lino project manifest at its root, a starter scene, and C++20 sample source. Import it using Lino's Open / Import ZIP action.
+
+          The editor preview can display the starter scene and provides editor-level movement and camera controls. The sample C++ controller is starter code; the current SceneKit preview does not execute arbitrary C++ gameplay code.
+
+          Build the sample with CMake from this folder. See the repository file macos/LuqEngine/PROJECT_FORMAT.md for the full project format guide.
+          MD
+          printf '# Asset licences\\n\\nNo third-party art or audio is included in this starter.\\n' > "$ROOT/ASSET_LICENSES.md"
+          mkdir -p dist
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-Starter-Project.zip" LinoStarterProject)
+      - name: Create ChatGPT MCP ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/Lino-ChatGPT-MCP"
+          mkdir -p "$ROOT"
+          cp macos/LuqEngine/Integrations/CHATGPT.md "$ROOT/README.md"
+          cp macos/LuqEngine/PROJECT_FORMAT.md "$ROOT/PROJECT_FORMAT.md"
+          cat > "$ROOT/mcp-config.template.json" <<'JSON'
+          {
+            "mcpServers": {
+              "lino": {
+                "command": "/absolute/path/to/LuqBr/macos/LuqEngine/.build/release/luqengine-mcp",
+                "args": [],
+                "env": {
+                  "LUQENGINE_WORKSPACE": "/absolute/path/to/YourLinoProject"
+                }
+              }
+            }
+          }
+          JSON
+          cat > "$ROOT/install.sh" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          if [ "$#" -ne 2 ]; then
+            echo "Usage: ./install.sh /absolute/path/to/LuqBr /absolute/path/to/LinoProject"
+            exit 2
+          fi
+          REPO="$(cd "$1" && pwd)"
+          PROJECT="$(cd "$2" && pwd)"
+          ENGINE="$REPO/macos/LuqEngine"
+          test -f "$ENGINE/Package.swift" || { echo "LuqEngine Package.swift not found"; exit 1; }
+          test -f "$PROJECT/project.lino" || { echo "Project must contain project.lino"; exit 1; }
+          cd "$ENGINE"
+          swift build -c release --product luqengine-mcp
+          echo "MCP server: $ENGINE/.build/release/luqengine-mcp"
+          echo "Set LUQENGINE_WORKSPACE to: $PROJECT"
+          echo "Replace the two placeholder paths in mcp-config.template.json."
+          SH
+          chmod +x "$ROOT/install.sh"
+          cat > "$ROOT/NOTICE.md" <<'MD'
+          This is a local MCP configuration bundle for Lino, not an official OpenAI Marketplace plugin. Local MCP support depends on the ChatGPT client, plan and workspace policy. MCP access is limited to the configured project workspace and the server's allowlisted tools; it does not provide unrestricted control of macOS or the Lino GUI.
+          MD
+          mkdir -p dist
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-ChatGPT-MCP.zip" Lino-ChatGPT-MCP)
+      - name: Verify ZIP contents
+        run: |
+          unzip -t dist/Lino-Starter-Project.zip
+          unzip -t dist/Lino-ChatGPT-MCP.zip
+          unzip -l dist/Lino-Starter-Project.zip
+          unzip -l dist/Lino-ChatGPT-MCP.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Starter-Project-ZIP
+          path: dist/Lino-Starter-Project.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-ChatGPT-MCP-ZIP
+          path: dist/Lino-ChatGPT-MCP.zip
+          if-no-files-found: error
+          retention-days: 30
+
