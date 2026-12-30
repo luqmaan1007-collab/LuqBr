@@ -97,6 +97,7 @@ int main(int argc,char** argv) {
     if (!std::filesystem::exists(project/"project.lino")) { std::ofstream manifest(project/"project.lino"); manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.linoscene\"\n}\n"; }
     AddObject(objects,"Cube");
     AddObject(objects,"Plane");
+    LoadScene(project,objects);
     int selected=0;
     int mode=0;
     int axis=0;
@@ -160,6 +161,36 @@ int main(int argc,char** argv) {
         }
         if (IsKeyPressed(KEY_F5)) { SaveScene(project,objects); status="Scene saved"; }
         if (IsKeyPressed(KEY_F1)) showHelp=!showHelp;
+        if (IsFileDropped()) {
+            FilePathList dropped=LoadDroppedFiles();
+            for (unsigned int i=0;i<dropped.count;i++) {
+                std::filesystem::path asset=dropped.paths[i];
+                std::string ext=asset.extension().string();
+                std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){ return (char)std::tolower(c); });
+                if (ext==".obj"||ext==".gltf"||ext==".glb"||ext==".iqm") {
+                    std::filesystem::create_directories(project/"Assets"/"Models");
+                    std::filesystem::path destination=project/"Assets"/"Models"/asset.filename();
+                    std::error_code ec;
+                    std::filesystem::copy_file(asset,destination,std::filesystem::copy_options::overwrite_existing,ec);
+                    if (!ec) {
+                        SceneObject imported;
+                        imported.name=asset.stem().string();
+                        imported.type="Imported";
+                        imported.model=LoadModel(destination.string().c_str());
+                        if (imported.model.meshCount>0) {
+                            imported.position={0,0.5f,0};
+                            objects.push_back(imported);
+                            selected=(int)objects.size()-1;
+                            status="Imported "+asset.filename().string();
+                        } else {
+                            UnloadModel(imported.model);
+                            status="Model import failed";
+                        }
+                    } else status="Could not copy imported asset";
+                }
+            }
+            UnloadDroppedFiles(dropped);
+        }
         if (IsKeyPressed(KEY_F6) && selected>=0 && selected<(int)objects.size()) {
             std::filesystem::create_directories(project/"Assets"/"Models");
             std::string file=(project/"Assets"/"Models"/(objects[selected].name+".obj")).string();
@@ -207,6 +238,7 @@ int main(int argc,char** argv) {
             DrawText("C: random material color",w-252,353,10,GRAY);
             DrawText("D: duplicate   DEL: delete",w-252,382,10,GRAY);
             DrawText("F6: export selected OBJ",w-252,401,10,GRAY);
+            DrawText("Drop OBJ / GLTF / GLB / IQM",w-252,420,10,GRAY);
         }
         int viewportX=236,viewportW=w-506;
         BeginMode3D(camera);
@@ -236,6 +268,7 @@ int main(int argc,char** argv) {
             DrawText("Shift: fine movement      D duplicate      Delete remove",w/2-240,h/2-34,13,LIGHTGRAY);
             DrawText("C material color          F5 save scene    F6 export OBJ",w/2-240,h/2-4,13,LIGHTGRAY);
             DrawText("Right mouse orbit          F1 close help",w/2-240,h/2+26,13,LIGHTGRAY);
+            DrawText("Drop OBJ, glTF, GLB or IQM files into the viewport to import.",w/2-240,h/2+56,12,LIGHTGRAY);
             DrawText("Save creates Scenes/Main.linoscene in the project folder.",w/2-240,h/2+76,12,SKYBLUE);
         }
         EndDrawing();
