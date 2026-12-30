@@ -44,3 +44,8 @@ Use Build or Export in the editor; tasks run in the background and report compil
 The exporters are platform project adapters, not a finished single-project cross-platform runtime. The shared runtime still needs complete platform window/input/audio, production rendering backends, scene loading/execution, glTF/GLB import, physics/gameplay systems and platform application shells before one Lino game can be exported unchanged to every platform.
 
 Lino is an early-stage engine foundation, not a finished AAA engine. A commercial-quality AAA engine requires substantially more implementation, profiling, content tools, testing and platform certification.
+
+
+## Cross-platform editor
+
+The `Studio/` target is a native C++ desktop editor built with raylib. It provides a real-time 3D viewport, hierarchy, primitive mesh creation, transforms, material color editing, scene save/load and OBJ export. GitHub Actions builds Windows, macOS and Linux editor binaries independently of the SwiftUI macOS editor. The Windows artifact is `LinoStudio.exe`, a desktop editor rather than the command-line runtime executable.
