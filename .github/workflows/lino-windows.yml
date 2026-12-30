@@ -1,0 +1,61 @@
+name: Lino Windows EXE
+
+on:
+  push:
+    branches:
+      - feat/luqengine-macos-mcp
+    paths:
+      - "macos/LuqEngine/Runtime/**"
+      - "macos/LuqEngine/Studio/**"
+      - ".github/workflows/lino-windows.yml"
+  pull_request:
+    paths:
+      - "macos/LuqEngine/Runtime/**"
+      - "macos/LuqEngine/Studio/**"
+      - ".github/workflows/lino-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lino-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: Build and test Lino Windows x64 EXEs
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure runtime with MSVC x64
+        run: cmake -S macos/LuqEngine/Runtime -B build/runtime -A x64 -DLUQ_BUILD_TESTS=ON
+      - name: Build runtime and tests
+        run: cmake --build build/runtime --config Release --parallel
+      - name: Run runtime tests
+        run: ctest --test-dir build/runtime -C Release --output-on-failure
+      - name: Configure Lino Studio
+        run: cmake -S macos/LuqEngine/Studio -B build/studio -A x64 -DCMAKE_BUILD_TYPE=Release
+      - name: Build Lino Studio
+        run: cmake --build build/studio --config Release --parallel
+      - name: Stage Windows executables
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $runtime = Get-ChildItem -Path build/runtime -Filter Lino.exe -File -Recurse | Select-Object -First 1
+          $studio = Get-ChildItem -Path build/studio -Filter LinoStudio.exe -File -Recurse | Select-Object -First 1
+          if (-not $runtime) { throw "CMake completed but Lino.exe was not produced." }
+          if (-not $studio) { throw "CMake completed but LinoStudio.exe was not produced." }
+          Copy-Item $runtime.FullName dist/Lino.exe
+          Copy-Item $studio.FullName dist/LinoStudio.exe
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Windows-x64-EXE
+          path: |
+            dist/Lino.exe
+            dist/LinoStudio.exe
+          if-no-files-found: error
+          retention-days: 30
