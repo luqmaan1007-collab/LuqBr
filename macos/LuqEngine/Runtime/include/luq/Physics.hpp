@@ -4,14 +4,16 @@
 #include <vector>
 
 namespace luq {
-enum class ColliderType : std::uint8_t { Sphere, Plane };
+enum class ColliderType : std::uint8_t { Sphere, Plane, Box };
 struct Collider {
     ColliderType type{ColliderType::Sphere};
     float radius{0.5f};
+    Vec3 halfExtents{0.5f,0.5f,0.5f};
     Vec3 normal{0,1,0};
     float offset{};
     static Collider sphere(float radius);
     static Collider plane(Vec3 normal,float offset=0.0f);
+    static Collider box(Vec3 halfExtents);
 };
 struct RigidBody {
     std::uint32_t id{};
@@ -41,5 +43,7 @@ private:
     std::uint32_t nextId_{1};
     void solvePlane(RigidBody& body,const Collider& plane);
     void solveSpherePair(RigidBody& a,RigidBody& b);
+    void solveSphereBox(RigidBody& sphere,RigidBody& box);
+    void solveBoxPair(RigidBody& a,RigidBody& b);
 };
 }

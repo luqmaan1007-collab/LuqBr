@@ -44,6 +44,11 @@ int main(){
  luq::RigidBody second;second.transform.position={0.8f,0.5f,0};second.collider=luq::Collider::sphere(0.5f);auto secondId=physics.addBody(second);
  physics.step(1.0f/60.0f);assert(physics.body(secondId)->transform.position.x>0.8f);
  assert(physics.removeBody(secondId));assert(physics.body(secondId)==nullptr);
+ luq::PhysicsWorld boxes({0,0,0});luq::RigidBody wall;wall.collider=luq::Collider::box({1,1,1});wall.isStatic=true;boxes.addBody(wall);
+ luq::RigidBody sphere;sphere.transform.position={1.2f,0,0};sphere.collider=luq::Collider::sphere(0.5f);auto sphereId=boxes.addBody(sphere);boxes.step(1.0f/60.0f);
+ assert(boxes.body(sphereId)->transform.position.x>1.49f);
+ luq::RigidBody fallingBox;fallingBox.transform.position={0,2,0};fallingBox.collider=luq::Collider::box({0.5f,0.5f,0.5f});auto fallingId=boxes.addBody(fallingBox);
+ for(int i=0;i<120;i++)boxes.step(1.0f/60.0f);assert(boxes.body(fallingId)->transform.position.y>=0.49f);
  luq::AudioEngine audio;
  assert(!audio.initialized());
  assert(!audio.stop({1}));

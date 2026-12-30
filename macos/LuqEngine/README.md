@@ -53,4 +53,4 @@ The `Studio/` target is a native C++ desktop editor built with raylib. It provid
 
 ## Physics runtime
 
-The shared C++ runtime now includes a deterministic CPU rigid-body foundation with gravity, accumulated forces, sphere colliders, static planes, restitution, friction, sphere-to-sphere contacts and configurable solver substeps. Runtime tests cover resting contact, sphere separation, body lookup and removal. This is a starter physics layer, not a replacement for a mature production physics engine.
+The shared C++ runtime now includes a deterministic CPU rigid-body foundation with gravity, accumulated forces, sphere and axis-aligned box colliders, static planes, sphere/box and box/box contacts, restitution, friction, sphere-to-sphere contacts and configurable solver substeps. Runtime tests cover resting contact, sphere separation, body lookup and removal. This is a starter physics layer, not a replacement for a mature production physics engine.
