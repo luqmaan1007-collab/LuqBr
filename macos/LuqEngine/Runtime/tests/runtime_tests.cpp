@@ -2,6 +2,7 @@
 #include "luq/Animation.hpp"
 #include "luq/Backend.hpp"
 #include "luq/Physics.hpp"
+#include "luq/Audio.hpp"
 #include <cassert>
 #include <cmath>
 int main(){
@@ -43,5 +44,13 @@ int main(){
  luq::RigidBody second;second.transform.position={0.8f,0.5f,0};second.collider=luq::Collider::sphere(0.5f);auto secondId=physics.addBody(second);
  physics.step(1.0f/60.0f);assert(physics.body(secondId)->transform.position.x>0.8f);
  assert(physics.removeBody(secondId));assert(physics.body(secondId)==nullptr);
+ luq::AudioEngine audio;
+ assert(!audio.initialized());
+ assert(!audio.stop({1}));
+ assert(!audio.pause({1}));
+ assert(!audio.resume({1}));
+ assert(!audio.setVolume({1},0.5f));
+ assert(!audio.setPosition({1},{0,0,0}));
+ assert(!audio.play("missing.wav"));
  return 0;
 }

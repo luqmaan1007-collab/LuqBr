@@ -16,7 +16,6 @@ add_library(luq_runtime STATIC
     src/Backend.cpp
 )
 target_include_directories(luq_runtime PUBLIC include PRIVATE ${miniaudio_SOURCE_DIR})
-target_link_libraries(luq_runtime PRIVATE miniaudio)
 target_compile_features(luq_runtime PUBLIC cxx_std_20)
 set_target_properties(luq_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
