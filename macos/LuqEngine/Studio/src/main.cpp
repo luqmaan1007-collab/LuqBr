@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+struct TransformKey { float time{}; Vector3 position{}; Vector3 rotation{}; Vector3 scale{1,1,1}; };
+
 struct SceneObject {
     nlohmann::json metadata=nlohmann::json::object();
     std::string id;
@@ -28,6 +30,7 @@ struct SceneObject {
     float metallic{0.15f};
     float roughness{0.55f};
     bool meshDirty{false};
+    std::vector<TransformKey> animationKeys;
 };
 
 static Model MakeModel(const std::string& type) {
