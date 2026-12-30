@@ -19,7 +19,21 @@ case "$TARGET" in
       APP="$ROOT/dist/Lino.app"
     fi
     command -v hdiutil >/dev/null || { echo "DMG export requires macOS." >&2; exit 2; }
-    hdiutil create -volname "Lino" -srcfolder "$APP" -ov -format UDZO "$OUT/Lino.dmg"
+    STUDIO="$ROOT/dist/LinoStudio.app"
+    if [[ ! -d "$STUDIO" ]]; then
+      cmake -S "$ROOT/Studio" -B "$ROOT/.studio-build" -DCMAKE_BUILD_TYPE=Release
+      cmake --build "$ROOT/.studio-build" --config Release --parallel
+      mkdir -p "$STUDIO/Contents/MacOS"
+      cp "$ROOT/.studio-build/LinoStudio" "$STUDIO/Contents/MacOS/LinoStudio"
+      chmod +x "$STUDIO/Contents/MacOS/LinoStudio"
+    fi
+    PACKAGE="$OUT/Lino-DMG-Contents"
+    rm -rf "$PACKAGE"
+    mkdir -p "$PACKAGE"
+    cp -R "$APP" "$PACKAGE/Lino.app"
+    cp -R "$STUDIO" "$PACKAGE/Lino Studio.app"
+    hdiutil create -volname "Lino" -srcfolder "$PACKAGE" -ov -format UDZO "$OUT/Lino.dmg"
+    rm -rf "$PACKAGE"
     echo "Created $OUT/Lino.dmg"
     ;;
   apk)
