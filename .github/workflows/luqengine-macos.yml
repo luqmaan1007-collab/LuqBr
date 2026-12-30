@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   build:
+    name: macOS editor and DMG
     runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Show toolchain
@@ -30,18 +32,11 @@ jobs:
       - name: Build editor and MCP server
         working-directory: macos/LuqEngine
         run: swift build -c release
+      - name: Install Windows cross-compilation toolchain
+        run: brew install mingw-w64
       - name: Package macOS app and DMG
         working-directory: macos/LuqEngine
         run: ./scripts/build-macos.sh && ./scripts/export.sh dmg
-      - name: Smoke test MCP server
-        working-directory: macos/LuqEngine
-        run: |
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
-          grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
-          grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
-          grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
-          grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
-          grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: Lino-macOS-${{ runner.arch }}
@@ -50,6 +45,25 @@ jobs:
             macos/LuqEngine/dist/Lino.dmg
           if-no-files-found: error
           retention-days: 14
+
+  mcp-smoke:
+    name: MCP server build and protocol smoke test
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build MCP server
+        working-directory: macos/LuqEngine
+        run: swift build -c release --product luqengine-mcp
+      - name: Verify MCP initialization and tools
+        working-directory: macos/LuqEngine
+        run: |
+          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
+          grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
+          grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
+          grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
+          grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
 
   runtime-matrix:
     name: Shared runtime - ${{ matrix.name }}
@@ -97,7 +111,7 @@ jobs:
         run: cmake --build build/ios --config Release
 
   windows-engine:
-    name: Lino Windows x64 EXE
+    name: Lino Windows x64 runtime EXE
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
