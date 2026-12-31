@@ -171,6 +171,43 @@ func sceneObjectName(_ raw: String, _ fallback: String) -> String {
     return safe.isEmpty ? fallback : safe
 }
 
+func liveStudioCommand(_ action: String, _ arguments: [String: Any]) throws -> String {
+    let statusURL = try resolve(".lino-studio.json")
+    let statusData = try Data(contentsOf: statusURL)
+    guard let status = try JSONSerialization.jsonObject(with: statusData) as? [String: Any],
+          status["protocol"] as? String == "lino-live-editor",
+          (status["version"] as? Int) == 1 else {
+        throw NSError(domain:"LuqEngineMCP",code:70,userInfo:[NSLocalizedDescriptionKey:"No compatible live Lino Studio session is connected to this project. Open the project in Lino Studio first."])
+    }
+    let requestURL = try resolve(".lino-mcp-request.json",missing:true)
+    let responseURL = try resolve(".lino-mcp-response.json",missing:true)
+    guard !fm.fileExists(atPath:requestURL.path) else {
+        throw NSError(domain:"LuqEngineMCP",code:71,userInfo:[NSLocalizedDescriptionKey:"Another live editor request is still being processed. Retry shortly."])
+    }
+    let requestID = UUID().uuidString
+    var request = arguments
+    request["action"] = action
+    request["requestId"] = requestID
+    let bytes = try JSONSerialization.data(withJSONObject:request,options:[.sortedKeys])
+    try bytes.write(to:requestURL,options:.atomic)
+    let deadline = Date().addingTimeInterval(12)
+    while Date() < deadline {
+        if let data = try? Data(contentsOf:responseURL),
+           let response = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+           response["requestId"] as? String == requestID {
+            try? fm.removeItem(at:responseURL)
+            guard response["ok"] as? Bool == true else {
+                throw NSError(domain:"LuqEngineMCP",code:72,userInfo:[NSLocalizedDescriptionKey:response["error"] as? String ?? "Live editor command failed."])
+            }
+            let output = try JSONSerialization.data(withJSONObject:response,options:[.prettyPrinted,.sortedKeys])
+            return String(data:output,encoding:.utf8) ?? "{}"
+        }
+        Thread.sleep(forTimeInterval:0.05)
+    }
+    try? fm.removeItem(at:requestURL)
+    throw NSError(domain:"LuqEngineMCP",code:73,userInfo:[NSLocalizedDescriptionKey:"Lino Studio did not respond within 12 seconds. Confirm that the editor is open and retry."])
+}
+
 let tools:[[String:Any]]=[
 ["name":"inspect_project","description":"List files in the current game workspace or a subfolder.","inputSchema":["type":"object","properties":["path":["type":"string"]]]],
 ["name":"read_file","description":"Read a UTF-8 project file up to 2 MB.","inputSchema":["type":"object","properties":["path":["type":"string"]],"required":["path"]]],
@@ -178,6 +215,7 @@ let tools:[[String:Any]]=[
 ["name":"apply_patch","description":"Replace one exact text occurrence in a file; requires exactly one match.","inputSchema":["type":"object","properties":["path":["type":"string"],"oldText":["type":"string"],"newText":["type":"string"]],"required":["path","oldText","newText"]]],
 ["name":"create_scene","description":"Create a LuqEngine scene descriptor under Scenes/.","inputSchema":["type":"object","properties":["name":["type":"string"]],"required":["name"]]],
 ["name":"get_active_scene","description":"Read the main scene currently open in Lino Studio. The running C++ Studio reloads external scene-file changes automatically.","inputSchema":["type":"object","properties":[:]]],
+["name":"live_studio","description":"Operate the active Lino Studio editor process in memory. Actions: inspect, viewport, select, create, delete, transform, mesh_edit, animation. Requires Lino Studio to be open on this exact project.","inputSchema":["type":"object","properties":["action":["type":"string","enum":["inspect","viewport","select","create","delete","transform","mesh_edit","animation"]],"object_id":["type":"string"],"name":["type":"string"],"type":["type":"string","enum":["Cube","Sphere","Cylinder","Cone","Torus","Plane","Capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"operation":["type":"string","enum":["subdivide","extrude","inset","bevel","planar_uv","add_key","play","stop","seek"]],"face":["type":"integer"],"amount":["type":"number"],"depth":["type":"number"],"time":["type":"number"]],"required":["action"]]],
 ["name":"create_scene_object","description":"Create a real scene object in Scenes/Main.luqscene. A running Lino C++ Studio reloads the scene automatically.","inputSchema":["type":"object","properties":["name":["type":"string"],"type":["type":"string","enum":["mesh","camera","directional_light","point_light","character","trigger","rigid_body"]],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3]],"required":["name","type"]]],
 ["name":"update_scene_object","description":"Update position, rotation, scale or mesh of an object in the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]]]]],
 ["name":"delete_scene_object","description":"Delete an object from the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"]]]],
@@ -210,6 +248,10 @@ func handle(_ message:[String:Any]) {
                 let source=try String(contentsOf:resolve(path),encoding:.utf8), count=source.components(separatedBy:old).count-1
                 guard count==1 else{throw NSError(domain:"LuqEngineMCP",code:32,userInfo:[NSLocalizedDescriptionKey:"Expected exactly one match, found \(count). No changes made."])}
                 try writeFile(path,source.replacingOccurrences(of:old,with:new));result(id,toolText("Patched \(path)"))
+            case "live_studio":
+                let action=args["action"] as? String ?? ""
+                var liveArgs=args; liveArgs.removeValue(forKey:"action")
+                result(id,toolText(try liveStudioCommand(action,liveArgs)))
             case "get_active_scene":
                 let (_, activeScene) = try readMainScene()
                 let activeData = try JSONSerialization.data(withJSONObject: activeScene, options: [.prettyPrinted, .sortedKeys])
