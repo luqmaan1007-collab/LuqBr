@@ -59,8 +59,8 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             if let hit = hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first {
                 var node: SCNNode? = hit.node
                 while let current = node {
-                    if let name = current.userData?["linoObject"] as? String {
-                        onSelect?(name)
+                    if let marker = current.name, marker.hasPrefix("LinoObject::") {
+                        onSelect?(String(marker.dropFirst("LinoObject::".count)))
                         break
                     }
                     node = current.parent
@@ -144,7 +144,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             node.position = vector(object["position"], fallback: [0, 0, 0])
             node.eulerAngles = vector(object["rotation"], fallback: [0, 0, 0])
             node.scale = vector(object["scale"], fallback: [1, 1, 1])
-            node.userData = ["linoObject": name]
+            node.name = "LinoObject::\(name)"
             if type == "directional_light" || type == "point_light" {
                 let light = SCNLight()
                 light.type = type == "directional_light" ? .directional : .omni
@@ -173,7 +173,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         if player == nil {
             let fallbackPlayer = makeCharacter(name: "Player")
             fallbackPlayer.position = SCNVector3(0, 0.9, 0)
-            fallbackPlayer.userData = ["linoObject": "Player"]
+            fallbackPlayer.name = "LinoObject::Player"
             scene.rootNode.addChildNode(fallbackPlayer)
             player = fallbackPlayer
         }
@@ -228,7 +228,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             let arm = SCNNode(geometry: SCNCapsule(capRadius: 0.085, height: 0.58))
             arm.geometry?.materials = [shirt]
             arm.position = SCNVector3(side * 0.31, 0.98, 0)
-            arm.eulerAngles.z = side * -0.16
+            arm.eulerAngles.z = CGFloat(side * -0.16)
             root.addChildNode(arm)
             let leg = SCNNode(geometry: SCNCapsule(capRadius: 0.105, height: 0.62))
             leg.geometry?.materials = [pants]
@@ -300,7 +300,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         let elapsed = max(time - lastUpdate, 0)
         let dt = Float(min(elapsed, 1.0 / 20.0))
         lastUpdate = time
-        let speed: Float = 4.8 * dt
+        let speed: CGFloat = CGFloat(4.8 * dt)
         var move = SCNVector3Zero
         if heldKeys.contains(0) || heldKeys.contains(123) { move.x -= speed }
         if heldKeys.contains(2) || heldKeys.contains(124) { move.x += speed }
@@ -311,7 +311,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         if move.x != 0 || move.z != 0 {
             walkClock += elapsed
             player.eulerAngles.y = atan2(move.x, -move.z)
-            let swing = sin(Float(walkClock * 10)) * 0.42
+            let swing = CGFloat(sin(Float(walkClock * 10)) * 0.42)
             for (index, part) in characterParts.enumerated() {
                 part.0.eulerAngles.x = part.1.x + (index == 0 ? swing : -swing)
             }
@@ -319,7 +319,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             for part in characterParts { part.0.eulerAngles.x *= 0.82 }
         }
         verticalVelocity -= 12.5 * dt
-        player.position.y += verticalVelocity * dt
+        player.position.y += CGFloat(verticalVelocity * dt)
         if player.position.y < 0.9 {
             player.position.y = 0.9
             verticalVelocity = 0
