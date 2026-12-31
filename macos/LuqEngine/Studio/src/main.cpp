@@ -467,7 +467,90 @@ int main(int argc,char** argv) {
         }
         status="Imported "+source.filename().string()+" to Assets/Imported";
     };
+    const auto liveStatusPath=project/".lino-studio.json";
+    const auto liveRequestPath=project/".lino-mcp-request.json";
+    const auto liveResponsePath=project/".lino-mcp-response.json";
+    {
+        nlohmann::json live={{"protocol","lino-live-editor"},{"version",1},{"pid",
+#ifdef _WIN32
+        (int)GetCurrentProcessId()
+#else
+        (int)getpid()
+#endif
+        },{"startedAt",std::time(nullptr)}};
+        std::ofstream out(liveStatusPath); out<<live.dump(2);
+    }
+    auto processLiveRequest=[&]() {
+        if(!std::filesystem::exists(liveRequestPath)) return;
+        nlohmann::json request;
+        try { std::ifstream in(liveRequestPath); in>>request; } catch(...) { std::error_code ec; std::filesystem::remove(liveRequestPath,ec); return; }
+        std::error_code removeError; std::filesystem::remove(liveRequestPath,removeError);
+        nlohmann::json response={{"ok",false},{"error","Unsupported live editor command"}};
+        try {
+            const std::string action=request.value("action",std::string{});
+            auto vectorFrom=[&](const char* key,Vector3 fallback) {
+                if(!request.contains(key)||!request[key].is_array()||request[key].size()!=3) return fallback;
+                return Vector3{request[key][0].get<float>(),request[key][1].get<float>(),request[key][2].get<float>()};
+            };
+            auto findObject=[&]() -> int {
+                if(request.contains("object_id")) { auto id=request["object_id"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].id==id) return i; }
+                if(request.contains("name")) { auto name=request["name"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].name==name) return i; }
+                return selected>=0&&selected<(int)objects.size()?selected:-1;
+            };
+            if(action=="inspect") {
+                nlohmann::json list=nlohmann::json::array();
+                for(int i=0;i<(int)objects.size();i++) { const auto& o=objects[i]; list.push_back({{"id",o.id},{"name",o.name},{"type",o.type},{"selected",i==selected},{"position",{o.position.x,o.position.y,o.position.z}},{"rotation",{o.rotation.x,o.rotation.y,o.rotation.z}},{"scale",{o.scale.x,o.scale.y,o.scale.z}},{"meshCount",o.model.meshCount},{"vertexCount",o.model.meshCount?o.model.meshes[0].vertexCount:0},{"triangleCount",o.model.meshCount?o.model.meshes[0].triangleCount:0},{"animationKeys",o.animationKeys.size()},{"bones",o.rig.size()}}); }
+                response={{"ok",true},{"active",true},{"selected",selected},{"objects",list},{"camera",{{"position",{camera.position.x,camera.position.y,camera.position.z}},{"target",{camera.target.x,camera.target.y,camera.target.z}}}},{"animationPlaying",animationPlaying},{"currentFrame",currentFrame},{"meshEdit",meshEdit},{"rigMode",rigMode}};
+            } else if(action=="select") {
+                int index=findObject(); if(index<0) throw std::runtime_error("Scene object not found"); selected=index; response={{"ok",true},{"selected",objects[selected].id}};
+            } else if(action=="create") {
+                std::string type=request.value("type",std::string("Cube")); static const std::vector<std::string> allowed={"Cube","Sphere","Cylinder","Cone","Torus","Plane","Capsule"};
+                if(std::find(allowed.begin(),allowed.end(),type)==allowed.end()) throw std::runtime_error("Unsupported primitive type");
+                AddObject(objects,type); selected=(int)objects.size()-1;
+                if(request.contains("name")) objects[selected].name=request["name"].get<std::string>();
+                if(request.contains("position")) objects[selected].position=vectorFrom("position",objects[selected].position);
+                SaveScene(project,objects); response={{"ok",true},{"id",objects[selected].id},{"name",objects[selected].name}};
+            } else if(action=="delete") {
+                int index=findObject(); if(index<0) throw std::runtime_error("Scene object not found");
+                std::string removed=objects[index].id; UnloadModel(objects[index].model); objects.erase(objects.begin()+index); selected=objects.empty()?-1:std::clamp(selected,0,(int)objects.size()-1); SaveScene(project,objects); response={{"ok",true},{"deleted",removed}};
+            } else if(action=="transform") {
+                int index=findObject(); if(index<0) throw std::runtime_error("Scene object not found"); auto& o=objects[index];
+                if(request.contains("position")) o.position=vectorFrom("position",o.position);
+                if(request.contains("rotation")) o.rotation=vectorFrom("rotation",o.rotation);
+                if(request.contains("scale")) { auto v=vectorFrom("scale",o.scale); o.scale={std::max(.001f,v.x),std::max(.001f,v.y),std::max(.001f,v.z)}; }
+                SaveScene(project,objects); response={{"ok",true},{"id",o.id},{"position",{o.position.x,o.position.y,o.position.z}},{"rotation",{o.rotation.x,o.rotation.y,o.rotation.z}},{"scale",{o.scale.x,o.scale.y,o.scale.z}}};
+            } else if(action=="mesh_edit") {
+                int index=findObject(); if(index<0) throw std::runtime_error("Scene object not found"); auto& o=objects[index];
+                if(o.model.meshCount==0) throw std::runtime_error("Selected object has no editable mesh");
+                int face=request.value("face",-1); float amount=request.value("amount",0.25f); bool changed=false;
+                const std::string operation=request.value("operation",std::string{});
+                if(operation=="subdivide") changed=SubdivideMesh(o);
+                else if(operation=="extrude") changed=ExtrudeFace(o,face,amount);
+                else if(operation=="inset") changed=InsetFace(o,face,std::clamp(amount,.05f,.95f));
+                else if(operation=="bevel") changed=BevelFace(o,face,std::clamp(amount,.01f,.9f),request.value("depth",.035f));
+                else if(operation=="planar_uv") changed=GeneratePlanarUV(o);
+                else throw std::runtime_error("Mesh operation must be subdivide, extrude, inset, bevel or planar_uv");
+                if(!changed) throw std::runtime_error("Mesh operation failed; check the selected face and mesh");
+                SaveScene(project,objects); response={{"ok",true},{"operation",operation},{"vertices",o.model.meshes[0].vertexCount},{"triangles",o.model.meshes[0].triangleCount}};
+            } else if(action=="animation") {
+                int index=findObject(); if(index<0) throw std::runtime_error("Scene object not found"); auto& o=objects[index];
+                const std::string operation=request.value("operation",std::string{});
+                if(operation=="add_key") { float t=request.value("time",currentFrame/30.0f); AddTransformKey(o,t); currentFrame=(int)std::round(t*30.0f); SaveScene(project,objects); response={{"ok",true},{"keys",o.animationKeys.size()},{"time",t}}; }
+                else if(operation=="play") { animationPlaying=true; animationClock=currentFrame/30.0f; response={{"ok",true},{"playing",true}}; }
+                else if(operation=="stop") { animationPlaying=false; response={{"ok",true},{"playing",false}}; }
+                else if(operation=="seek") { animationPlaying=false; float t=std::max(0.0f,request.value("time",0.0f)); currentFrame=(int)std::round(t*30.0f); SampleTransform(o,t); SampleRig(o,t); response={{"ok",true},{"frame",currentFrame},{"time",t}}; }
+                else throw std::runtime_error("Animation operation must be add_key, play, stop or seek");
+            } else if(action=="viewport") {
+                response={{"ok",true},{"width",GetScreenWidth()},{"height",GetScreenHeight()},{"cameraPosition",{camera.position.x,camera.position.y,camera.position.z}},{"cameraTarget",{camera.target.x,camera.target.y,camera.target.z}},{"selected",selected>=0&&selected<(int)objects.size()?objects[selected].id:""}};
+            } else throw std::runtime_error("Unknown live editor action");
+        } catch(const std::exception& e) { response={{"ok",false},{"error",e.what()}}; }
+        const auto temp=liveResponsePath.string()+".tmp";
+        { std::ofstream out(temp); out<<response.dump(); }
+        std::error_code ec; std::filesystem::rename(temp,liveResponsePath,ec);
+        if(ec) { std::filesystem::remove(liveResponsePath,ec); std::filesystem::rename(temp,liveResponsePath,ec); }
+    };
     while (!WindowShouldClose()) {
+        processLiveRequest();
         std::error_code changedSceneError;
         auto latestSceneWrite=std::filesystem::last_write_time(activeSceneFile,changedSceneError);
         if (!changedSceneError && latestSceneWrite!=observedSceneWrite) {
