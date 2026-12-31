@@ -18,6 +18,20 @@ Choose **ChatGPT / Codex** and download `Lino-ChatGPT-Codex-MCP.zip`.
 
 ChatGPT web does not read local Codex configuration files. Local MCP support depends on the desktop client's current MCP settings and version.
 
+## Full Lino app control
+
+The MCP server exposes an `app_control` tool that sends commands to the running SwiftUI Lino app through project-local IPC. It can:
+- Inspect the active project, files, scene objects, selected file/object, preview and busy state.
+- Create/open projects inside the configured workspace, refresh the explorer, open/create/delete/rename files and create folders.
+- Save the active file, create scenes/scripts, edit the game design brief and package the project.
+- Select scene objects, add objects and set transforms.
+- Start/stop viewport preview and launch a built game executable.
+- Start macOS builds and platform exports. Lino runs its native dependency checks and presents the same install/approval prompts used by the UI.
+- Open the dashboard, Marketplace, AI Assistant, Build/Export panels, Output console and Inspector, and switch editor tabs.
+- Write messages to the Output console.
+
+Keep the Lino app open on the configured project. App commands operate on the selected project and are processed on the app's main thread. Project file paths are checked against the workspace; path traversal and symlink escapes are blocked.
+
 ## Live editor control
 The native C++ Studio writes a project-local live-session marker and polls a request queue from its main editor loop. The MCP server sends commands through local project IPC and receives responses from that running editor process. Commands execute on the editor's main thread rather than modifying only a scene file.
 
@@ -33,7 +47,7 @@ The `live_studio` tool supports:
 Keep Lino Studio open on the same project while using these tools. If Studio is closed, live commands fail with a disconnected-session error. File/project tools remain available separately.
 
 ## Current limitations
-This is a first live editor API, not unrestricted desktop control. It does not provide viewport screenshots/streaming, arbitrary mouse/keyboard injection, native C/C++ plugin loading, animation graph authoring, skeletal animation retargeting commands or a separate playable game-runtime control API. Animation play/stop refers to the editor's transform timeline, not a game runtime.
+The integration provides broad control of Lino's supported app workflows and editor APIs. It does not inject arbitrary system-wide mouse/keyboard events or access unrelated macOS apps and private system data. The live C++ viewport bridge does not yet provide screenshot streaming, native C/C++ plugin loading, full animation graph authoring or skeletal animation retargeting. The editor transform timeline is separate from the built game runtime.
 
 ## Peer-to-peer Marketplace
 The Marketplace uses a local IPFS Kubo node; Lino does not require a deployed HTTPS marketplace server or central package host.
