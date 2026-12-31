@@ -54,3 +54,10 @@ The `Studio/` target is a native C++ desktop editor built with raylib. It provid
 ## Physics runtime
 
 The shared C++ runtime now includes a deterministic CPU rigid-body foundation with gravity, accumulated forces, sphere and axis-aligned box colliders, static planes, sphere/box and box/box contacts, restitution, friction, sphere-to-sphere contacts and configurable solver substeps. Runtime tests cover resting contact, sphere separation, body lookup and removal. This is a starter physics layer, not a replacement for a mature production physics engine.
+
+
+## AI Assistant packages and creator formats
+
+Open AI Assistant in the editor to prepare a Claude Desktop `.mcpb` bundle or ChatGPT Desktop / Codex MCP ZIP for the selected project. See `Integrations/AI_ASSISTANT.md`. The project and creator package formats are specified in `CREATOR_PACKAGES.md`: starter projects are ZIP archives named with the `.lino` extension; plugin ZIPs support JavaScript, JSON, C and C++; 3D asset ZIPs support glTF and GLB.
+
+The current MCP integration remains project-workspace scoped and does not yet control the live C++ Studio viewport or in-memory scene. A production global marketplace registry and publishing service are not yet connected.
