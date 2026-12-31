@@ -32,3 +32,10 @@ Gatekeeper warning when opening it. This release does not claim Apple notarizati
 
 Report issues in the LuqBr repository and include your macOS version and the
 relevant build or crash log.
+
+
+## AI Assistant package centre
+
+The macOS editor now includes an AI Assistant entry that creates a project-scoped Claude Desktop MCP Bundle (`.mcpb`) or a ChatGPT Desktop / Codex MCP ZIP using the MCP executable bundled inside `Lino.app`. The generated packages include setup instructions and use the selected project's `project.lino` folder. Claude's current Desktop Extension format is `.mcpb`; `.dxt` is the older suffix.
+
+The current MCP tools remain workspace-scoped file and project tools. Native live control of the separate C++ Studio process, in-memory scene editing and viewport/playback APIs are not yet implemented. The global creator marketplace and publishing backend are also not included in this build. See `macos/LuqEngine/CREATOR_PACKAGES.md` and `macos/LuqEngine/Integrations/AI_ASSISTANT.md`.
