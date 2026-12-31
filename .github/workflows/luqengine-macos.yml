@@ -63,10 +63,22 @@ jobs:
           grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
           grep -q '"get_active_scene"' /tmp/luqengine-mcp.jsonl
+          grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
+
+  marketplace-check:
+    name: Marketplace API syntax check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate marketplace service
+        run: node --check macos/LuqEngine/Marketplace/server.mjs
 
   runtime-matrix:
     name: Shared runtime - ${{ matrix.name }}
