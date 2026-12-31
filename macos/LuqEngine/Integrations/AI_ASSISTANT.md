@@ -1,32 +1,35 @@
-# Lino AI Assistant connections
+# Lino AI assistant connections
 
-The Lino editor's AI Assistant creates connection packages for the selected project. The MCP executable is included in the macOS app bundle at `Contents/Resources/Engine/bin/luqengine-mcp`.
+Open **AI Assistant** from the editor toolbar while a valid Lino project is open. The project root must contain a valid `project.lino` manifest. The app creates a project-scoped package in `~/Downloads/Lino AI Connections`.
 
 ## Claude Desktop
 
-Choose Claude Desktop in Lino's AI Assistant and download `Lino-Claude-Desktop.mcpb`. Claude Desktop Extensions are now distributed as MCP Bundles (`.mcpb`); the older `.dxt` suffix has been superseded.
+Choose **Claude Desktop** and download `Lino-Claude-Desktop.mcpb`.
 
-1. Open the downloaded `.mcpb` with Claude Desktop.
+1. Open the downloaded MCP bundle with Claude Desktop.
 2. Install the Lino Studio extension.
-3. Set the project directory to the folder containing `project.lino`.
-4. Check the Lino connection under Claude's connectors.
+3. Set its project directory to the folder containing `project.lino`.
+4. Enable the Lino connector and verify that the tools appear in Claude.
 
 ## ChatGPT Desktop and Codex
 
-Choose ChatGPT / Codex and download `Lino-ChatGPT-Codex-MCP.zip`.
+Choose **ChatGPT / Codex** and download `Lino-ChatGPT-Codex-MCP.zip`.
 
 1. Extract the ZIP to a permanent folder.
-2. In ChatGPT Desktop, open Settings → MCP servers → Add server and add the included local STDIO server.
-3. Use the included `mcp-config.json` as a reference for the executable and project paths.
-4. For Codex, merge the included `config.toml` section into `~/.codex/config.toml`.
-5. Restart the MCP connection and verify that Lino appears in the MCP server list.
+2. Follow the included README and use `mcp-config.json` for the local server configuration.
+3. For Codex, merge the included `config.toml` example into `~/.codex/config.toml`; do not overwrite unrelated settings.
+4. Restart the MCP connection and verify that Lino appears in the MCP tool list.
 
-ChatGPT Desktop and Codex share the Codex MCP configuration. ChatGPT web does not read local Codex configuration files.
+ChatGPT web does not read local Codex configuration files. Local MCP support depends on the desktop client's current MCP settings and version.
 
-## Current tool scope
+## What the current MCP integration can do
 
-The current MCP server provides workspace-scoped project inspection, file read/write/patch, active-scene read/create/update/delete, cloth configuration creation, game scaffolding and allowlisted build/test tasks. The C++ Studio receives live main-scene changes through a file watcher and reloads the serialized scene into its active viewport. This is file-backed synchronization, not direct in-memory control of gizmos, mesh editing, animation timeline or play/stop. Do not describe those unavailable controls as finished.
+The MCP server is limited to the configured project folder. It can inspect project files, read/write/patch text files, read/create/update/delete objects in `Scenes/Main.luqscene`, create cloth configuration files, scaffold projects and run an allowlisted set of build/test tasks. When the separate C++ Studio is open on the same project, its file watcher reloads serialized scene changes.
 
-## Project requirement
+## What it cannot do yet
 
-The selected folder must contain a valid root `project.lino`. The MCP server is launched with `LUQENGINE_WORKSPACE` set to that project folder. Access is limited to the configured workspace and the server's allowlisted operations.
+This is not yet a Roblox-style live editor integration. It does not expose a native in-memory API for direct viewport inspection, gizmo manipulation, mesh editing, animation timeline, runtime play/stop or live console control. It does not grant unrestricted access to the computer. Do not claim these features are available until the Studio-side API and MCP tools have been implemented and tested.
+
+## Package requirement
+
+The selected workspace must contain a valid `project.lino`. The MCP server uses `LUQENGINE_WORKSPACE` to scope file access and blocks path traversal and protected directories.
