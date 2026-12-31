@@ -22,8 +22,12 @@ var root: URL {
     if let data = try? Data(contentsOf:marker),
        let status = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
        let activePath = status["project"] as? String {
-        let active = URL(fileURLWithPath:activePath,isDirectory:true).standardizedFileURL
-        if active.isFileURL { return active }
+        let active = URL(fileURLWithPath:activePath,isDirectory:true).resolvingSymlinksInPath().standardizedFileURL
+        let allowedPrefix = configuredRootURL.path.hasSuffix("/") ? configuredRootURL.path : configuredRootURL.path + "/"
+        let manifest = active.appendingPathComponent("project.lino")
+        if active.isFileURL,
+           (active.path == configuredRootURL.path || active.path.hasPrefix(allowedPrefix)),
+           fm.fileExists(atPath:manifest.path) { return active }
     }
     return configuredRootURL
 }
