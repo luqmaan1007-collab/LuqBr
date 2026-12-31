@@ -60,4 +60,4 @@ The shared C++ runtime now includes a deterministic CPU rigid-body foundation wi
 
 Open AI Assistant in the editor to prepare a Claude Desktop `.mcpb` bundle or ChatGPT Desktop / Codex MCP ZIP for the selected project. See `Integrations/AI_ASSISTANT.md`. The project and creator package formats are specified in `CREATOR_PACKAGES.md`: starter projects are ZIP archives named with the `.lino` extension; plugin ZIPs support JavaScript, JSON, C and C++; 3D asset ZIPs support glTF and GLB.
 
-The current MCP integration remains project-workspace scoped and does not yet control the live C++ Studio viewport or in-memory scene. A production global marketplace registry and publishing service are not yet connected.
+The current MCP integration remains project-workspace scoped. When C++ Studio is open on the same project, MCP scene-object tools update `Scenes/Main.luqscene` and Studio reloads those changes into the active scene and viewport. This is file-backed synchronization; direct in-memory gizmo, mesh-editing, animation and playback control are not yet exposed. A production global marketplace registry and publishing service are not yet connected.
