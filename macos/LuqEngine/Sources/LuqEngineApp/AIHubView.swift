@@ -61,7 +61,7 @@ struct AIHubView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Label("What this connection currently provides", systemImage: "info.circle").font(.headline)
                     Text("The bundled MCP server can inspect project files and send commands to the active C++ Lino Studio process. Live tools inspect the in-memory scene and viewport, select/create/delete objects, edit transforms, control the viewport camera, run mesh operations (subdivide, extrude, inset, bevel and planar UVs), and add/seek/play/stop transform animation.")
-                    Text("Keep Lino Studio open on this exact project while using live_studio tools. The bridge uses project-local request/response files and executes commands on the editor's main thread. The current integration does not expose a screenshot stream, arbitrary mouse/keyboard injection, native C/C++ plugin loading or a separate playable game-runtime control API.")
+                    Text("Keep Lino Studio open on this exact project while using live_studio tools. The bridge uses project-local request/response files and executes commands on the editor's main thread. The integration controls Lino through its supported app and editor APIs. It does not inject arbitrary macOS mouse/keyboard events or access unrelated apps and private system data.")
                         .foregroundStyle(.orange)
                 }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -150,7 +150,7 @@ struct AIHubView: View {
                     3. Set the project directory to the folder containing project.lino.
                     4. Open Claude's connectors and confirm Lino is connected.
 
-                    The server is scoped to the selected project. Keep Lino Studio open on this project to use live in-memory scene inspection, object creation/deletion, transforms, viewport camera, mesh operations and transform timeline controls. It does not provide unrestricted computer access, screenshot streaming or separate game-runtime control.
+                    The server provides full Lino app workflow control for the selected project. It can manage project files, scenes, objects, preview, builds, exports and editor navigation. Native Studio tools operate the active in-memory scene and viewport. It does not control unrelated macOS apps or inject arbitrary system-wide input.
                     """.write(to: staging.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
                 } else {
                     let escapedServer = server.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
@@ -193,7 +193,7 @@ struct AIHubView: View {
                     2. Keep the executable in this extracted folder, or update the command path after moving it.
                     3. Restart ChatGPT Desktop or Codex and check /mcp.
 
-                    The MCP server is limited to the configured project folder. Keep Lino Studio open on this project for the live_studio tool, which operates on the active in-memory scene, viewport camera, mesh operations and transform animation timeline.
+                    The MCP server can control Lino's supported desktop workflows for the configured project, including project files, scenes, objects, preview, build/export and editor navigation. Keep the Lino app open for app_control and Lino Studio open for live_studio commands.
                     """.write(to: staging.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
                 }
                 try? fm.removeItem(at: output)
