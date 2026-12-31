@@ -96,6 +96,9 @@ struct AIHubView: View {
         }
         busy = true
         status = "Preparing package…"
+        let projectURL = self.projectURL
+        let mcpExecutableURL = self.mcpExecutableURL
+        let downloadsFolder = self.downloadsFolder
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let fm = FileManager.default
