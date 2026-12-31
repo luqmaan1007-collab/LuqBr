@@ -203,7 +203,7 @@ struct EditorView: View {
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $buildSheet) { buildPanel }
         .sheet(isPresented: $mcpSheet) { AIHubView(projectURL: model.projectURL, mcpExecutableURL: model.engineRoot.appendingPathComponent("bin/luqengine-mcp")) }
-        .sheet(isPresented: $marketplaceSheet) { MarketplaceView() }
+        .sheet(isPresented: $marketplaceSheet) { MarketplaceView(projectURL: model.projectURL) }
         .onOpenURL { if model.openProject(at: $0) { showDashboard = false } }
         .alert("Create project file", isPresented: $newFileAlert) {
             TextField("Relative path", text: $newFilePath)
