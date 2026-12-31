@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   const admin = createSupabaseAdmin(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: userData, error: userError } = await admin.auth.admin.getUserById(event.app_user_id);
   if (userError || !userData.user) return NextResponse.json({ received: true, ignored: true });
-  const active = !["EXPIRATION", "CANCELLATION"].includes(String(event.type).toUpperCase()) && (!event.expiration_at_ms || Number(event.expiration_at_ms) > Date.now());
+  const active = String(event.type).toUpperCase() !== "EXPIRATION" && Array.isArray(event.entitlement_ids) && event.entitlement_ids.includes("luqos_pro") && (!event.expiration_at_ms || Number(event.expiration_at_ms) > Date.now());
   const { error } = await admin.from("billing_subscriptions").upsert({
     user_id: userData.user.id,
     app_user_id: event.app_user_id,
