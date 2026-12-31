@@ -35,10 +35,17 @@ Keep Lino Studio open on the same project while using these tools. If Studio is 
 ## Current limitations
 This is a first live editor API, not unrestricted desktop control. It does not provide viewport screenshots/streaming, arbitrary mouse/keyboard injection, native C/C++ plugin loading, animation graph authoring, skeletal animation retargeting commands or a separate playable game-runtime control API. Animation play/stop refers to the editor's transform timeline, not a game runtime.
 
-## Marketplace
-Lino includes a Marketplace client for searching published plugin and asset packages and submitting ZIPs for moderation. It requires a deployed Lino Marketplace HTTPS endpoint. Enter the endpoint in the Marketplace window. Publishing additionally requires a publisher bearer token provisioned by the marketplace operator.
+## Peer-to-peer Marketplace
+The Marketplace uses a local IPFS Kubo node; Lino does not require a deployed HTTPS marketplace server or central package host.
+1. Install IPFS Kubo on the computer and start the daemon with its default local API at `http://127.0.0.1:5001`.
+2. Open Lino Marketplace and select **Reconnect**. Kubo must have internet access and DHT/pubsub enabled.
+3. Search sends a query over the `lino-marketplace-v1` IPFS pubsub topic. Online Lino peers respond with package metadata and content identifiers.
+4. Publishing adds the ZIP to the local IPFS node, pins it, and announces its CID and SHA-256 hash to peers. Keep the publisher's device online to seed the package.
+5. Downloads are fetched by CID from the IPFS network and SHA-256 checked before saving.
 
-The repository includes a Node.js service and Dockerfile in `Marketplace/`. Deploy it with persistent storage, HTTPS, publisher tokens and a moderator token. Uploads enter `pending_review`; only approved packages are returned by public search and downloads. The service is not automatically deployed by a GitHub Actions build.
+Search is peer-based, not a permanent global catalogue: it can find packages advertised by peers currently online and metadata cached by connected peers. A package is downloadable only while at least one peer can provide its IPFS content. This implementation does not have a central moderator; publisher metadata is not an identity proof or a safety review. Only install packages from publishers you trust. The app rejects downloads whose SHA-256 does not match the announcement.
+
+The local Kubo API is restricted in the Lino UI to loopback addresses. No public API endpoint, HTTPS deployment, publisher token or marketplace hosting account is required.
 
 ## Package requirement
 The selected workspace must contain a valid `project.lino`. The MCP server uses `LUQENGINE_WORKSPACE` to scope file access and blocks path traversal and protected directories.
