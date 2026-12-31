@@ -1387,8 +1387,19 @@ final class EditorModel: ObservableObject {
         case .macOS:
             if let project = files.first(where: { $0.hasSuffix(".csproj") }) {
                 guard let dotnet = toolPath("dotnet") else {
-                    log("The .NET SDK was not found. Install it from https://dotnet.microsoft.com/download, then restart Lino.")
-                    status = ".NET SDK missing"
+                    let alert = NSAlert()
+                    alert.messageText = ".NET SDK is required"
+                    alert.informativeText = "Install the .NET SDK now with Homebrew? You can also download it from dotnet.microsoft.com."
+                    alert.addButton(withTitle:"Install .NET SDK")
+                    alert.addButton(withTitle:"Open Download Page")
+                    alert.addButton(withTitle:"Cancel")
+                    let choice = alert.runModal()
+                    if choice == .alertFirstButtonReturn, let brew = toolPath("brew") {
+                        run(["/bin/bash","-lc","\(brew) install dotnet"],directory:engineRoot)
+                    } else if choice == .alertSecondButtonReturn, let url = URL(string:"https://dotnet.microsoft.com/download") {
+                        NSWorkspace.shared.open(url)
+                    }
+                    status = ".NET SDK dependency missing"
                     return
                 }
                 run([dotnet, "build", project, "-c", "Debug"])
@@ -1411,8 +1422,15 @@ final class EditorModel: ObservableObject {
                 run(["/bin/bash", "-c", command])
             } else if fm.fileExists(atPath: projectURL.appendingPathComponent("Package.swift").path) {
                 guard let swift = toolPath("swift") else {
-                    log("Swift was not found. Install Xcode Command Line Tools with 'xcode-select --install'.")
-                    status = "Swift toolchain missing"
+                    let alert = NSAlert()
+                    alert.messageText = "Apple command-line tools are required"
+                    alert.informativeText = "Install Xcode Command Line Tools now? macOS will show Apple's installer."
+                    alert.addButton(withTitle:"Install Command Line Tools")
+                    alert.addButton(withTitle:"Cancel")
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        run(["/usr/bin/xcode-select","--install"],directory:engineRoot)
+                    }
+                    status = "Swift toolchain dependency missing"
                     return
                 }
                 run([swift, "build", "-c", "debug"])
