@@ -422,6 +422,7 @@ struct EditorView: View {
         }
         let process = Process()
         process.executableURL = executable
+        process.arguments = [model.projectURL.path]
         process.currentDirectoryURL = model.projectURL
         do {
             try process.run()
