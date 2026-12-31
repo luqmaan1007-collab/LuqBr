@@ -64,6 +64,7 @@ jobs:
           grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
           grep -q '"get_active_scene"' /tmp/luqengine-mcp.jsonl
           grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
+          grep -q '"app_control"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
@@ -340,7 +341,7 @@ jobs:
           SH
           chmod +x "$ROOT/install.sh"
           cat > "$ROOT/NOTICE.md" <<'MD'
-          This is a local MCP configuration bundle for Lino, not an official OpenAI Marketplace plugin. Local MCP support depends on the ChatGPT client, plan and workspace policy. MCP access is limited to the configured project workspace and the server's allowlisted tools; it does not provide unrestricted control of macOS or the Lino GUI.
+          This is a local MCP configuration bundle for Lino, not an official OpenAI Marketplace plugin. Local MCP support depends on the ChatGPT client, plan and workspace policy. The MCP server exposes Lino's supported project, editor, preview, build/export, Marketplace and console workflows through app_control and live_studio. File operations remain scoped to the configured project; this does not grant system-wide macOS control or access to unrelated apps.
           MD
           mkdir -p dist
           (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-ChatGPT-MCP.zip" Lino-ChatGPT-MCP)
