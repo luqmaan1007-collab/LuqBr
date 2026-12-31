@@ -25,7 +25,7 @@ ChatGPT Desktop and Codex share the Codex MCP configuration. ChatGPT web does no
 
 ## Current tool scope
 
-The current MCP server provides workspace-scoped project inspection, file read/write/patch, scene and cloth configuration creation, game scaffolding and allowlisted build/test tasks. It does not yet provide a native live connection to the C++ Studio process, active viewport manipulation, direct in-memory scene graph editing or play/stop control. The AI Assistant UI states this limitation explicitly; do not describe the current package as full live editor control.
+The current MCP server provides workspace-scoped project inspection, file read/write/patch, active-scene read/create/update/delete, cloth configuration creation, game scaffolding and allowlisted build/test tasks. The C++ Studio receives live main-scene changes through a file watcher and reloads the serialized scene into its active viewport. This is file-backed synchronization, not direct in-memory control of gizmos, mesh editing, animation timeline or play/stop. Do not describe those unavailable controls as finished.
 
 ## Project requirement
 
