@@ -240,16 +240,17 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     }
 
     private func makeNode(type: String, name: String, mesh: String?, projectURL: URL) -> SCNNode {
-        if type == "character" { return makeCharacter(name: name) }
         if let mesh, !mesh.hasPrefix("builtin:"), !["cube", "sphere", "cylinder", "cone", "torus", "capsule"].contains(mesh) {
-            let asset = projectURL.appendingPathComponent(mesh)
-            if let imported = try? SCNScene(url: asset, options: nil) {
+            let asset = projectURL.appendingPathComponent(mesh).standardizedFileURL
+            if asset.path.hasPrefix(projectURL.standardizedFileURL.path + "/"),
+               let imported = try? SCNScene(url: asset, options: [.checkConsistency: true]) {
                 let container = SCNNode()
                 container.name = name
                 container.addChildNode(imported.rootNode.clone())
                 return container
             }
         }
+        if type == "character" { return makeCharacter(name: name) }
         let geometry: SCNGeometry
         switch type {
         case "camera":
