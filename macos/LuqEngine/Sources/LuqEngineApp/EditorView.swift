@@ -777,6 +777,9 @@ final class EditorModel: ObservableObject {
                 build(for:target)
                 response["accepted"] = true
                 response["target"] = raw
+            case "run_game":
+                try runGame()
+                response["accepted"] = true
             case "export":
                 let raw = request["target"] as? String ?? "dmg"
                 guard let target = EngineExport(rawValue:raw) else { throw NSError(domain:"LinoAppBridge",code:5,userInfo:[NSLocalizedDescriptionKey:"Target must be dmg, exe, apk or ipa."]) }
@@ -1307,8 +1310,17 @@ final class EditorModel: ObservableObject {
                 run([dotnet, "build", project, "-c", "Debug"])
             } else if fm.fileExists(atPath: projectURL.appendingPathComponent("CMakeLists.txt").path) {
                 guard let cmake = toolPath("cmake") else {
-                    log("CMake was not found. Install it with 'brew install cmake', then quit and reopen Lino. Lino now searches Homebrew's standard Apple Silicon and Intel locations.")
-                    status = "CMake missing — install cmake"
+                    let alert = NSAlert()
+                    alert.messageText = "CMake is required to build this game"
+                    alert.informativeText = "Lino could not find CMake. Install it with Homebrew now? This requires Homebrew to be installed."
+                    alert.addButton(withTitle: "Install CMake")
+                    alert.addButton(withTitle: "Cancel")
+                    if alert.runModal() == .alertFirstButtonReturn, let brew = toolPath("brew") {
+                        run(["/bin/bash","-lc","\(brew) install cmake"],directory:engineRoot)
+                    } else {
+                        log("CMake is missing. Install Homebrew from https://brew.sh, then run brew install cmake.")
+                        status = "CMake dependency missing"
+                    }
                     return
                 }
                 let command = cmake + " -S . -B .luqbuild -DCMAKE_BUILD_TYPE=Debug && " + cmake + " --build .luqbuild --parallel 2"
@@ -1334,6 +1346,15 @@ final class EditorModel: ObservableObject {
             exportTarget = .ipa
             chooseExportFolder()
         }
+    }
+
+    func runGame() throws {
+        let candidates = ["Build/Game","Build/Game.app/Contents/MacOS/Game",".luqbuild/Game","build/Game","build/Debug/Game"]
+        guard let executable = candidates.map({ projectURL.appendingPathComponent($0) }).first(where: { fm.isExecutableFile(atPath:$0.path) }) else {
+            throw NSError(domain:"Lino",code:50,userInfo:[NSLocalizedDescriptionKey:"No built game executable was found. Build the project first, then run it."])
+        }
+        log("[GAME] Launching " + executable.lastPathComponent)
+        run([executable.path],directory:projectURL)
     }
 
     func chooseExportOptions() {
