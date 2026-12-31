@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct EditorView: View {
     @StateObject private var model = EditorModel()
     @State private var newName = "MyGame"
+    @State private var exportFileName = "MyGame"
     @State private var newProjectSheet = false
     @State private var exportSheet = false
     @State private var buildSheet = false
@@ -208,7 +209,7 @@ struct EditorView: View {
                 Text(model.projectURL.path).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }.padding(.horizontal, 10).padding(.vertical, 5).background(.bar)
         }
-        .frame(minWidth: 1120, minHeight: 720)
+        .frame(minWidth: 900, minHeight: 600)
         .preferredColorScheme(.dark)
         .alert("Create game project", isPresented: $newProjectSheet) {
             TextField("Project name", text: $newName)
@@ -571,8 +572,11 @@ struct EditorView: View {
                 .font(.caption).foregroundStyle(.secondary)
             Picker("Platform", selection: $model.exportTarget) {
                 ForEach(EngineExport.allCases) { item in Text(item.title).tag(item) }
-            }.pickerStyle(.segmented)
+            }
             Text(model.exportTarget.description).font(.caption).foregroundStyle(.secondary)
+            TextField("Output filename", text: $exportFileName)
+                .textFieldStyle(.roundedBorder)
+            Text("The exported game opens as its own app, not as Lino Studio.").font(.caption2).foregroundStyle(.secondary)
             if model.exportTarget == .ipa {
                 TextField("Apple Developer Team ID", text: $model.ipaTeamID)
                 TextField("Apple Distribution signing identity", text: $model.ipaSigningIdentity)
@@ -587,7 +591,7 @@ struct EditorView: View {
                 Spacer()
                 Button("Choose Output & Export") {
                     exportSheet = false
-                    model.chooseExportFolder()
+                    model.chooseExportFolder(fileName: exportFileName)
                 }.buttonStyle(.borderedProminent).disabled(model.busy)
             }
         }.padding(20).frame(width: 470)
@@ -677,11 +681,12 @@ enum EngineBuildTarget: String, CaseIterable, Identifiable {
 }
 
 enum EngineExport: String, CaseIterable, Identifiable {
-    case dmg, apk, ipa, exe
+    case macosGame, dmg, apk, ipa, exe
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .dmg: return "macOS DMG"
+        case .macosGame: return "Mac Game"
+        case .dmg: return "Lino Editor DMG"
         case .apk: return "Android APK"
         case .ipa: return "iOS IPA"
         case .exe: return "Windows EXE"
@@ -689,7 +694,8 @@ enum EngineExport: String, CaseIterable, Identifiable {
     }
     var description: String {
         switch self {
-        case .dmg: return "Package the installed Lino macOS application."
+        case .macosGame: return "Build the current CMake game and package its game executable as a standalone macOS app. This does not package the Lino editor."
+        case .dmg: return "Package the Lino editor application."
         case .apk: return "Build a Gradle Android project with its Android application target."
         case .ipa: return "Archive an Xcode iOS project. Apple signing and provisioning are required."
         case .exe: return "Build a CMake project using a Windows-capable toolchain."
@@ -1644,28 +1650,28 @@ final class EditorModel: ObservableObject {
         }
     }
 
-    func chooseExportFolder() {
+    func chooseExportFolder(fileName: String = "MyGame") {
         guard prepareExportDependencies() else { return }
         if exportTarget == .ipa && (ipaTeamID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaSigningIdentity.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ipaExportOptionsURL == nil) {
             log("IPA export requires an Apple Developer Team ID, signing identity, and ExportOptions.plist. Sign in to your Apple Developer account in Xcode first.")
             status = "IPA signing settings required"
             return
         }
-        let panel = NSOpenPanel()
-        panel.title = "Choose export destination"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        let cleanName = fileName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        guard !cleanName.isEmpty else { log("Enter an output filename."); return }
+        let panel = NSSavePanel()
+        panel.title = "Save exported game"
+        panel.nameFieldStringValue = cleanName + (exportTarget == .macosGame ? ".app" : exportTarget == .apk ? ".apk" : exportTarget == .ipa ? ".ipa" : exportTarget == .exe ? ".exe" : ".dmg")
         panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.allowedContentTypes = [exportTarget == .macosGame || exportTarget == .dmg ? (UTType(filenameExtension: "app") ?? .applicationBundle) : exportTarget == .apk ? (UTType(filenameExtension: "apk") ?? .data) : exportTarget == .ipa ? (UTType(filenameExtension: "ipa") ?? .data) : (UTType(filenameExtension: "exe") ?? .data)]
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let script = engineRoot.appendingPathComponent("scripts/export.sh")
-        guard fm.fileExists(atPath: script.path) else {
-            log("Export script missing: " + script.path)
-            return
-        }
-        var args = [script.path,exportTarget.rawValue]
-        args.append(exportTarget == .dmg ? "" : projectURL.path)
-        args.append(destination.path)
-        var environment = ["LINO_APP_PATH":Bundle.main.bundleURL.path, "LUQENGINE_APP_PATH":Bundle.main.bundleURL.path]
+        guard fm.fileExists(atPath: script.path) else { log("Export script missing: " + script.path); return }
+        let outputName = destination.deletingPathExtension().lastPathComponent
+        let outputFolder = destination.deletingLastPathComponent()
+        let args = [script.path, exportTarget.rawValue, projectURL.path, outputFolder.path]
+        var environment = ["LINO_APP_PATH":Bundle.main.bundleURL.path, "LUQENGINE_APP_PATH":Bundle.main.bundleURL.path, "LINO_OUTPUT_NAME":outputName]
         if exportTarget == .ipa {
             environment["LINO_TEAM_ID"] = ipaTeamID
             environment["LINO_SIGNING_IDENTITY"] = ipaSigningIdentity
