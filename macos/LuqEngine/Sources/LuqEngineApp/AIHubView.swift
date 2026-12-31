@@ -150,7 +150,7 @@ struct AIHubView: View {
                     3. Set the project directory to the folder containing project.lino.
                     4. Open Claude's connectors and confirm Lino is connected.
 
-                    The server is scoped to the selected project. It does not provide unrestricted computer access or live C++ Studio viewport control yet.
+                    The server is scoped to the selected project. It synchronizes main-scene object changes into an open C++ Studio session; it does not provide unrestricted computer access or direct gizmo, mesh-editing, animation or playback control.
                     """.write(to: staging.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
                 } else {
                     let escapedServer = server.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
