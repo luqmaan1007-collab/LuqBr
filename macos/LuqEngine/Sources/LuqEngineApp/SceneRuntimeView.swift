@@ -7,11 +7,13 @@ struct PlayableSceneViewport: NSViewRepresentable {
     let scenePath: String
     let playing: Bool
     let selectedObject: String
+    let onStopPreview: () -> Void
     let onSelect: (String) -> Void
 
     func makeNSView(context: Context) -> LuqSceneView {
         let view = LuqSceneView(frame: .zero)
         view.onSelect = onSelect
+        view.onStopPreview = onStopPreview
         view.selectedObjectName = selectedObject
         view.loadProject(projectURL, scenePath: scenePath)
         view.previewActive = playing
@@ -20,6 +22,7 @@ struct PlayableSceneViewport: NSViewRepresentable {
 
     func updateNSView(_ view: LuqSceneView, context: Context) {
         view.onSelect = onSelect
+        view.onStopPreview = onStopPreview
         view.selectedObjectName = selectedObject
         view.previewActive = playing
         if view.projectURL != projectURL || view.scenePath != scenePath {
@@ -39,6 +42,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     }
     var selectedObjectName = ""
     var onSelect: ((String) -> Void)?
+    var onStopPreview: (() -> Void)?
     private var player: SCNNode?
     private var heldKeys = Set<UInt16>()
     private var lastUpdate = CACurrentMediaTime()
@@ -72,7 +76,8 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             verticalVelocity = 5.4
         }
         if event.keyCode == 53, previewActive {
-            previewActive = false
+            heldKeys.removeAll()
+            onStopPreview?()
         }
     }
 
@@ -84,6 +89,9 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         projectURL = url
         self.scenePath = scenePath
         player = nil
+        heldKeys.removeAll()
+        verticalVelocity = 0
+        walkClock = 0
         characterParts.removeAll()
 
         let scene = SCNScene()
@@ -160,6 +168,14 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             floor.position.y = -0.08
             floor.castsShadow = false
             scene.rootNode.addChildNode(floor)
+        }
+
+        if player == nil {
+            let fallbackPlayer = makeCharacter(name: "Player")
+            fallbackPlayer.position = SCNVector3(0, 0.9, 0)
+            fallbackPlayer.userData = ["linoObject": "Player"]
+            scene.rootNode.addChildNode(fallbackPlayer)
+            player = fallbackPlayer
         }
 
         self.scene = scene
@@ -280,7 +296,8 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
             lastUpdate = time
             return
         }
-        let dt = Float(min(max(time - lastUpdate, 0), 1.0 / 20.0))
+        let elapsed = max(time - lastUpdate, 0)
+        let dt = Float(min(elapsed, 1.0 / 20.0))
         lastUpdate = time
         let speed: Float = 4.8 * dt
         var move = SCNVector3Zero
@@ -291,9 +308,9 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
         player.position.x += move.x
         player.position.z += move.z
         if move.x != 0 || move.z != 0 {
-            walkClock += time - lastUpdate
+            walkClock += elapsed
             player.eulerAngles.y = atan2(move.x, -move.z)
-            let swing = sin(Float(time * 10)) * 0.42
+            let swing = sin(Float(walkClock * 10)) * 0.42
             for (index, part) in characterParts.enumerated() {
                 part.0.eulerAngles.x = part.1.x + (index == 0 ? swing : -swing)
             }
