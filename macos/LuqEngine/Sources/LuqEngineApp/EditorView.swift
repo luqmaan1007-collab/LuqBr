@@ -1594,6 +1594,19 @@ final class EditorModel: ObservableObject {
         let brew = toolPath("brew")
         let alert = NSAlert()
         switch exportTarget {
+        case .macosGame:
+            guard toolPath("cmake") != nil else {
+                alert.messageText = "CMake is required for Mac game export"
+                alert.informativeText = "Install CMake with Homebrew, then export the standalone game again."
+                alert.addButton(withTitle: brew == nil ? "Open CMake Download" : "Install CMake")
+                alert.addButton(withTitle: "Cancel")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    if let brew { run(["/bin/bash", "-lc", "\(brew) install cmake"], directory: engineRoot) }
+                    else if let url = URL(string: "https://cmake.org/download/") { NSWorkspace.shared.open(url) }
+                }
+                return false
+            }
+            return true
         case .dmg:
             guard toolPath("hdiutil") != nil else {
                 log("DMG export requires macOS and the hdiutil system utility.")
