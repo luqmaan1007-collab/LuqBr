@@ -198,8 +198,9 @@ struct AIHubView: View {
                 }
                 try? fm.removeItem(at: output)
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", staging.path, output.path]
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+                process.arguments = ["-qr", output.path, "."]
+                process.currentDirectoryURL = staging
                 try process.run()
                 process.waitUntilExit()
                 guard process.terminationStatus == 0 else {
