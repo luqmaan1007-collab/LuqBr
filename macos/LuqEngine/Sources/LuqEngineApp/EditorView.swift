@@ -39,7 +39,7 @@ struct EditorView: View {
                 Button { buildSheet = true } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
-                Button { mcpSheet = true } label: { Label("AI / MCP", systemImage: "sparkles") }.tint(.purple)
+                Button { mcpSheet = true } label: { Label("AI Assistant", systemImage: "sparkles") }.tint(.purple)
                 Button { showConsole.toggle() } label: { Image(systemName: "terminal") }
                 Button { showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
                 if model.busy { ProgressView().controlSize(.small) }
@@ -182,7 +182,7 @@ struct EditorView: View {
         } message: { Text("Choose a destination folder for your new game.") }
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $buildSheet) { buildPanel }
-        .sheet(isPresented: $mcpSheet) { mcpPanel }
+        .sheet(isPresented: $mcpSheet) { AIHubView(projectURL: model.projectURL, mcpExecutableURL: model.engineRoot.appendingPathComponent("bin/luqengine-mcp")) }
         .onOpenURL { if model.openProject(at: $0) { showDashboard = false } }
         .alert("Create project file", isPresented: $newFileAlert) {
             TextField("Relative path", text: $newFilePath)
