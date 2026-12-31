@@ -399,18 +399,30 @@ struct EditorView: View {
                     Button("Physics Body") { model.addObject("rigid_body") }
                 } label: { Image(systemName: "plus.circle") }
             }.padding(.horizontal, 10).padding(.top, 12)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(spacing: 9) {
                     ForEach(model.sceneFiles, id: \.self) { path in
+                        let active = model.activeScenePath == path
                         Button { model.openScene(path) } label: {
-                            Text(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
-                                .font(.system(size: 10, weight: model.activeScenePath == path ? .bold : .regular))
-                                .padding(.horizontal, 8).padding(.vertical, 6)
-                                .background(model.activeScenePath == path ? Color.accentColor.opacity(0.24) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                            VStack(alignment: .leading, spacing: 5) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 7).fill(active ? Color.accentColor.opacity(0.24) : Color.secondary.opacity(0.12))
+                                    Image(systemName: "cube.transparent").font(.system(size: 19, weight: .medium)).foregroundStyle(active ? Color.accentColor : Color.secondary)
+                                }.frame(height: 38)
+                                Text(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+                                    .font(.system(size: 10, weight: active ? .bold : .medium))
+                                    .lineLimit(1)
+                                Text(active ? "ACTIVE SCENE" : "OPEN SCENE")
+                                    .font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
+                            }
+                            .frame(width: 112, height: 72)
+                            .padding(6)
+                            .background(active ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(active ? Color.accentColor.opacity(0.65) : Color.secondary.opacity(0.18), lineWidth: 1))
                         }.buttonStyle(.plain)
                     }
                 }.padding(.horizontal, 8)
-            }.frame(height: 30)
+            }.frame(height: 88)
             HStack { Text("HIERARCHY").font(.caption.bold()).foregroundStyle(.secondary); Spacer(); Text(model.activeScenePath).font(.system(size: 9)).foregroundStyle(.tertiary).lineLimit(1) }.padding(.horizontal, 10)
             ScrollView {
                 VStack(spacing: 2) {
