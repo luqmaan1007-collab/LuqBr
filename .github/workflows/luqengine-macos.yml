@@ -299,7 +299,7 @@ jobs:
           MD
           printf '# Asset licences\\n\\nNo third-party art or audio is included in this starter.\\n' > "$ROOT/ASSET_LICENSES.md"
           mkdir -p dist
-          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-Starter-Project.lino" LinoStarterProject)
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-Starter-Project.zip" LinoStarterProject)
       - name: Create ChatGPT MCP ZIP
         shell: bash
         run: |
