@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Purchases, LogLevel } from "@revenuecat/purchases-js";
 import type { CustomerInfo } from "@revenuecat/purchases-js";
+import { createClient } from "../../lib/supabase/browser";
 
 export const LUQOS_ENTITLEMENT = "luqos_pro";
 
@@ -18,14 +19,6 @@ type RevenueCatContextValue = {
 const RevenueCatContext = createContext<RevenueCatContextValue | null>(null);
 const API_KEY = process.env.NEXT_PUBLIC_RC_WEB_BILLING_KEY;
 
-function getOrCreateAppUserId() {
-  const existing = window.localStorage.getItem("luqos_rc_app_user_id");
-  if (existing) return existing;
-  const created = Purchases.generateRevenueCatAnonymousAppUserId();
-  window.localStorage.setItem("luqos_rc_app_user_id", created);
-  return created;
-}
-
 export function RevenueCatProvider({ children }: { children: ReactNode }) {
   const [appUserId, setAppUserId] = useState<string | null>(null);
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
@@ -38,24 +31,19 @@ export function RevenueCatProvider({ children }: { children: ReactNode }) {
       setIsReady(true);
       return;
     }
-
     let active = true;
-    const id = getOrCreateAppUserId();
-    setAppUserId(id);
+    const supabase = createClient();
 
     async function configure() {
       try {
+        const { data } = await supabase.auth.getUser();
+        const id = data.user?.id ?? Purchases.generateRevenueCatAnonymousAppUserId();
+        setAppUserId(id);
         Purchases.setLogLevel(LogLevel.Error);
-        if (!Purchases.isConfigured()) {
-          Purchases.configure({ apiKey: API_KEY, appUserId: id });
-        } else {
-          await Purchases.getSharedInstance().changeUser(id);
-        }
+        if (!Purchases.isConfigured()) Purchases.configure({ apiKey: API_KEY, appUserId: id });
+        else await Purchases.getSharedInstance().changeUser(id);
         const info = await Purchases.getSharedInstance().getCustomerInfo();
-        if (active) {
-          setCustomerInfo(info);
-          setError(null);
-        }
+        if (active) { setCustomerInfo(info); setError(null); }
       } catch {
         if (active) setError("Could not connect to RevenueCat. Check the Web Billing key and offering configuration.");
       } finally {
@@ -64,13 +52,19 @@ export function RevenueCatProvider({ children }: { children: ReactNode }) {
     }
 
     void configure();
-    return () => { active = false; };
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextId = session?.user.id;
+      if (!nextId || !Purchases.isConfigured()) return;
+      void Purchases.getSharedInstance().changeUser(nextId).then(() => Purchases.getSharedInstance().getCustomerInfo()).then(info => {
+        if (active) { setAppUserId(nextId); setCustomerInfo(info); }
+      }).catch(() => { if (active) setError("Could not refresh your billing account."); });
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
   const refresh = async () => {
     if (!API_KEY || !Purchases.isConfigured()) return;
-    const info = await Purchases.getSharedInstance().getCustomerInfo();
-    setCustomerInfo(info);
+    setCustomerInfo(await Purchases.getSharedInstance().getCustomerInfo());
   };
 
   const value = useMemo(() => ({
