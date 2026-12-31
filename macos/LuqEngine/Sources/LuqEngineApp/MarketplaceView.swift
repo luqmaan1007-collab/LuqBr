@@ -105,7 +105,7 @@ struct MarketplaceView: View {
         guard let base = apiBase() else { return nil }
         var components = URLComponents(url: base.appendingPathComponent("api/v0/\(command)"), resolvingAgainstBaseURL: false)
         components?.queryItems = args.map { value in
-            if let separator = value.firstIndex(of: "=") {
+            if value.hasPrefix("pin=") || value.hasPrefix("cid-version=") || value.hasPrefix("wrap-with-directory="), let separator = value.firstIndex(of: "=") {
                 return URLQueryItem(name: String(value[..<separator]), value: String(value[value.index(after: separator)...]))
             }
             return URLQueryItem(name: "arg", value: value)
