@@ -104,7 +104,12 @@ struct MarketplaceView: View {
     private func rpcURL(_ command: String, args: [String]) -> URL? {
         guard let base = apiBase() else { return nil }
         var components = URLComponents(url: base.appendingPathComponent("api/v0/\(command)"), resolvingAgainstBaseURL: false)
-        components?.queryItems = args.map { URLQueryItem(name: "arg", value: $0) }
+        components?.queryItems = args.map { value in
+            if let separator = value.firstIndex(of: "=") {
+                return URLQueryItem(name: String(value[..<separator]), value: String(value[value.index(after: separator)...]))
+            }
+            return URLQueryItem(name: "arg", value: value)
+        }
         return components?.url
     }
 
@@ -168,7 +173,7 @@ struct MarketplaceView: View {
            let requestID = message["requestID"] as? String,
            let text = message["query"] as? String,
            let requestedKind = message["kind"] as? String {
-            let matches = localPackages.filter { $0.kind == requestedKind && searchable($0, query: text) }
+            let matches = (localPackages + results).filter { $0.kind == requestedKind && searchable($0, query: text) }.uniqued()
             for item in matches { await sendPeerMessage(["type": "result", "requestID": requestID, "package": item.dictionary]) }
             return
         }
@@ -290,5 +295,12 @@ struct MarketplaceView: View {
 private extension MarketplacePackage {
     var dictionary: [String: Any] {
         ["id": id, "name": name, "description": description, "author": author, "version": version, "kind": kind, "cid": cid, "sha256": sha256, "publishedAt": publishedAt]
+    }
+}
+
+private extension Array where Element: Hashable {
+    func uniqued() -> [Element] {
+        var seen = Set<Element>()
+        return filter { seen.insert($0).inserted }
     }
 }
