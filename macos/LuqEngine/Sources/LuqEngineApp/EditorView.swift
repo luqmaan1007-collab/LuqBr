@@ -30,7 +30,8 @@ struct EditorView: View {
                 Divider().frame(height: 26)
                 Button { newProjectSheet = true } label: { Label("New", systemImage: "plus") }
                 Button { showDashboard = true } label: { Label("Dashboard", systemImage: "square.grid.2x2") }
-                Button { model.openProject() } label: { Label("Open / Import ZIP", systemImage: "folder") }
+                Button { model.openProject() } label: { Label("Open / Import Project", systemImage: "folder") }
+                Button { model.exportLinoPackage() } label: { Label("Package", systemImage: "archivebox") }
                 Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
@@ -729,11 +730,11 @@ final class EditorModel: ObservableObject {
         panel.title = "Open Lino project"
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.folder, .zip]
+        panel.allowedContentTypes = [.folder, .zip, UTType(filenameExtension: "lino") ?? .data]
         guard panel.runModal() == .OK, let selected = panel.url else { return false }
         do {
             var folder = selected
-            if selected.pathExtension.lowercased() == "zip" {
+            if ["zip", "lino"].contains(selected.pathExtension.lowercased()) {
                 let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent("Lino/Imported", isDirectory: true)
                 try fm.createDirectory(at: support, withIntermediateDirectories: true)
@@ -814,6 +815,32 @@ final class EditorModel: ObservableObject {
             || manifest["engine"] as? String == "Lino"
             || manifest["package"] is [String: Any]
         return hasLinoMarker
+    }
+
+    func exportLinoPackage() {
+        guard isValidProjectManifest(at: projectURL.appendingPathComponent("project.lino")) else {
+            log("Cannot package this folder: a valid project.lino manifest is required.")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.title = "Export Lino project package"
+        panel.nameFieldStringValue = projectName + ".lino"
+        panel.allowedContentTypes = [UTType(filenameExtension: "lino") ?? .data]
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", projectURL.path, destination.path]
+        do {
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else {
+                throw NSError(domain: "Lino", code: 41, userInfo: [NSLocalizedDescriptionKey: "Could not create the .lino archive."])
+            }
+            log("Exported Lino project package: " + destination.path)
+            status = "Project package exported"
+        } catch {
+            log("Project package export failed: " + error.localizedDescription)
+        }
     }
 
     func openProjectFolder(_ folder: URL) throws {
