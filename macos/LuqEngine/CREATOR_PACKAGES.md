@@ -1,43 +1,54 @@
-# Lino creator package formats
+# Lino creator packages
 
-This document defines the package formats used by Lino. Every project is validated from its `project.lino` JSON manifest before it is opened.
+Lino creator downloads use ZIP containers with strict manifests. Lino must validate every package before import. A starter project is a ZIP archive whose filename ends in `.lino`; it must contain a valid `project.lino` manifest.
 
-## Starter projects
+## 1. Create a starter project (.lino)
 
-A distributable starter project is a ZIP archive with the `.lino` file extension. It must contain exactly one valid `project.lino` at the archive root or inside one top-level project folder. Lino imports it by extracting the archive and validating the manifest.
+1. In Lino Dashboard choose **Create Project**.
+2. Build your scene, scripts and assets inside that project.
+3. Save the project and confirm that `project.lino` exists at the project root.
+4. Choose **Package** in the editor and export the project archive with the `.lino` extension.
+5. Test the archive by importing it into a separate Lino project location.
 
-Example:
+Required structure:
 
 ```text
 MyStarter.lino
 └── MyStarter/
     ├── project.lino
-    ├── Scenes/
-    │   └── Main.luqscene
+    ├── Scenes/Main.luqscene
     ├── Scripts/
     ├── Assets/
-    ├── CMakeLists.txt
     └── README.md
 ```
 
-The `.lino` extension identifies a Lino project archive; the archive contents use ZIP format.
+The archive may also place `project.lino` directly at its root. There must be exactly one project manifest. Lino rejects archives without it, malformed manifests, path traversal and files that escape the extraction directory.
 
-## Plugin packages
+Minimal manifest:
 
-A plugin is distributed as a ZIP file containing a root `lino-plugin.json` manifest and a `Plugin/` source directory. The manifest declares its stable identifier, version, minimum Lino version, entry point, permissions and supported languages.
+```json
+{
+  "format": "lino-project",
+  "version": 1,
+  "name": "MyStarter",
+  "engine": "Lino",
+  "package": {
+    "identifier": "com.example.mystarter",
+    "version": "1.0.0",
+    "entryScene": "Scenes/Main.luqscene"
+  }
+}
+```
 
-Supported plugin source and configuration formats:
-- JavaScript: `.js`, `.mjs`
-- JSON: `.json`
-- C: `.c`, `.h`
-- C++: `.cpp`, `.cc`, `.cxx`, `.hpp`, `.h`
+## 2. Create a plugin (.zip)
 
-Example:
+A plugin is a ZIP archive with `lino-plugin.json` at its root and source files in `Plugin/`.
 
 ```text
 MyPlugin.zip
 ├── lino-plugin.json
 ├── README.md
+├── LICENSE.txt
 └── Plugin/
     ├── index.js
     ├── settings.json
@@ -46,13 +57,35 @@ MyPlugin.zip
         └── plugin.cpp
 ```
 
-Plugins must declare permissions and may not silently execute arbitrary code during installation. Native C/C++ extensions require a compatible build toolchain and platform-specific binaries or source build instructions.
+Example manifest:
 
-## 3D asset packages
+```json
+{
+  "format": "lino-plugin",
+  "version": 1,
+  "id": "com.example.myplugin",
+  "name": "My Plugin",
+  "author": "Your Name",
+  "pluginVersion": "1.0.0",
+  "minimumLinoVersion": "1.0.0",
+  "entry": "Plugin/index.js",
+  "languages": ["javascript", "json", "c", "cpp"],
+  "permissions": ["project.read", "scene.read"],
+  "description": "Describe what the plugin adds."
+}
+```
 
-A 3D asset package is a ZIP file containing a root `lino-asset.json` manifest and the model files. Lino accepts glTF 2.0 `.gltf` and binary glTF `.glb` model content. A glTF package must include all referenced buffers and textures using relative paths.
+Supported source and configuration types:
+- JavaScript: `.js`, `.mjs`
+- JSON: `.json`
+- C: `.c`, `.h`
+- C++: `.cpp`, `.cc`, `.cxx`, `.hpp`
 
-Example:
+JavaScript is the intended plugin entry language. JSON stores settings and metadata. C/C++ sources are native extension sources and require a compatible compiler, ABI and platform build instructions. Merely including native source does not make it executable. Plugins must list requested permissions and provide installation/usage instructions.
+
+## 3. Create a 3D asset package (.zip)
+
+A 3D asset archive contains `lino-asset.json` at its root plus one or more glTF 2.0 models.
 
 ```text
 SciFiCrate.zip
@@ -62,14 +95,43 @@ SciFiCrate.zip
 └── LICENSE.txt
 ```
 
-## Validation rules
+Example manifest:
 
-- Reject path traversal, absolute paths, duplicate package identifiers and malformed JSON.
-- Reject packages with missing manifests or missing referenced files.
-- Keep package extraction inside Lino's managed install directory.
-- Show author, version, licence, file types and requested permissions before installation.
-- Do not execute plugin code or load native libraries until the user explicitly enables the plugin.
+```json
+{
+  "format": "lino-asset",
+  "version": 1,
+  "id": "com.example.scificrate",
+  "name": "Sci-Fi Crate",
+  "author": "Your Name",
+  "assetVersion": "1.0.0",
+  "model": "model.glb",
+  "license": "CC-BY-4.0",
+  "description": "A modular sci-fi storage crate."
+}
+```
 
-## Publishing and global discovery
+Supported model formats are glTF 2.0 `.gltf` and binary glTF `.glb`. A `.gltf` package must include every referenced buffer and texture using safe relative paths. Include a preview and a licence/attribution file.
 
-A global marketplace requires a public registry service, durable package storage, publisher authentication, moderation/reporting, versioning and download integrity checks. The current Lino repository does not yet contain that production service. The AI Assistant package centre is separate from the marketplace; it creates local connection bundles and does not publish user content. Do not treat local files or unreviewed uploads as globally published items.
+## 4. Validate before sharing
+
+- Keep the matching manifest at the ZIP root.
+- Use unique reverse-domain IDs and semantic versions.
+- Include author, description and licence information.
+- Never include passwords, API keys, private certificates or personal data.
+- Avoid absolute paths, `..` path traversal, symlink escapes and duplicate IDs.
+- Include all referenced models, buffers, textures and other dependencies.
+- Test installation in a disposable project before distributing.
+- Plugins must not execute or load native libraries during installation. The user must explicitly enable them after reviewing permissions.
+
+## 5. Publish and discover
+
+A package ZIP is not globally published merely because it exists on disk or is copied into a project. Global search must only show packages that have been accepted into Lino's public catalogue. A production catalogue needs publisher authentication, package storage, moderation/reporting, version history, integrity hashes and a public search API.
+
+**Current implementation status:** Lino defines the project, plugin and asset package formats, and can create project archives. The global public catalogue, in-app plugin/asset search, publisher upload/review service and one-click marketplace installation are not yet connected. Do not label a local ZIP as globally published. These services must be deployed before global publishing and discovery can be enabled.
+
+## 6. AI assistant connection packages
+
+Open **AI Assistant** inside a project to create a Claude Desktop `.mcpb` bundle or a ChatGPT Desktop / Codex MCP ZIP. The selected project must have a valid `project.lino`. Follow the README included in the downloaded package.
+
+The current MCP server edits project files and the serialized main scene. The separate C++ Studio watches the scene file and reloads it. This is not yet a full in-memory editor API: viewport inspection, direct gizmo manipulation, mesh editing, animation timeline and play/stop control are not exposed through MCP.
