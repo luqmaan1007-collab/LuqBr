@@ -11,6 +11,7 @@ struct EditorView: View {
     @State private var exportSheet = false
     @State private var buildSheet = false
     @State private var mcpSheet = false
+    @State private var marketplaceSheet = false
     @State private var showInspector = true
     @State private var showConsole = true
     @State private var tab = "Viewport"
@@ -41,6 +42,7 @@ struct EditorView: View {
                 Button { buildSheet = true } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
                 Spacer()
+                Button { marketplaceSheet = true } label: { Label("Marketplace", systemImage: "shippingbox") }
                 Button { mcpSheet = true } label: { Label("AI Assistant", systemImage: "sparkles") }.tint(.purple)
                 Button { showConsole.toggle() } label: { Image(systemName: "terminal") }
                 Button { showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
@@ -185,6 +187,7 @@ struct EditorView: View {
         .sheet(isPresented: $exportSheet) { exportPanel }
         .sheet(isPresented: $buildSheet) { buildPanel }
         .sheet(isPresented: $mcpSheet) { AIHubView(projectURL: model.projectURL, mcpExecutableURL: model.engineRoot.appendingPathComponent("bin/luqengine-mcp")) }
+        .sheet(isPresented: $marketplaceSheet) { MarketplaceView() }
         .onOpenURL { if model.openProject(at: $0) { showDashboard = false } }
         .alert("Create project file", isPresented: $newFileAlert) {
             TextField("Relative path", text: $newFilePath)
