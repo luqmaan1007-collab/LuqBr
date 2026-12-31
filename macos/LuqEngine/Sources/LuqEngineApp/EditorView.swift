@@ -18,6 +18,7 @@ struct EditorView: View {
     @State private var showDashboard = true
     @State private var newFileAlert = false
     @State private var newFilePath = "Scripts/NewFile.txt"
+    @State private var dashboardSearch = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -205,6 +206,19 @@ struct EditorView: View {
                         Text("GAME DEVELOPMENT STUDIO").font(.caption2.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Spacer()
+                    HStack(spacing: 7) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Search projects", text: $dashboardSearch)
+                            .textFieldStyle(.plain)
+                            .frame(width: 190)
+                        if !dashboardSearch.isEmpty {
+                            Button { dashboardSearch = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 11).padding(.vertical, 8)
+                    .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
                     Text("PROJECT HUB").font(.caption.bold()).tracking(1.5).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 14) {
@@ -223,7 +237,7 @@ struct EditorView: View {
                     HStack {
                         Text("YOUR PROJECTS").font(.caption.bold()).tracking(1.2).foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(model.recentProjectPaths.count) saved").font(.caption2).foregroundStyle(.tertiary)
+                        Text("\(model.recentProjectPaths.filter { dashboardSearch.isEmpty || URL(fileURLWithPath: $0).lastPathComponent.localizedCaseInsensitiveContains(dashboardSearch) || $0.localizedCaseInsensitiveContains(dashboardSearch) }.count) found").font(.caption2).foregroundStyle(.tertiary)
                     }
                     if model.recentProjectPaths.isEmpty {
                         Text("Your created and opened projects will appear here.").font(.caption).foregroundStyle(.secondary)
@@ -232,7 +246,7 @@ struct EditorView: View {
                     } else {
                         ScrollView {
                             VStack(spacing: 7) {
-                                ForEach(model.recentProjectPaths, id: \.self) { path in
+                                ForEach(model.recentProjectPaths.filter { dashboardSearch.isEmpty || URL(fileURLWithPath: $0).lastPathComponent.localizedCaseInsensitiveContains(dashboardSearch) || $0.localizedCaseInsensitiveContains(dashboardSearch) }, id: \.self) { path in
                                     HStack(spacing: 10) {
                                         Image(systemName: "folder.fill").foregroundStyle(.cyan)
                                         VStack(alignment: .leading, spacing: 2) {
@@ -251,6 +265,9 @@ struct EditorView: View {
                                     }
                                     .accessibilityAddTraits(.isButton)
                                 }
+                            }
+                            if model.recentProjectPaths.contains(where: { dashboardSearch.isEmpty || URL(fileURLWithPath: $0).lastPathComponent.localizedCaseInsensitiveContains(dashboardSearch) || $0.localizedCaseInsensitiveContains(dashboardSearch) }) == false {
+                                Text("No projects match your search.").font(.caption).foregroundStyle(.secondary).padding(14)
                             }
                         }.frame(maxHeight: 180)
                     }
