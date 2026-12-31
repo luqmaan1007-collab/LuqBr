@@ -139,12 +139,48 @@ func writeGameFile(_ folder:URL,_ path:String,_ content:String) throws {
     try writeFile(relative,content)
 }
 
+func readMainScene() throws -> (URL, [String: Any]) {
+    let url = try resolve("Scenes/Main.luqscene")
+    let data = try Data(contentsOf: url)
+    guard let scene = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          scene["format"] as? String == "luqscene",
+          var objects = scene["objects"] as? [[String: Any]] else {
+        throw NSError(domain: "LuqEngineMCP", code: 40, userInfo: [NSLocalizedDescriptionKey: "Scenes/Main.luqscene is not a valid Lino scene."])
+    }
+    _ = objects
+    return (url, scene)
+}
+func writeMainScene(_ url: URL, _ scene: [String: Any]) throws {
+    let data = try JSONSerialization.data(withJSONObject: scene, options: [.prettyPrinted, .sortedKeys])
+    guard data.count <= maxBytes else { throw NSError(domain: "LuqEngineMCP", code: 41, userInfo: [NSLocalizedDescriptionKey: "Scene file exceeds 2 MB."]) }
+    try data.write(to: url, options: .atomic)
+}
+func vector3(_ value: Any?) -> [Double]? {
+    guard let values = value as? [Any], values.count == 3 else { return nil }
+    let numbers = values.compactMap { item -> Double? in
+        if let number = item as? NSNumber { return number.doubleValue }
+        if let number = item as? Double { return number }
+        return nil
+    }
+    guard numbers.count == 3, numbers.allSatisfy({ $0.isFinite && abs($0) <= 1_000_000 }) else { return nil }
+    return numbers
+}
+func sceneObjectName(_ raw: String, _ fallback: String) -> String {
+    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let safe = String(value.filter { $0.isLetter || $0.isNumber || " _-".contains($0) }.prefix(64))
+    return safe.isEmpty ? fallback : safe
+}
+
 let tools:[[String:Any]]=[
 ["name":"inspect_project","description":"List files in the current game workspace or a subfolder.","inputSchema":["type":"object","properties":["path":["type":"string"]]]],
 ["name":"read_file","description":"Read a UTF-8 project file up to 2 MB.","inputSchema":["type":"object","properties":["path":["type":"string"]],"required":["path"]]],
 ["name":"write_file","description":"Atomically create or replace a UTF-8 project file up to 2 MB.","inputSchema":["type":"object","properties":["path":["type":"string"],"content":["type":"string"]],"required":["path","content"]]],
 ["name":"apply_patch","description":"Replace one exact text occurrence in a file; requires exactly one match.","inputSchema":["type":"object","properties":["path":["type":"string"],"oldText":["type":"string"],"newText":["type":"string"]],"required":["path","oldText","newText"]]],
 ["name":"create_scene","description":"Create a LuqEngine scene descriptor under Scenes/.","inputSchema":["type":"object","properties":["name":["type":"string"]],"required":["name"]]],
+["name":"get_active_scene","description":"Read the main scene currently open in Lino Studio. The running C++ Studio reloads external scene-file changes automatically.","inputSchema":["type":"object","properties":[:]]],
+["name":"create_scene_object","description":"Create a real scene object in Scenes/Main.luqscene. A running Lino C++ Studio reloads the scene automatically.","inputSchema":["type":"object","properties":["name":["type":"string"],"type":["type":"string","enum":["mesh","camera","directional_light","point_light","character","trigger","rigid_body"]],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3]],"required":["name","type"]]],
+["name":"update_scene_object","description":"Update position, rotation, scale or mesh of an object in the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]]]]],
+["name":"delete_scene_object","description":"Delete an object from the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"]]]],
 ["name":"create_cloth_config","description":"Create a cloth config with wrinkle, wind and self-collision settings.","inputSchema":["type":"object","properties":["name":["type":"string"],"resolution":["type":"integer"],"stiffness":["type":"number"]],"required":["name"]]],
 ["name":"create_game_project","description":"Scaffold a LuqEngine game project with a scene, player controller, design checklist and asset/licence folders.","inputSchema":["type":"object","properties":["name":["type":"string"]],"required":["name"]]],
 ["name":"run_task","description":"Run an allowlisted validation task: cmake-configure, cmake-build, cmake-test, swift-build or godot-check. Arbitrary shell commands are not accepted.","inputSchema":["type":"object","properties":["task":["type":"string","enum":["cmake-configure","cmake-build","cmake-test","swift-build","godot-check"]]],"required":["task"]]]
@@ -153,7 +189,7 @@ func handle(_ message:[String:Any]) {
     let id=message["id"] ?? NSNull()
     guard let method=message["method"] as? String else{return}
     if method=="notifications/initialized"{return}
-    if method=="initialize"{result(id,["protocolVersion":"2024-11-05","capabilities":["tools":[:]],"serverInfo":["name":"luqengine-mcp","version":"0.2.0"]]);return}
+    if method=="initialize"{result(id,["protocolVersion":"2024-11-05","capabilities":["tools":[:]],"serverInfo":["name":"luqengine-mcp","version":"0.3.0"]]);return}
     if method=="ping"{result(id,[:]);return}
     if method=="tools/list"{result(id,["tools":tools]);return}
     if method=="resources/list"{result(id,["resources":[]]);return}
@@ -174,6 +210,69 @@ func handle(_ message:[String:Any]) {
                 let source=try String(contentsOf:resolve(path),encoding:.utf8), count=source.components(separatedBy:old).count-1
                 guard count==1 else{throw NSError(domain:"LuqEngineMCP",code:32,userInfo:[NSLocalizedDescriptionKey:"Expected exactly one match, found \(count). No changes made."])}
                 try writeFile(path,source.replacingOccurrences(of:old,with:new));result(id,toolText("Patched \(path)"))
+            case "get_active_scene":
+                let (_, activeScene) = try readMainScene()
+                let activeData = try JSONSerialization.data(withJSONObject: activeScene, options: [.prettyPrinted, .sortedKeys])
+                result(id, toolText(String(data: activeData, encoding: .utf8) ?? "{}"))
+            case "create_scene_object":
+                let (sceneURL, currentScene) = try readMainScene()
+                var scene = currentScene
+                var objects = scene["objects"] as? [[String: Any]] ?? []
+                let rawType = args["type"] as? String ?? "mesh"
+                let allowedTypes: Set<String> = ["mesh", "camera", "directional_light", "point_light", "character", "trigger", "rigid_body"]
+                guard allowedTypes.contains(rawType) else { throw NSError(domain: "LuqEngineMCP", code: 42, userInfo: [NSLocalizedDescriptionKey: "Unsupported scene object type."]) }
+                let objectName = sceneObjectName(args["name"] as? String ?? "", "Object")
+                guard !objects.contains(where: { ($0["name"] as? String)?.lowercased() == objectName.lowercased() }) else { throw NSError(domain: "LuqEngineMCP", code: 43, userInfo: [NSLocalizedDescriptionKey: "An object with that name already exists."]) }
+                let meshName = args["mesh"] as? String ?? "cube"
+                let allowedMeshes: Set<String> = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "capsule"]
+                guard rawType != "mesh" || allowedMeshes.contains(meshName) else { throw NSError(domain: "LuqEngineMCP", code: 44, userInfo: [NSLocalizedDescriptionKey: "Unsupported primitive mesh."]) }
+                let position = vector3(args["position"]) ?? [0, 0.5, 0]
+                var object: [String: Any] = ["id": UUID().uuidString, "name": objectName, "type": rawType, "position": position, "rotation": [0, 0, 0], "scale": [1, 1, 1]]
+                if rawType == "mesh" { object["mesh"] = "builtin:" + meshName }
+                objects.append(object)
+                scene["objects"] = objects
+                try writeMainScene(sceneURL, scene)
+                result(id, toolText("Created scene object \(objectName). The running Lino Studio will reload the main scene."))
+            case "update_scene_object":
+                let (sceneURL, currentScene) = try readMainScene()
+                var scene = currentScene
+                var objects = scene["objects"] as? [[String: Any]] ?? []
+                let objectID = args["object_id"] as? String ?? ""
+                let objectName = args["name"] as? String ?? ""
+                guard !objectID.isEmpty || !objectName.isEmpty,
+                      let index = objects.firstIndex(where: { (!objectID.isEmpty && ($0["id"] as? String) == objectID) || (!objectName.isEmpty && ($0["name"] as? String) == objectName) }) else {
+                    throw NSError(domain: "LuqEngineMCP", code: 45, userInfo: [NSLocalizedDescriptionKey: "Provide a matching object_id or name."])
+                }
+                var updated = objects[index]
+                for key in ["position", "rotation", "scale"] where args[key] != nil {
+                    guard let values = vector3(args[key]) else { throw NSError(domain: "LuqEngineMCP", code: 46, userInfo: [NSLocalizedDescriptionKey: "\(key) must contain three finite numbers."]) }
+                    updated[key] = values
+                }
+                if let meshName = args["mesh"] as? String {
+                    let allowedMeshes: Set<String> = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "capsule"]
+                    guard allowedMeshes.contains(meshName) else { throw NSError(domain: "LuqEngineMCP", code: 47, userInfo: [NSLocalizedDescriptionKey: "Unsupported primitive mesh."]) }
+                    updated["mesh"] = "builtin:" + meshName
+                    updated["type"] = "mesh"
+                }
+                objects[index] = updated
+                scene["objects"] = objects
+                try writeMainScene(sceneURL, scene)
+                result(id, toolText("Updated scene object \(updated["name"] as? String ?? objectName). The running Lino Studio will reload the main scene."))
+            case "delete_scene_object":
+                let (sceneURL, currentScene) = try readMainScene()
+                var scene = currentScene
+                var objects = scene["objects"] as? [[String: Any]] ?? []
+                let objectID = args["object_id"] as? String ?? ""
+                let objectName = args["name"] as? String ?? ""
+                guard !objectID.isEmpty || !objectName.isEmpty,
+                      let index = objects.firstIndex(where: { (!objectID.isEmpty && ($0["id"] as? String) == objectID) || (!objectName.isEmpty && ($0["name"] as? String) == objectName) }) else {
+                    throw NSError(domain: "LuqEngineMCP", code: 48, userInfo: [NSLocalizedDescriptionKey: "Provide a matching object_id or name."])
+                }
+                let removedName = objects[index]["name"] as? String ?? objectName
+                objects.remove(at: index)
+                scene["objects"] = objects
+                try writeMainScene(sceneURL, scene)
+                result(id, toolText("Deleted scene object \(removedName). The running Lino Studio will reload the main scene."))
             case "create_scene":
                 let name=safeName(args["name"] as? String ?? "Main","Main")
                 let scene:[String:Any]=["format":"luqscene","version":1,"name":name,"objects":[["name":"Main Camera","type":"camera"],["name":"Key Light","type":"directional_light"],["name":"Ground","type":"mesh","mesh":"builtin:plane"]]]
