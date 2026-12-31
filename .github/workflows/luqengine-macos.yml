@@ -70,17 +70,18 @@ jobs:
           grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
 
-  marketplace-p2p-check:
-    name: Marketplace P2P integration checks
+  marketplace-integration-check:
+    name: Marketplace integration checks
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Verify IPFS P2P client and no hosted endpoint requirement
+      - name: Verify GitHub discovery and safe ZIP downloads
         run: |
-          grep -q 'pubsub/sub' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
-          grep -q 'pubsub/pub' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
-          grep -q 'SHA256.hash' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
-          ! grep -q 'Marketplace HTTPS endpoint' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'api.github.com/search/repositories' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'zipball/' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'Assets/Marketplace/Downloads' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'options: .atomic' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'Downloads are saved as ZIP files and are not executed automatically' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
 
   runtime-matrix:
     name: Shared runtime - ${{ matrix.name }}
