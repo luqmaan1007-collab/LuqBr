@@ -19,6 +19,15 @@ type RevenueCatContextValue = {
 const RevenueCatContext = createContext<RevenueCatContextValue | null>(null);
 const API_KEY = process.env.NEXT_PUBLIC_RC_WEB_BILLING_KEY;
 
+function anonymousId() {
+  const key = "luqos_rc_app_user_id";
+  const saved = window.localStorage.getItem(key);
+  if (saved) return saved;
+  const id = Purchases.generateRevenueCatAnonymousAppUserId();
+  window.localStorage.setItem(key, id);
+  return id;
+}
+
 export function RevenueCatProvider({ children }: { children: ReactNode }) {
   const [appUserId, setAppUserId] = useState<string | null>(null);
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo | null>(null);
@@ -32,12 +41,23 @@ export function RevenueCatProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
-    const supabase = createClient();
-
+    let unsubscribe = () => {};
     async function configure() {
       try {
-        const { data } = await supabase.auth.getUser();
-        const id = data.user?.id ?? Purchases.generateRevenueCatAnonymousAppUserId();
+        let id = anonymousId();
+        if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+          const supabase = createClient();
+          const { data } = await supabase.auth.getUser();
+          if (data.user) id = data.user.id;
+          const listener = supabase.auth.onAuthStateChange((_event, session) => {
+            const nextId = session?.user.id ?? anonymousId();
+            if (!Purchases.isConfigured()) return;
+            void Purchases.getSharedInstance().changeUser(nextId).then(() => Purchases.getSharedInstance().getCustomerInfo()).then(info => {
+              if (active) { setAppUserId(nextId); setCustomerInfo(info); }
+            }).catch(() => { if (active) setError("Could not refresh your billing account."); });
+          });
+          unsubscribe = () => listener.data.subscription.unsubscribe();
+        }
         setAppUserId(id);
         Purchases.setLogLevel(LogLevel.Error);
         if (!Purchases.isConfigured()) Purchases.configure({ apiKey: API_KEY, appUserId: id });
@@ -45,21 +65,13 @@ export function RevenueCatProvider({ children }: { children: ReactNode }) {
         const info = await Purchases.getSharedInstance().getCustomerInfo();
         if (active) { setCustomerInfo(info); setError(null); }
       } catch {
-        if (active) setError("Could not connect to RevenueCat. Check the Web Billing key and offering configuration.");
+        if (active) setError("Could not connect to RevenueCat or Supabase. Check the public keys and project configuration.");
       } finally {
         if (active) setIsReady(true);
       }
     }
-
     void configure();
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      const nextId = session?.user.id;
-      if (!nextId || !Purchases.isConfigured()) return;
-      void Purchases.getSharedInstance().changeUser(nextId).then(() => Purchases.getSharedInstance().getCustomerInfo()).then(info => {
-        if (active) { setAppUserId(nextId); setCustomerInfo(info); }
-      }).catch(() => { if (active) setError("Could not refresh your billing account."); });
-    });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   const refresh = async () => {
