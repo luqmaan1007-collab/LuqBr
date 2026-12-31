@@ -17,7 +17,7 @@ export default function Home() {
   const [notice, setNotice] = useState("Loading your workspace…");
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState("");
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(() => process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? createClient() : null, []);
   const filtered = useMemo(() => leads.filter(lead => [lead.name, lead.company, lead.service, lead.status].join(" ").toLowerCase().includes(query.toLowerCase())), [leads, query]);
   const won = leads.filter(lead => lead.status === "Won").length;
   const pipeline = leads.filter(lead => lead.status !== "Lost").reduce((sum, lead) => sum + lead.value, 0);
@@ -31,6 +31,11 @@ export default function Home() {
 
   useEffect(() => {
     let activePage = true;
+    if (!supabase) {
+      setNotice("Connect Supabase to enable accounts and saved leads.");
+      setLoading(false);
+      return () => { activePage = false; };
+    }
     async function start() {
       const { data } = await supabase.auth.getUser();
       if (!data.user) { window.location.href = "/auth"; return; }
