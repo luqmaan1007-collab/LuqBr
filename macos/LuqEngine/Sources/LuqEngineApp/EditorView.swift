@@ -1191,7 +1191,6 @@ final class EditorModel: ObservableObject {
         activeScenePath = path
         refreshSceneObjects()
         selectedObject = sceneObjects.first ?? ""
-        tab = "Viewport"
         status = "Opened scene " + URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
         log("Scene switched to " + path)
     }
@@ -1310,6 +1309,10 @@ final class EditorModel: ObservableObject {
         do {
             try writeJSON(scene, projectURL.appendingPathComponent(path))
             refreshFiles()
+            activeScenePath = path
+            refreshSceneFiles()
+            refreshSceneObjects()
+            selectedObject = sceneObjects.first ?? ""
             openFile(path)
             log("Created " + path)
         } catch { log(error.localizedDescription) }
@@ -1327,7 +1330,7 @@ final class EditorModel: ObservableObject {
             try writeJSON(scene, url)
             refreshFiles()
             refreshSceneObjects()
-            openFile("Scenes/Main.luqscene")
+            openFile(activeScenePath)
             selectedObject = name
             log("Added " + name)
         } catch { log(error.localizedDescription) }
