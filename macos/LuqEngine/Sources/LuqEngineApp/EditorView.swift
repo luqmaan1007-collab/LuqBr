@@ -649,6 +649,7 @@ final class EditorModel: ObservableObject {
 
     private let fm = FileManager.default
     private let recentProjectsKey = "Lino.RecentProjects"
+    private var appBridgeTimer: Timer?
 
     init() {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -662,6 +663,153 @@ final class EditorModel: ObservableObject {
             refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
         } catch { log(error.localizedDescription) }
+        publishAppBridgeStatus()
+        appBridgeTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.processAppBridgeRequest() }
+        }
+    }
+
+    deinit {
+        appBridgeTimer?.invalidate()
+    }
+
+    private func publishAppBridgeStatus() {
+        let marker: [String: Any] = ["protocol":"lino-app-control","version":1,"project":projectURL.path,"pid":ProcessInfo.processInfo.processIdentifier]
+        if let data = try? JSONSerialization.data(withJSONObject:marker,options:[.sortedKeys]) {
+            try? data.write(to:projectURL.appendingPathComponent(".lino-app.json"),options:.atomic)
+        }
+    }
+
+    private func processAppBridgeRequest() {
+        let requestURL = projectURL.appendingPathComponent(".lino-app-request.json")
+        guard let data = try? Data(contentsOf:requestURL),
+              let request = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let requestID = request["requestId"] as? String,
+              let action = request["action"] as? String else { return }
+        try? fm.removeItem(at:requestURL)
+        var response: [String:Any] = ["requestId":requestID,"ok":true]
+        do {
+            switch action {
+            case "inspect":
+                refreshFiles()
+                refreshSceneObjects()
+                response["project"] = projectURL.path
+                response["projectName"] = projectName
+                response["selectedFile"] = selectedFile ?? ""
+                response["selectedObject"] = selectedObject
+                response["playing"] = playing
+                response["busy"] = busy
+                response["files"] = files
+                response["sceneObjects"] = sceneObjects
+                response["status"] = status
+            case "refresh":
+                refreshFiles()
+                refreshSceneObjects()
+                response["files"] = files
+                response["sceneObjects"] = sceneObjects
+            case "open_file":
+                let path = request["path"] as? String ?? ""
+                openFile(path)
+                response["selectedFile"] = selectedFile ?? ""
+            case "create_file":
+                let path = request["path"] as? String ?? ""
+                let url = try appBridgeResolve(path, missing:true)
+                guard !fm.fileExists(atPath:url.path) else { throw NSError(domain:"LinoAppBridge",code:1,userInfo:[NSLocalizedDescriptionKey:"File already exists."]) }
+                try fm.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
+                try (request["content"] as? String ?? "").write(to:url,atomically:true,encoding:.utf8)
+                refreshFiles()
+                openFile(path)
+                response["created"] = path
+            case "create_folder":
+                let path = request["path"] as? String ?? ""
+                let url = try appBridgeResolve(path,missing:true)
+                try fm.createDirectory(at:url,withIntermediateDirectories:true)
+                refreshFiles()
+                response["created"] = path
+            case "delete_file":
+                let path = request["path"] as? String ?? ""
+                guard path != "project.lino" else { throw NSError(domain:"LinoAppBridge",code:2,userInfo:[NSLocalizedDescriptionKey:"The project manifest cannot be deleted through MCP."]) }
+                let url = try appBridgeResolve(path)
+                try fm.removeItem(at:url)
+                if selectedFile == path { selectedFile = nil; editorText = "" }
+                refreshFiles()
+                response["deleted"] = path
+            case "rename_file":
+                let source = try appBridgeResolve(request["path"] as? String ?? "")
+                let destinationPath = request["newPath"] as? String ?? ""
+                let destination = try appBridgeResolve(destinationPath,missing:true)
+                try fm.createDirectory(at:destination.deletingLastPathComponent(),withIntermediateDirectories:true)
+                try fm.moveItem(at:source,to:destination)
+                if selectedFile == request["path"] as? String { selectedFile = destinationPath }
+                refreshFiles()
+                response["renamedTo"] = destinationPath
+            case "select_object":
+                selectedObject = request["name"] as? String ?? selectedObject
+                response["selectedObject"] = selectedObject
+            case "add_object":
+                let type = request["type"] as? String ?? "mesh"
+                let mesh = request["mesh"] as? String ?? "cube"
+                addObject(type,mesh:mesh)
+                response["selectedObject"] = selectedObject
+            case "set_transform":
+                let name = request["name"] as? String ?? selectedObject
+                selectedObject = name
+                func vector(_ key:String,_ fallback:[Double]) throws -> [Double] {
+                    guard let values = request[key] as? [NSNumber], values.count == 3 else { return fallback }
+                    let numbers = values.map(\.doubleValue)
+                    guard numbers.allSatisfy({$0.isFinite && abs($0) <= 1_000_000}) else { throw NSError(domain:"LinoAppBridge",code:3,userInfo:[NSLocalizedDescriptionKey:"Invalid transform vector."]) }
+                    return numbers
+                }
+                if request["position"] != nil { transformPosition = try vector("position",transformPosition) }
+                if request["rotation"] != nil { transformRotation = try vector("rotation",transformRotation) }
+                if request["scale"] != nil { transformScale = try vector("scale",transformScale) }
+                persistSelectedTransform()
+                response["name"] = selectedObject
+            case "preview":
+                let enabled = request["enabled"] as? Bool ?? true
+                playing = enabled
+                status = enabled ? "Game preview running" : "Editor mode"
+                log(enabled ? "[GAME] Preview started." : "[GAME] Preview stopped.")
+                response["playing"] = playing
+            case "build":
+                let raw = request["target"] as? String ?? "macOS"
+                guard let target = EngineBuildTarget(rawValue:raw) else { throw NSError(domain:"LinoAppBridge",code:4,userInfo:[NSLocalizedDescriptionKey:"Target must be macOS, windows, android or iPhone."]) }
+                build(for:target)
+                response["accepted"] = true
+                response["target"] = raw
+            case "export":
+                let raw = request["target"] as? String ?? "dmg"
+                guard let target = EngineExport(rawValue:raw) else { throw NSError(domain:"LinoAppBridge",code:5,userInfo:[NSLocalizedDescriptionKey:"Target must be dmg, exe, apk or ipa."]) }
+                exportTarget = target
+                chooseExportFolder()
+                response["accepted"] = true
+                response["target"] = raw
+            case "console":
+                let message = request["message"] as? String ?? ""
+                log("[AI] " + message)
+                response["logged"] = true
+            default:
+                throw NSError(domain:"LinoAppBridge",code:6,userInfo:[NSLocalizedDescriptionKey:"Unsupported Lino app action: " + action])
+            }
+        } catch {
+            response["ok"] = false
+            response["error"] = error.localizedDescription
+        }
+        let responseURL = projectURL.appendingPathComponent(".lino-app-response.json")
+        if let bytes = try? JSONSerialization.data(withJSONObject:response,options:[.sortedKeys]) {
+            try? bytes.write(to:responseURL,options:.atomic)
+        }
+        publishAppBridgeStatus()
+    }
+
+    private func appBridgeResolve(_ path:String,missing:Bool = false) throws -> URL {
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.split(separator:"/",omittingEmptySubsequences:false).contains(".."), !path.split(separator:"/",omittingEmptySubsequences:false).contains("") else {
+            throw NSError(domain:"LinoAppBridge",code:7,userInfo:[NSLocalizedDescriptionKey:"Use a safe relative project path."])
+        }
+        let url = projectURL.appendingPathComponent(path).standardizedFileURL
+        guard url.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else { throw NSError(domain:"LinoAppBridge",code:8,userInfo:[NSLocalizedDescriptionKey:"Path escapes the project."]) }
+        if !missing && !fm.fileExists(atPath:url.path) { throw NSError(domain:"LinoAppBridge",code:9,userInfo:[NSLocalizedDescriptionKey:"File not found: " + path]) }
+        return url
     }
 
     var engineRoot: URL {
@@ -872,6 +1020,7 @@ final class EditorModel: ObservableObject {
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         projectURL = resolved.standardizedFileURL
+        publishAppBridgeStatus()
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
         rememberProject(projectURL)
         refreshFiles()
@@ -1137,6 +1286,11 @@ final class EditorModel: ObservableObject {
     }
 
     func build(for target: EngineBuildTarget) {
+        if target != .macOS {
+            exportTarget = target == .windows ? .exe : target == .android ? .apk : .ipa
+            chooseExportFolder()
+            return
+        }
         guard fm.fileExists(atPath: projectURL.appendingPathComponent("project.lino").path) else {
             log("Build stopped: project.lino package manifest is missing.")
             status = "Project manifest missing"
@@ -1302,17 +1456,17 @@ final class EditorModel: ObservableObject {
             process.environment = env
             do {
                 try process.run()
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                return (process.terminationStatus,String(data:data,encoding:.utf8) ?? "Output encoding error")
+                pipe.fileHandleForReading.readabilityHandler = nil
+                return (process.terminationStatus,"")
             } catch { return (-1,error.localizedDescription) }
         }
         Task {
             let result = await task.value
             busy = false
             status = result.0 == 0 ? "Task completed" : "Task failed"
-            log(result.1)
-            log(result.0 == 0 ? "Finished successfully." : "Process exited with code " + String(result.0))
+            if !result.1.isEmpty { log(result.1) }
+            log(result.0 == 0 ? "[BUILD] Finished successfully." : "[BUILD] Process exited with code " + String(result.0))
         }
     }
 
