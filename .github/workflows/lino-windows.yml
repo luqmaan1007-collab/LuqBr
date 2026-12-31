@@ -61,7 +61,7 @@ jobs:
           try {
             rc.exe /nologo /fo LinoResources.res LinoResources.rc
             if ($LASTEXITCODE -ne 0) { throw "Windows resource compilation failed." }
-            cl.exe /nologo /EHsc /std:c++20 /DUNICODE /D_UNICODE LinoLauncher.cpp LinoResources.res /link /SUBSYSTEM:WINDOWS shell32.lib ole32.lib /OUT:../../dist/Lino.exe
+            cl.exe /nologo /EHsc /std:c++20 /DUNICODE /D_UNICODE LinoLauncher.cpp LinoResources.res /link /SUBSYSTEM:WINDOWS shell32.lib ole32.lib user32.lib /OUT:../../dist/Lino.exe
             if ($LASTEXITCODE -ne 0) { throw "Single-file Lino launcher compilation failed." }
           } finally {
             Pop-Location
