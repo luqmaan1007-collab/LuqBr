@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@revenuecat/purchases-js": "^1.27.0",
+    "@revenuecat/purchases-js": "^1.85.0",
     "next": "15.3.3",
     "react": "19.1.0",
     "react-dom": "19.1.0"
