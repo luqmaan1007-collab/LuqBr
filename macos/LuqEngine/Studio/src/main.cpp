@@ -536,6 +536,10 @@ int main(int argc,char** argv) {
                 else if(operation=="stop") { animationPlaying=false; response={{"ok",true},{"playing",false}}; }
                 else if(operation=="seek") { animationPlaying=false; float t=std::max(0.0f,request.value("time",0.0f)); currentFrame=(int)std::round(t*30.0f); SampleTransform(o,t); SampleRig(o,t); response={{"ok",true},{"frame",currentFrame},{"time",t}}; }
                 else throw std::runtime_error("Animation operation must be add_key, play, stop or seek");
+            } else if(action=="camera") {
+                if(request.contains("position")) camera.position=vectorFrom("position",camera.position);
+                if(request.contains("target")) camera.target=vectorFrom("target",camera.target);
+                response={{"ok",true},{"cameraPosition",{camera.position.x,camera.position.y,camera.position.z}},{"cameraTarget",{camera.target.x,camera.target.y,camera.target.z}}};
             } else if(action=="viewport") {
                 response={{"ok",true},{"width",GetScreenWidth()},{"height",GetScreenHeight()},{"cameraPosition",{camera.position.x,camera.position.y,camera.position.z}},{"cameraTarget",{camera.target.x,camera.target.y,camera.target.z}},{"selected",selected>=0&&selected<(int)objects.size()?objects[selected].id:""}};
             } else throw std::runtime_error("Unknown live editor action");
