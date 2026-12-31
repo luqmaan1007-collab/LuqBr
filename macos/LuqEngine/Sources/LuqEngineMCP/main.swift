@@ -16,9 +16,18 @@ func rpcError(_ id: Any, _ code: Int, _ message: String) { send(["jsonrpc":"2.0"
 func toolText(_ value: String, _ failed: Bool = false) -> [String: Any] { ["content":[["type":"text","text":value]],"isError":failed] }
 
 let fm = FileManager.default
-let configuredRoot = ProcessInfo.processInfo.environment["LUQENGINE_WORKSPACE"] ?? fm.currentDirectoryPath
-let root = URL(fileURLWithPath: configuredRoot, isDirectory: true).standardizedFileURL
-let rootPrefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+let configuredRootURL = URL(fileURLWithPath:ProcessInfo.processInfo.environment["LUQENGINE_WORKSPACE"] ?? fm.currentDirectoryPath,isDirectory:true).standardizedFileURL
+var root: URL {
+    let marker = configuredRootURL.appendingPathComponent(".lino-app.json")
+    if let data = try? Data(contentsOf:marker),
+       let status = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+       let activePath = status["project"] as? String {
+        let active = URL(fileURLWithPath:activePath,isDirectory:true).standardizedFileURL
+        if active.isFileURL { return active }
+    }
+    return configuredRootURL
+}
+var rootPrefix: String { root.path.hasSuffix("/") ? root.path : root.path + "/" }
 let maxBytes = 2_000_000
 
 func safeName(_ input: String, _ fallback: String) -> String {
