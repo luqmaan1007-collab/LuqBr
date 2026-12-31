@@ -3,16 +3,23 @@
 Open **AI Assistant** from the editor toolbar while a valid Lino project is open. The project root must contain a valid `project.lino` manifest. The app creates a project-scoped package in `~/Downloads/Lino AI Connections`.
 
 ## Claude Desktop — install the .mcpb extension
-Choose **Claude Desktop** and generate/download `Lino-Claude-Desktop.mcpb`. This is an installable Claude Desktop extension bundle, not a command to paste into a chat and not a standalone app.
 
-1. Open **Claude Desktop**.
-2. Open **Settings → Extensions**.
-3. Open **Advanced** and choose **Install Extension** (the exact menu wording can vary by Claude Desktop version).
-4. Select the downloaded `Lino-Claude-Desktop.mcpb` file and confirm installation.
-5. If the extension asks for a workspace, choose the Lino project folder that directly contains `project.lino`.
-6. Enable the Lino extension. Start a new Claude chat and verify that the Lino tools are available.
+Choose **Claude Desktop** in Lino's **AI Assistant** panel and create the Claude Desktop package. The downloaded file is named `Lino-Claude-Desktop.mcpb`.
 
-If macOS asks which app should open the file, cancel that dialog and install the bundle from Claude Desktop's Extensions settings instead.
+**What is an .mcpb file?** It is a packaged Claude Desktop extension. The `.mcpb` suffix is the correct file extension; keep it unchanged. It is not a ZIP to extract, a browser extension, an app to double-click, or text to paste into a chat.
+
+1. In Lino, open **AI Assistant** and choose **Claude Desktop**. Generate the connection package and note the folder shown by Lino (normally `~/Downloads/Lino AI Connections`).
+2. Open **Claude Desktop**. Do not double-click the .mcpb file in Finder.
+3. Open **Claude → Settings → Extensions**.
+4. Open **Advanced** and click **Install Extension**. Depending on the Claude Desktop release, the install action may be shown directly in the Extensions page.
+5. In the file picker, navigate to the Lino AI Connections folder, select `Lino-Claude-Desktop.mcpb`, and confirm.
+6. If Claude asks for permission to install or enable the extension, review the prompt and approve it.
+7. If Claude asks for the extension's workspace, select the exact Lino game project folder whose top level contains `project.lino`. Do not select only the parent folder containing several projects.
+8. Enable the Lino extension in **Settings → Extensions**. Open a new Claude chat and check the tools menu for Lino tools.
+
+**If macOS asks which app should open .mcpb:** cancel the dialog. The file is installed from inside Claude Desktop using **Settings → Extensions → Advanced → Install Extension**. Do not rename the file to .zip or unpack it.
+
+**If Install Extension is missing:** update Claude Desktop to a version that supports desktop extensions, then reopen Settings → Extensions. If the option is still unavailable, the installed Claude Desktop build or account may not expose local extension installation; do not try to import the .mcpb as an MCP JSON config.
 
 ## ChatGPT Desktop and Codex — use the MCP ZIP
 Choose **ChatGPT / Codex** and generate/download `Lino-ChatGPT-Codex-MCP.zip`. This ZIP is a local MCP server package, not a Claude extension.
