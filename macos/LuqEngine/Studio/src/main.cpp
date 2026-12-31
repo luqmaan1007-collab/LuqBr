@@ -9,6 +9,8 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <stdexcept>
+#include <ctime>
 #include <string>
 #include <utility>
 #include <vector>
@@ -471,13 +473,7 @@ int main(int argc,char** argv) {
     const auto liveRequestPath=project/".lino-mcp-request.json";
     const auto liveResponsePath=project/".lino-mcp-response.json";
     {
-        nlohmann::json live={{"protocol","lino-live-editor"},{"version",1},{"pid",
-#ifdef _WIN32
-        (int)GetCurrentProcessId()
-#else
-        (int)getpid()
-#endif
-        },{"startedAt",std::time(nullptr)}};
+        nlohmann::json live={{"protocol","lino-live-editor"},{"version",1},{"startedAt",std::time(nullptr)}};
         std::ofstream out(liveStatusPath); out<<live.dump(2);
     }
     auto processLiveRequest=[&]() {
@@ -544,6 +540,7 @@ int main(int argc,char** argv) {
                 response={{"ok",true},{"width",GetScreenWidth()},{"height",GetScreenHeight()},{"cameraPosition",{camera.position.x,camera.position.y,camera.position.z}},{"cameraTarget",{camera.target.x,camera.target.y,camera.target.z}},{"selected",selected>=0&&selected<(int)objects.size()?objects[selected].id:""}};
             } else throw std::runtime_error("Unknown live editor action");
         } catch(const std::exception& e) { response={{"ok",false},{"error",e.what()}}; }
+        response["requestId"]=request.value("requestId",std::string{});
         const auto temp=liveResponsePath.string()+".tmp";
         { std::ofstream out(temp); out<<response.dump(); }
         std::error_code ec; std::filesystem::rename(temp,liveResponsePath,ec);
