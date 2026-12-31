@@ -60,7 +60,7 @@ export function RevenueCatProvider({ children }: { children: ReactNode }) {
         }
         setAppUserId(id);
         Purchases.setLogLevel(LogLevel.Error);
-        if (!Purchases.isConfigured()) Purchases.configure({ apiKey: API_KEY, appUserId: id });
+        if (!Purchases.isConfigured()) Purchases.configure({ apiKey: API_KEY!, appUserId: id });
         else await Purchases.getSharedInstance().changeUser(id);
         const info = await Purchases.getSharedInstance().getCustomerInfo();
         if (active) { setCustomerInfo(info); setError(null); }
