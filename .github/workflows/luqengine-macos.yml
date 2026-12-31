@@ -281,7 +281,7 @@ jobs:
           MD
           printf '# Asset licences\\n\\nNo third-party art or audio is included in this starter.\\n' > "$ROOT/ASSET_LICENSES.md"
           mkdir -p dist
-          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-Starter-Project.zip" LinoStarterProject)
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/Lino-Starter-Project.lino" LinoStarterProject)
       - name: Create ChatGPT MCP ZIP
         shell: bash
         run: |
@@ -335,7 +335,7 @@ jobs:
           unzip -l dist/Lino-ChatGPT-MCP.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Lino-Starter-Project-ZIP
+          name: Lino-Starter-Project
           path: dist/Lino-Starter-Project.zip
           if-no-files-found: error
           retention-days: 30
