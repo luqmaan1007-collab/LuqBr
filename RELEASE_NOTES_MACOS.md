@@ -6,36 +6,31 @@
 **Version:** [Add version]
 
 ## About
-
-Lino is a game-engine development application with a SwiftUI project hub and a separate native C++ Studio editor.
+Lino is a game-engine development application with a SwiftUI project hub and a native C++ Studio editor.
 
 ## Installation
-
 1. Download `Lino.dmg` from the GitHub Actions artifact or GitHub Release assets.
 2. Open the DMG.
 3. Move `Lino.app` into Applications.
 4. Open Lino from Applications.
 
 ## Included in this build
-
-- Dashboard with a search field that filters saved/recent projects by project name or path.
-- Create, open and import project entry points.
+- Dashboard with project search and saved/recent project opening.
 - AI Assistant package preparation for Claude Desktop (`.mcpb`) and ChatGPT Desktop / Codex (MCP ZIP).
-- Project package format using a `project.lino` manifest.
-- Documented creator formats for `.lino` starter project archives, plugin ZIPs (JavaScript, JSON, C and C++) and glTF/GLB asset ZIPs.
+- A live Studio MCP bridge for active scene inspection, object selection/creation/deletion, transforms, viewport camera, mesh operations and transform animation timeline control.
+- Marketplace client UI for searching public plugin/asset packages and submitting packages for moderation, when connected to a deployed Marketplace HTTPS service.
+- Creator package formats: `.lino` starter project archives, plugin ZIPs (JavaScript, JSON, C and C++) and glTF/GLB asset ZIPs.
 
-## AI connection limitations
+## Live MCP behavior and limitations
+The native C++ Studio publishes a project-local live-session marker and processes MCP requests on its main editor loop. MCP calls can change the active in-memory scene and editor state. The connection is limited to the selected project and requires Studio to remain open on that project.
 
-The current MCP server is workspace-scoped. It reads and edits project files and the serialized main scene. When C++ Studio is open on the same project, its file watcher reloads scene changes. This is file-backed synchronization, not direct in-memory control of the active editor. Viewport inspection, gizmo manipulation, mesh editing, animation timeline and play/stop APIs are not yet available through MCP. The downloaded packages must not be described as providing unrestricted control of the desktop.
+The current bridge does not provide viewport screenshot streaming, arbitrary desktop input, native C/C++ plugin loading, full animation graph authoring, skeletal retargeting tools or separate game-runtime control. Animation play/stop controls the editor transform timeline.
 
-## Creator marketplace status
-
-The package formats and authoring instructions are documented. The global searchable catalogue, publisher authentication, moderation, package hosting and in-app publishing/install workflow are not part of this release. Only packages actually accepted into a deployed public catalogue may be shown as globally published.
+## Marketplace deployment requirement
+The Marketplace client requires a running HTTPS service URL and publisher token for uploads. This repository includes the Marketplace Node.js API and Dockerfile, but the service must be deployed and configured by the operator. Public search shows only moderator-approved packages. A source commit or local ZIP does not itself publish packages globally.
 
 ## Important
-
 This build is ad-hoc signed and is not Apple-notarized. macOS may display a Gatekeeper warning when opening it.
 
 ## Support
-
-Report issues in the LuqBr repository and include your macOS version and the relevant build or crash log.
+Report issues in the LuqBr repository and include your macOS version and relevant build/crash logs.
