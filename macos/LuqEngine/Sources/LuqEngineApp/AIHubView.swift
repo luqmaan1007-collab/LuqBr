@@ -150,7 +150,7 @@ struct AIHubView: View {
                     3. Set the project directory to the folder containing project.lino.
                     4. Open Claude's connectors and confirm Lino is connected.
 
-                    The server is scoped to the selected project. It synchronizes main-scene object changes into an open C++ Studio session; it does not provide unrestricted computer access or direct gizmo, mesh-editing, animation or playback control.
+                    The server is scoped to the selected project. Keep Lino Studio open on this project to use live in-memory scene inspection, object creation/deletion, transforms, viewport camera, mesh operations and transform timeline controls. It does not provide unrestricted computer access, screenshot streaming or separate game-runtime control.
                     """.write(to: staging.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
                 } else {
                     let escapedServer = server.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
@@ -193,7 +193,7 @@ struct AIHubView: View {
                     2. Keep the executable in this extracted folder, or update the command path after moving it.
                     3. Restart ChatGPT Desktop or Codex and check /mcp.
 
-                    The MCP server is limited to the configured project folder. This package does not yet expose live C++ Studio viewport or active-scene control.
+                    The MCP server is limited to the configured project folder. Keep Lino Studio open on this project for the live_studio tool, which operates on the active in-memory scene, viewport camera, mesh operations and transform animation timeline.
                     """.write(to: staging.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
                 }
                 try? fm.removeItem(at: output)
