@@ -62,6 +62,10 @@ jobs:
           grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
           grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
+          grep -q '"get_active_scene"' /tmp/luqengine-mcp.jsonl
+          grep -q '"create_scene_object"' /tmp/luqengine-mcp.jsonl
+          grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
+          grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
 
   runtime-matrix:
