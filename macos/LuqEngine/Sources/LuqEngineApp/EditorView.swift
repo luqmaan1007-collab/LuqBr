@@ -20,6 +20,9 @@ struct EditorView: View {
     @State private var newFileAlert = false
     @State private var newFilePath = "Scripts/NewFile.txt"
     @State private var dashboardSearch = ""
+    @State private var leftPanelWidth: CGFloat = 220
+    @State private var inspectorPanelWidth: CGFloat = 245
+    @State private var consolePanelHeight: CGFloat = 125
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,7 +65,8 @@ struct EditorView: View {
                     else if sidebar == "Files" { filePanel }
                     else { assetPanel }
                 }
-                .frame(width: 220)
+                .frame(width: leftPanelWidth)
+                Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in leftPanelWidth = min(360, max(150, leftPanelWidth + value.translation.width)) })
                 Divider()
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -82,7 +86,7 @@ struct EditorView: View {
                                 Text("LINO • 3D EDITOR").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
-                                PlayableSceneViewport(projectURL: model.projectURL, playing: model.playing) { model.togglePreview() }
+                                PlayableSceneViewport(projectURL: model.projectURL, scenePath: model.activeScenePath, playing: model.playing, selectedObject: model.selectedObject) { name in model.selectedObject = name }
                                 if !model.playing {
                                     SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
                                 }
@@ -133,6 +137,7 @@ struct EditorView: View {
                     }
                 }
                 if showInspector {
+                    Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in inspectorPanelWidth = min(380, max(190, inspectorPanelWidth - value.translation.width)) })
                     Divider()
                     VStack(alignment: .leading, spacing: 12) {
                         Text("INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
@@ -161,12 +166,13 @@ struct EditorView: View {
                         Spacer()
                         Text("Scene property serialization is still being developed.")
                             .font(.caption2).foregroundStyle(.secondary)
-                    }.padding(12).frame(width: 245)
+                    }.padding(12).frame(width: inspectorPanelWidth)
                 }
             }
             Divider()
             if showConsole {
                 VStack(spacing: 0) {
+                    Rectangle().fill(Color.clear).frame(height: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in consolePanelHeight = min(320, max(70, consolePanelHeight - value.translation.height)) })
                     HStack {
                         Text("OUTPUT").font(.caption.bold()).foregroundStyle(.secondary)
                         Spacer()
@@ -177,7 +183,7 @@ struct EditorView: View {
                     ScrollView {
                         Text(model.output).font(.system(size: 10, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(8)
-                    }.frame(height: 105)
+                    }.frame(height: consolePanelHeight)
                 }.background(.quaternary.opacity(0.2))
             }
             HStack {
@@ -363,7 +369,7 @@ struct EditorView: View {
     private var scenePanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("HIERARCHY").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("SCENES").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
                 Menu {
                     Button("Cube") { model.addObject("mesh", mesh: "cube") }
@@ -378,6 +384,21 @@ struct EditorView: View {
                     Button("Physics Body") { model.addObject("rigid_body") }
                 } label: { Image(systemName: "plus.circle") }
             }.padding(.horizontal, 10).padding(.top, 12)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(model.sceneFiles, id: \.self) { path in
+                        Button { model.openScene(path) } label: {
+                            Text(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent)
+                                .font(.system(size: 10, weight: model.activeScenePath == path ? .bold : .regular))
+                                .padding(.horizontal, 8).padding(.vertical, 6)
+                                .background(model.activeScenePath == path ? Color.accentColor.opacity(0.24) : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 8)
+            }.frame(height: 30)
+            HStack { Text("HIERARCHY").font(.caption.bold()).foregroundStyle(.secondary); Spacer(); Text(model.activeScenePath).font(.system(size: 9)).foregroundStyle(.tertiary).lineLimit(1) }.padding(.horizontal, 10)
+            ScrollView {
+                VStack(spacing: 2) {
             ForEach(model.sceneObjects, id: \.self) { name in
                 Button {
                     model.selectedObject = name
@@ -388,6 +409,8 @@ struct EditorView: View {
                         .padding(6).background(model.selectedObject == name ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 5))
                 }.buttonStyle(.plain)
             }
+                }
+            }.frame(maxHeight: .infinity)
             Divider().padding(.vertical, 4)
             Button { model.createScene() } label: { Label("New Scene", systemImage: "plus.rectangle") }
             Button { model.importAssets() } label: { Label("Import Assets…", systemImage: "square.and.arrow.down") }
@@ -664,6 +687,8 @@ final class EditorModel: ObservableObject {
     @Published var transformRotation = [0.0, 0.0, 0.0]
     @Published var transformScale = [1.0, 1.0, 1.0]
     @Published var sceneObjects = ["Main Camera","Sun","Ground","Player","First Objective"]
+    @Published var sceneFiles: [String] = ["Scenes/Main.luqscene"]
+    @Published var activeScenePath = "Scenes/Main.luqscene"
     @Published var metallic = 0.15
     @Published var roughness = 0.42
     @Published var exportTarget: EngineExport = .dmg
@@ -690,6 +715,7 @@ final class EditorModel: ObservableObject {
             try makeStarter(at: base, name: "StarterGame")
             rememberProject(base)
             refreshFiles()
+            refreshSceneFiles()
             refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
         } catch { log(error.localizedDescription) }
@@ -733,6 +759,8 @@ final class EditorModel: ObservableObject {
                 response["busy"] = busy
                 response["files"] = files
                 response["sceneObjects"] = sceneObjects
+                response["sceneFiles"] = sceneFiles
+                response["activeScene"] = activeScenePath
                 response["status"] = status
             case "refresh":
                 refreshFiles()
@@ -982,8 +1010,11 @@ final class EditorModel: ObservableObject {
             try makeStarter(at: folder, name: clean.isEmpty ? "NewGame" : clean)
             projectURL = folder
             projectName = folder.lastPathComponent
+            activeScenePath = "Scenes/Main.luqscene"
             rememberProject(folder)
             refreshFiles()
+            refreshSceneFiles()
+            refreshSceneObjects()
             openFile("Scenes/Main.luqscene")
             log("Created game project at " + folder.path)
         } catch { log("Project creation failed: " + error.localizedDescription) }
@@ -1121,6 +1152,9 @@ final class EditorModel: ObservableObject {
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
         rememberProject(projectURL)
         refreshFiles()
+        let manifestPackage = manifest["package"] as? [String: Any]
+        activeScenePath = manifestPackage?["entryScene"] as? String ?? "Scenes/Main.luqscene"
+        refreshSceneFiles()
         refreshSceneObjects()
         selectedFile = nil
         editorText = ""
@@ -1140,6 +1174,26 @@ final class EditorModel: ObservableObject {
             }
         }
         files = list.sorted()
+        refreshSceneFiles()
+    }
+
+    func refreshSceneFiles() {
+        let discovered = files.filter { $0.hasPrefix("Scenes/") && $0.lowercased().hasSuffix(".luqscene") }.sorted()
+        sceneFiles = discovered
+        if !sceneFiles.contains(activeScenePath) { activeScenePath = sceneFiles.first ?? "Scenes/Main.luqscene" }
+    }
+
+    func openScene(_ path: String) {
+        guard sceneFiles.contains(path), fm.fileExists(atPath: projectURL.appendingPathComponent(path).path) else {
+            log("Scene file not found: " + path)
+            return
+        }
+        activeScenePath = path
+        refreshSceneObjects()
+        selectedObject = sceneObjects.first ?? ""
+        tab = "Viewport"
+        status = "Opened scene " + URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        log("Scene switched to " + path)
     }
 
     func openFile(_ path: String) {
@@ -1220,6 +1274,10 @@ final class EditorModel: ObservableObject {
             }
             try starter.write(to: url, atomically: true, encoding: .utf8)
             refreshFiles()
+            activeScenePath = path
+            refreshSceneFiles()
+            refreshSceneObjects()
+            selectedObject = sceneObjects.first ?? ""
             openFile(path)
             log("Created " + path)
         } catch { log("File creation failed: " + error.localizedDescription) }
@@ -1242,7 +1300,9 @@ final class EditorModel: ObservableObject {
     }
 
     func createScene() {
-        let path = "Scenes/Level" + String(files.filter { $0.hasPrefix("Scenes/") }.count) + ".luqscene"
+        var index = 1
+        var path = "Scenes/Level" + String(index) + ".luqscene"
+        while fm.fileExists(atPath: projectURL.appendingPathComponent(path).path) { index += 1; path = "Scenes/Level" + String(index) + ".luqscene" }
         let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Level",
             "objects":[["id":UUID().uuidString,"name":"Main Camera","type":"camera"],
                       ["id":UUID().uuidString,"name":"Sun","type":"directional_light"],
@@ -1256,7 +1316,7 @@ final class EditorModel: ObservableObject {
     }
 
     func addObject(_ type: String, mesh: String = "cube") {
-        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        let url = projectURL.appendingPathComponent(activeScenePath)
         do {
             let data = try Data(contentsOf: url)
             guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
@@ -1294,7 +1354,7 @@ final class EditorModel: ObservableObject {
     }
 
     func refreshSceneObjects() {
-        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let objects = scene["objects"] as? [[String: Any]] else { return }
@@ -1325,7 +1385,7 @@ final class EditorModel: ObservableObject {
     }
 
     func loadSelectedTransform() {
-        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let objects = scene["objects"] as? [[String: Any]],
@@ -1340,7 +1400,7 @@ final class EditorModel: ObservableObject {
     }
 
     func persistSelectedTransform() {
-        let url = projectURL.appendingPathComponent("Scenes/Main.luqscene")
+        let url = projectURL.appendingPathComponent(activeScenePath)
         do {
             let data = try Data(contentsOf: url)
             guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any],
