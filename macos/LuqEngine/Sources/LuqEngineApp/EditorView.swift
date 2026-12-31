@@ -1410,10 +1410,15 @@ final class EditorModel: ObservableObject {
                     alert.informativeText = "Lino could not find CMake. Install it with Homebrew now? This requires Homebrew to be installed."
                     alert.addButton(withTitle: "Install CMake")
                     alert.addButton(withTitle: "Cancel")
-                    if alert.runModal() == .alertFirstButtonReturn, let brew = toolPath("brew") {
-                        run(["/bin/bash","-lc","\(brew) install cmake"],directory:engineRoot)
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        if let brew = toolPath("brew") {
+                            run(["/bin/bash","-lc","\(brew) install cmake"],directory:engineRoot)
+                        } else if let url = URL(string:"https://brew.sh") {
+                            NSWorkspace.shared.open(url)
+                            log("Install Homebrew, then run brew install cmake.")
+                        }
                     } else {
-                        log("CMake is missing. Install Homebrew from https://brew.sh, then run brew install cmake.")
+                        log("CMake dependency missing.")
                         status = "CMake dependency missing"
                     }
                     return
