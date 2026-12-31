@@ -2,21 +2,27 @@
 
 Open **AI Assistant** from the editor toolbar while a valid Lino project is open. The project root must contain a valid `project.lino` manifest. The app creates a project-scoped package in `~/Downloads/Lino AI Connections`.
 
-## Claude Desktop
-Choose **Claude Desktop** and download `Lino-Claude-Desktop.mcpb`.
-1. Open the downloaded MCP bundle with Claude Desktop.
-2. Install the Lino Studio extension.
-3. Set its project directory to the folder containing `project.lino`.
-4. Enable the Lino connector and verify that the tools appear in Claude.
+## Claude Desktop — install the .mcpb extension
+Choose **Claude Desktop** and generate/download `Lino-Claude-Desktop.mcpb`. This is an installable Claude Desktop extension bundle, not a command to paste into a chat and not a standalone app.
 
-## ChatGPT Desktop and Codex
-Choose **ChatGPT / Codex** and download `Lino-ChatGPT-Codex-MCP.zip`.
-1. Extract the ZIP to a permanent folder.
-2. Follow the included README and use `mcp-config.json` for the local server configuration.
+1. Open **Claude Desktop**.
+2. Open **Settings → Extensions**.
+3. Open **Advanced** and choose **Install Extension** (the exact menu wording can vary by Claude Desktop version).
+4. Select the downloaded `Lino-Claude-Desktop.mcpb` file and confirm installation.
+5. If the extension asks for a workspace, choose the Lino project folder that directly contains `project.lino`.
+6. Enable the Lino extension. Start a new Claude chat and verify that the Lino tools are available.
+
+If macOS asks which app should open the file, cancel that dialog and install the bundle from Claude Desktop's Extensions settings instead.
+
+## ChatGPT Desktop and Codex — use the MCP ZIP
+Choose **ChatGPT / Codex** and generate/download `Lino-ChatGPT-Codex-MCP.zip`. This ZIP is a local MCP server package, not a Claude extension.
+
+1. Extract the ZIP to a permanent folder; do not run the ZIP itself.
+2. Read the included README and use `mcp-config.json` for clients that accept JSON MCP server configuration.
 3. For Codex, merge the included `config.toml` example into `~/.codex/config.toml`; do not overwrite unrelated settings.
-4. Restart the MCP connection and verify that Lino appears in the MCP tool list.
+4. Restart or reload the MCP connection and verify that Lino appears in the MCP tool list.
 
-ChatGPT web does not read local Codex configuration files. Local MCP support depends on the desktop client's current MCP settings and version.
+ChatGPT web cannot access an MCP executable or configuration file stored only on your Mac. Local MCP support depends on the desktop client's current MCP settings and version.
 
 ## Full Lino app control
 
