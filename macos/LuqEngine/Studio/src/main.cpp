@@ -489,8 +489,8 @@ int main(int argc,char** argv) {
                 return Vector3{request[key][0].get<float>(),request[key][1].get<float>(),request[key][2].get<float>()};
             };
             auto findObject=[&]() -> int {
-                if(request.contains("object_id")) { auto id=request["object_id"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].id==id) return i; }
-                if(request.contains("name")) { auto name=request["name"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].name==name) return i; }
+                if(request.contains("object_id")) { auto id=request["object_id"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].id==id) return i; return -1; }
+                if(request.contains("name")) { auto name=request["name"].get<std::string>(); for(int i=0;i<(int)objects.size();i++) if(objects[i].name==name) return i; return -1; }
                 return selected>=0&&selected<(int)objects.size()?selected:-1;
             };
             if(action=="inspect") {
