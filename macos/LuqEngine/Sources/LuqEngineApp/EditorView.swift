@@ -598,26 +598,78 @@ struct EditorView: View {
     }
 
     private var mcpPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("AI Game Developer", systemImage: "sparkles").font(.title2.bold())
-            Text("Connect ChatGPT or Claude through Lino MCP. The connected assistant can inspect your project, create scenes, write and patch scripts, scaffold game systems and run supported builds.")
-                .font(.caption).foregroundStyle(.secondary)
-            Text("Current workspace").font(.caption.bold())
-            Text(model.projectURL.path).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
-            Text("MCP configuration").font(.caption.bold())
-            Text(model.mcpConfig()).font(.system(size: 10, design: .monospaced))
-                .textSelection(.enabled).padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-            HStack {
-                Button("Copy MCP Config") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(model.mcpConfig(), forType: .string)
-                    model.log("Copied MCP configuration.")
-                }.buttonStyle(.borderedProminent)
-                Button("Open Setup Guides") { NSWorkspace.shared.open(model.engineRoot.appendingPathComponent("Integrations")) }
-                Spacer()
-                Button("Done") { mcpSheet = false }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("Connect an AI assistant", systemImage: "sparkles").font(.title2.bold())
+                Text("The files created here are installable MCP integrations. The Claude .mcpb file is a Claude Desktop extension bundle; do not paste it into a chat or try to run it as a normal app.")
+                    .font(.callout).foregroundStyle(.secondary)
+                GroupBox("1. Claude Desktop — install the extension") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Use this when you downloaded Lino-Claude-Desktop.mcpb.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Label("Open Claude Desktop on your Mac.", systemImage: "1.circle")
+                        Label("Open Settings → Extensions.", systemImage: "2.circle")
+                        Label("Open Advanced, then choose Install Extension.", systemImage: "3.circle")
+                        Label("Select the downloaded Lino-Claude-Desktop.mcpb file and confirm installation.", systemImage: "4.circle")
+                        Label("Open the Lino extension's settings if prompted and set its workspace to the folder containing project.lino.", systemImage: "5.circle")
+                        Label("Enable the Lino extension, start a new Claude chat, and check that Lino tools are available.", systemImage: "6.circle")
+                        Text("If macOS asks which app should open the file, do not choose a text editor. Install it from Claude Desktop's Extensions settings.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GroupBox("2. ChatGPT Desktop / Codex — use the MCP ZIP") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("The ZIP is not a Claude extension. Extract it to a permanent folder first.")
+                        Label("Open the extracted folder and read its README.", systemImage: "1.circle")
+                        Label("For Codex, merge the supplied config.toml entries into ~/.codex/config.toml. Keep your other settings.", systemImage: "2.circle")
+                        Label("For a desktop client that supports local MCP servers, add the supplied server configuration and point it to the included Lino MCP executable.", systemImage: "3.circle")
+                        Label("Restart or reload the MCP connection and verify that Lino tools appear.", systemImage: "4.circle")
+                        Text("ChatGPT web cannot access an MCP executable or configuration file stored only on your Mac.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GroupBox("3. Keep Lino connected") {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Keep Lino Studio open with the same project loaded. The project root must contain project.lino. The integration is scoped to the selected project folder.")
+                        Text("For live viewport editing, also keep the native Lino Studio editor open on that same project. File and project tools are separate from live editor controls.")
+                        Text("Ask your assistant to inspect the project first, for example: “Inspect the open Lino project and summarize its scenes and build setup.”")
+                    }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GroupBox("4. What the tools can do") {
+                    Text("Inspect projects and files, create and edit scenes, add and transform objects, write scripts, update the game design brief, run supported builds, launch a built game, and control supported editor panels. Live Studio tools can inspect the in-memory scene and edit supported mesh and transform data while the native Studio session is connected.")
+                        .font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                GroupBox("Troubleshooting") {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("• No tools appear: restart the assistant app and reload its MCP connection.")
+                        Text("• Extension cannot find the project: choose the folder that directly contains project.lino.")
+                        Text("• Live tools report disconnected: open Lino Studio on the same project and keep it running.")
+                        Text("• MCP executable missing: rebuild Lino's MCP server, then regenerate the connection package from the AI Assistant panel.")
+                        Text("• Permission or path error: the server intentionally cannot access files outside its configured workspace.")
+                    }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Text("Current workspace").font(.caption.bold())
+                Text(model.projectURL.path).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+                Text("Local MCP configuration (for clients that request JSON)").font(.caption.bold())
+                Text(model.mcpConfig()).font(.system(size: 10, design: .monospaced))
+                    .textSelection(.enabled).padding(10).background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                HStack {
+                    Button("Copy MCP Config") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(model.mcpConfig(), forType: .string)
+                        model.log("Copied MCP configuration.")
+                    }.buttonStyle(.borderedProminent)
+                    Button("Open Full Setup Guide") {
+                        NSWorkspace.shared.open(model.engineRoot.appendingPathComponent("Integrations/AI_ASSISTANT.md"))
+                    }
+                    Spacer()
+                    Button("Done") { mcpSheet = false }
+                }
             }
-        }.padding(20).frame(width: 550)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: 650, height: 680)
     }
 }
 
