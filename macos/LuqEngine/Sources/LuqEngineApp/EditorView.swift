@@ -668,11 +668,13 @@ final class EditorModel: ObservableObject {
     private let fm = FileManager.default
     private let recentProjectsKey = "Lino.RecentProjects"
     private var appBridgeTimer: Timer?
+    private var appBridgeRoots: [URL] = []
 
     init() {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Lino/Projects/StarterGame", isDirectory: true)
         projectURL = base
+        appBridgeRoots = [base]
         recentProjectPaths = (UserDefaults.standard.stringArray(forKey: recentProjectsKey) ?? []).filter { FileManager.default.fileExists(atPath: URL(fileURLWithPath: $0).appendingPathComponent("project.lino").path) }
         do {
             try makeStarter(at: base, name: "StarterGame")
@@ -693,13 +695,15 @@ final class EditorModel: ObservableObject {
 
     private func publishAppBridgeStatus() {
         let marker: [String: Any] = ["protocol":"lino-app-control","version":1,"project":projectURL.path,"pid":ProcessInfo.processInfo.processIdentifier]
-        if let data = try? JSONSerialization.data(withJSONObject:marker,options:[.sortedKeys]) {
-            try? data.write(to:projectURL.appendingPathComponent(".lino-app.json"),options:.atomic)
-        }
+        guard let data = try? JSONSerialization.data(withJSONObject:marker,options:[.sortedKeys]) else { return }
+        let roots = Array(Set(appBridgeRoots + [projectURL]))
+        for folder in roots { try? data.write(to:folder.appendingPathComponent(".lino-app.json"),options:.atomic) }
     }
 
     private func processAppBridgeRequest() {
-        let requestURL = projectURL.appendingPathComponent(".lino-app-request.json")
+        let roots = Array(Set(appBridgeRoots + [projectURL]))
+        guard let bridgeRoot = roots.first(where: { fm.fileExists(atPath:$0.appendingPathComponent(".lino-app-request.json").path) }) else { return }
+        let requestURL = bridgeRoot.appendingPathComponent(".lino-app-request.json")
         guard let data = try? Data(contentsOf:requestURL),
               let request = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let requestID = request["requestId"] as? String,
@@ -864,7 +868,7 @@ final class EditorModel: ObservableObject {
             response["ok"] = false
             response["error"] = error.localizedDescription
         }
-        let responseURL = projectURL.appendingPathComponent(".lino-app-response.json")
+        let responseURL = bridgeRoot.appendingPathComponent(".lino-app-response.json")
         if let bytes = try? JSONSerialization.data(withJSONObject:response,options:[.sortedKeys]) {
             try? bytes.write(to:responseURL,options:.atomic)
         }
@@ -1102,6 +1106,7 @@ final class EditorModel: ObservableObject {
         let data = try Data(contentsOf: manifestURL)
         let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         projectURL = resolved.standardizedFileURL
+        if !appBridgeRoots.contains(projectURL) { appBridgeRoots.append(projectURL) }
         publishAppBridgeStatus()
         projectName = manifest["name"] as? String ?? folder.lastPathComponent
         rememberProject(projectURL)
