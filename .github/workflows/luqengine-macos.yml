@@ -69,16 +69,17 @@ jobs:
           grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
 
-  marketplace-check:
-    name: Marketplace API syntax check
-    runs-on: ubuntu-latest
+  marketplace-p2p-check:
+    name: Marketplace P2P integration checks
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Validate marketplace service
-        run: node --check macos/LuqEngine/Marketplace/server.mjs
+      - name: Verify IPFS P2P client and no hosted endpoint requirement
+        run: |
+          grep -q 'pubsub/sub' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'pubsub/pub' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'SHA256.hash' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          ! grep -q 'Marketplace HTTPS endpoint' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
 
   runtime-matrix:
     name: Shared runtime - ${{ matrix.name }}
