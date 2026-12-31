@@ -809,6 +809,10 @@ int main(int argc,char** argv) {
     }
     SaveScene(project,objects);
     for (auto& o:objects) UnloadModel(o.model);
+    std::error_code liveCleanupError;
+    std::filesystem::remove(liveStatusPath,liveCleanupError);
+    std::filesystem::remove(liveRequestPath,liveCleanupError);
+    std::filesystem::remove(liveResponsePath,liveCleanupError);
     CloseWindow();
     return 0;
 }
