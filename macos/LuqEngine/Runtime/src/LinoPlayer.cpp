@@ -56,7 +56,7 @@ static std::vector<GameObject> loadScene(const std::filesystem::path& project, c
                 const auto asset = project / object.mesh;
                 if (std::filesystem::is_regular_file(asset)) {
                     object.model = LoadModel(asset.string().c_str());
-                    object.hasModel = IsModelReady(object.model);
+                    object.hasModel = IsModelValid(object.model);
                     if (!object.hasModel) std::cerr << "Model import failed: " << asset.string() << '\n';
                 }
             }
@@ -115,7 +115,28 @@ static void drawObject(const GameObject& object, Vector3 playerPosition, float w
     } else if (object.mesh == "cone" || object.mesh == "builtin:cone") {
         DrawCylinder(object.position,0.0f,0.6f*size.x,1.2f*size.y,24,object.color);
     } else if (object.mesh == "torus" || object.mesh == "builtin:torus") {
-        DrawTorus(0.48f*size.x,0.12f*size.x,20,32,object.position,object.color);
+        {
+            const float majorRadius=0.48f*size.x;
+            const float minorRadius=0.12f*size.x;
+            constexpr int ringSegments=40;
+            constexpr int tubeSegments=10;
+            for (int ring=0;ring<ringSegments;++ring) {
+                const float a0=2.0f*PI*static_cast<float>(ring)/ringSegments;
+                const float a1=2.0f*PI*static_cast<float>(ring+1)/ringSegments;
+                for (int tube=0;tube<tubeSegments;++tube) {
+                    const float b0=2.0f*PI*static_cast<float>(tube)/tubeSegments;
+                    const float b1=2.0f*PI*static_cast<float>(tube+1)/tubeSegments;
+                    const auto point=[&](float a,float b) {
+                        const float radius=majorRadius+minorRadius*std::cos(b);
+                        return Vector3{object.position.x+radius*std::cos(a),
+                                       object.position.y+minorRadius*std::sin(b),
+                                       object.position.z+radius*std::sin(a)};
+                    };
+                    DrawLine3D(point(a0,b0),point(a1,b0),object.color);
+                    DrawLine3D(point(a0,b0),point(a0,b1),object.color);
+                }
+            }
+        }
     } else if (object.mesh == "capsule" || object.mesh == "builtin:capsule") {
         DrawCylinder(object.position,0.32f*size.x,0.32f*size.x,1.0f*size.y,20,object.color);
         DrawSphere({object.position.x,object.position.y+0.5f*size.y,object.position.z},0.32f*size.x,object.color);
@@ -241,7 +262,7 @@ int main(int argc, char** argv) {
         DrawText("GAME",width/2-24,20,12,{155,174,197,255});
         const char* state=paused?"PAUSED":"PLAYING";
         const int stateWidth=MeasureText(state,12);
-        DrawText(state,width-24-stateWidth,21,12,paused?ORANGE:{110,220,155,255});
+        DrawText(state,width-24-stateWidth,21,12,paused ? ORANGE : Color{110,220,155,255});
         DrawRectangle(14,GetScreenHeight()-42,420,28,{15,22,34,205});
         DrawText("WASD / ARROWS  MOVE     SPACE  JUMP     P  PAUSE     F11  FULLSCREEN",24,GetScreenHeight()-33,10,LIGHTGRAY);
         DrawFPS(width-78,GetScreenHeight()-28);
