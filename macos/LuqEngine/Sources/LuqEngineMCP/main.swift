@@ -208,6 +208,44 @@ func liveStudioCommand(_ action: String, _ arguments: [String: Any]) throws -> S
     throw NSError(domain:"LuqEngineMCP",code:73,userInfo:[NSLocalizedDescriptionKey:"Lino Studio did not respond within 12 seconds. Confirm that the editor is open and retry."])
 }
 
+
+func appControlCommand(_ action:String,_ arguments:[String:Any]) throws -> String {
+    let statusURL = try resolve(".lino-app.json")
+    let statusData = try Data(contentsOf:statusURL)
+    guard let status = try JSONSerialization.jsonObject(with:statusData) as? [String:Any],
+          status["protocol"] as? String == "lino-app-control",
+          status["version"] as? Int == 1 else {
+        throw NSError(domain:"LuqEngineMCP",code:80,userInfo:[NSLocalizedDescriptionKey:"The Lino desktop app is not connected to this project. Open it in Lino first."])
+    }
+    let requestURL = try resolve(".lino-app-request.json",missing:true)
+    let responseURL = try resolve(".lino-app-response.json",missing:true)
+    guard !fm.fileExists(atPath:requestURL.path) else {
+        throw NSError(domain:"LuqEngineMCP",code:81,userInfo:[NSLocalizedDescriptionKey:"Another Lino app command is still running. Retry shortly."])
+    }
+    let requestID = UUID().uuidString
+    var request = arguments
+    request["action"] = action
+    request["requestId"] = requestID
+    let bytes = try JSONSerialization.data(withJSONObject:request,options:[.sortedKeys])
+    try bytes.write(to:requestURL,options:.atomic)
+    let deadline = Date().addingTimeInterval(20)
+    while Date() < deadline {
+        if let data = try? Data(contentsOf:responseURL),
+           let response = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+           response["requestId"] as? String == requestID {
+            try? fm.removeItem(at:responseURL)
+            guard response["ok"] as? Bool == true else {
+                throw NSError(domain:"LuqEngineMCP",code:82,userInfo:[NSLocalizedDescriptionKey:response["error"] as? String ?? "Lino app command failed."])
+            }
+            let output = try JSONSerialization.data(withJSONObject:response,options:[.prettyPrinted,.sortedKeys])
+            return String(data:output,encoding:.utf8) ?? "{}"
+        }
+        Thread.sleep(forTimeInterval:0.06)
+    }
+    try? fm.removeItem(at:requestURL)
+    throw NSError(domain:"LuqEngineMCP",code:83,userInfo:[NSLocalizedDescriptionKey:"Lino did not respond within 20 seconds. Confirm the app is open on this project."])
+}
+
 let tools:[[String:Any]]=[
 ["name":"inspect_project","description":"List files in the current game workspace or a subfolder.","inputSchema":["type":"object","properties":["path":["type":"string"]]]],
 ["name":"read_file","description":"Read a UTF-8 project file up to 2 MB.","inputSchema":["type":"object","properties":["path":["type":"string"]],"required":["path"]]],
@@ -215,7 +253,8 @@ let tools:[[String:Any]]=[
 ["name":"apply_patch","description":"Replace one exact text occurrence in a file; requires exactly one match.","inputSchema":["type":"object","properties":["path":["type":"string"],"oldText":["type":"string"],"newText":["type":"string"]],"required":["path","oldText","newText"]]],
 ["name":"create_scene","description":"Create a LuqEngine scene descriptor under Scenes/.","inputSchema":["type":"object","properties":["name":["type":"string"]],"required":["name"]]],
 ["name":"get_active_scene","description":"Read the main scene currently open in Lino Studio. The running C++ Studio reloads external scene-file changes automatically.","inputSchema":["type":"object","properties":[:]]],
-["name":"live_studio","description":"Operate the active Lino Studio editor process in memory. Actions: inspect, viewport, select, create, delete, transform, mesh_edit, animation. Requires Lino Studio to be open on this exact project.","inputSchema":["type":"object","properties":["action":["type":"string","enum":["inspect","viewport","camera","select","create","delete","transform","mesh_edit","animation"]],"object_id":["type":"string"],"name":["type":"string"],"type":["type":"string","enum":["Cube","Sphere","Cylinder","Cone","Torus","Plane","Capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"operation":["type":"string","enum":["subdivide","extrude","inset","bevel","planar_uv","add_key","play","stop","seek"]],"face":["type":"integer"],"amount":["type":"number"],"depth":["type":"number"],"time":["type":"number"]],"required":["action"]]],
+["name":"live_studio","description":"Operate the active native C++ Studio viewport and in-memory scene. Supports inspect, viewport, camera, select, create, delete, transform, mesh_edit and animation. Requires Studio open on this project.","inputSchema":["type":"object","properties":["action":["type":"string","enum":["inspect","viewport","camera","select","create","delete","transform","mesh_edit","animation"]],"object_id":["type":"string"],"name":["type":"string"],"type":["type":"string","enum":["Cube","Sphere","Cylinder","Cone","Torus","Plane","Capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"operation":["type":"string","enum":["subdivide","extrude","inset","bevel","planar_uv","add_key","play","stop","seek"]],"face":["type":"integer"],"amount":["type":"number"],"depth":["type":"number"],"time":["type":"number"]],"required":["action"]]],
+["name":"app_control","description":"Control the actual running Lino desktop app. Actions: inspect, refresh, open_file, create_file, create_folder, delete_file, rename_file, select_object, add_object, set_transform, preview, build, export, run_game and console. Build/export invokes Lino's native dependency checks and user approval prompts. All paths stay inside the selected project.","inputSchema":["type":"object","properties":["action":["type":"string","enum":["inspect","refresh","open_file","create_file","create_folder","delete_file","rename_file","select_object","add_object","set_transform","preview","build","export","run_game","console"]],"path":["type":"string"],"newPath":["type":"string"],"content":["type":"string"],"name":["type":"string"],"type":["type":"string"],"mesh":["type":"string"],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"enabled":["type":"boolean"],"target":["type":"string","enum":["macOS","windows","android","iPhone","dmg","exe","apk","ipa"]],"message":["type":"string"]],"required":["action"]]],
 ["name":"create_scene_object","description":"Create a real scene object in Scenes/Main.luqscene. A running Lino C++ Studio reloads the scene automatically.","inputSchema":["type":"object","properties":["name":["type":"string"],"type":["type":"string","enum":["mesh","camera","directional_light","point_light","character","trigger","rigid_body"]],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3]],"required":["name","type"]]],
 ["name":"update_scene_object","description":"Update position, rotation, scale or mesh of an object in the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"],"position":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"rotation":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"scale":["type":"array","items":["type":"number"],"minItems":3,"maxItems":3],"mesh":["type":"string","enum":["cube","sphere","cylinder","cone","torus","plane","capsule"]]]]],
 ["name":"delete_scene_object","description":"Delete an object from the active main scene. Studio reloads the changed scene automatically.","inputSchema":["type":"object","properties":["object_id":["type":"string"],"name":["type":"string"]]]],
@@ -252,6 +291,10 @@ func handle(_ message:[String:Any]) {
                 let action=args["action"] as? String ?? ""
                 var liveArgs=args; liveArgs.removeValue(forKey:"action")
                 result(id,toolText(try liveStudioCommand(action,liveArgs)))
+            case "app_control":
+                let action=args["action"] as? String ?? ""
+                var appArgs=args; appArgs.removeValue(forKey:"action")
+                result(id,toolText(try appControlCommand(action,appArgs)))
             case "get_active_scene":
                 let (_, activeScene) = try readMainScene()
                 let activeData = try JSONSerialization.data(withJSONObject: activeScene, options: [.prettyPrinted, .sortedKeys])
