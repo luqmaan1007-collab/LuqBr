@@ -99,7 +99,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev libgl1-mesa-dev libwayland-dev libxkbcommon-dev
       - name: Configure
-        run: cmake -S macos/LuqEngine/Runtime -B build/runtime -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S macos/LuqEngine/Runtime -B build/runtime -DCMAKE_BUILD_TYPE=Release -DLUQ_BUILD_PLAYER=OFF
       - name: Build
         run: cmake --build build/runtime --config Release
       - name: Test
