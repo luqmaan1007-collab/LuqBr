@@ -34,3 +34,8 @@ executable is not signed with a trusted code-signing certificate.
 
 Report issues in the LuqBr repository and include your Windows version and the
 relevant build log.
+
+
+## Lino creator package roadmap
+
+The cross-platform package specification now documents `.lino` starter project archives, ZIP plugin packages supporting JavaScript, JSON, C and C++, and ZIP 3D asset packages for glTF/GLB. These formats are specifications; the global marketplace, publisher workflow and Windows AI connection package UI are not yet implemented. See `macos/LuqEngine/CREATOR_PACKAGES.md`.
