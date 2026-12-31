@@ -14,6 +14,38 @@ need_project() {
   fi
 }
 case "$TARGET" in
+  macosGame)
+    need_project
+    command -v cmake >/dev/null || { echo "Mac game export requires CMake." >&2; exit 2; }
+    [[ -f "$PROJECT/CMakeLists.txt" ]] || { echo "Mac game export requires a CMakeLists.txt game project. The editor app is never substituted for the game." >&2; exit 2; }
+    NAME="${LINO_OUTPUT_NAME:-$(basename "$PROJECT")}"
+    NAME="$(printf '%s' "$NAME" | tr -cd '[:alnum:] _-')"
+    [[ -n "$NAME" ]] || NAME="LinoGame"
+    BUILD="$OUT/.$NAME-build"
+    APP="$OUT/$NAME.app"
+    cmake -S "$PROJECT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$BUILD" --config Release --parallel
+    BIN="$(find "$BUILD" -type f -perm -111 ! -path '*/CMakeFiles/*' ! -name '*.dylib' ! -name '*.a' -print | head -n 1)"
+    [[ -n "$BIN" ]] || { echo "CMake finished but no game executable was found." >&2; exit 1; }
+    rm -rf "$APP"
+    mkdir -p "$APP/Contents/MacOS"
+    cp "$BIN" "$APP/Contents/MacOS/$NAME"
+    cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>$NAME</string>
+<key>CFBundleDisplayName</key><string>$NAME</string>
+<key>CFBundleIdentifier</key><string>com.lino.games.$(printf '%s' "$NAME" | tr '[:upper:] ' '[:lower:]-')</string>
+<key>CFBundleExecutable</key><string>$NAME</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+</dict></plist>
+PLIST
+    chmod +x "$APP/Contents/MacOS/$NAME"
+    codesign --force --deep --sign - --timestamp=none "$APP"
+    echo "Created standalone game app: $APP"
+    ;;
   dmg)
     APP="$(printenv LINO_APP_PATH || printenv LUQENGINE_APP_PATH || true)"
     if [[ -z "$APP" || ! -d "$APP" ]]; then
@@ -35,8 +67,9 @@ case "$TARGET" in
     (cd "$PROJECT" && ./gradlew --no-daemon assembleDebug)
     APK="$(find "$PROJECT" -path '*/build/outputs/apk/debug/*.apk' -print -quit)"
     [[ -n "$APK" ]] || { echo "Gradle completed but no debug APK was produced." >&2; exit 1; }
-    cp "$APK" "$OUT/LinoGame.apk"
-    echo "Created $OUT/LinoGame.apk"
+    NAME="${LINO_OUTPUT_NAME:-LinoGame}"
+    cp "$APK" "$OUT/$NAME.apk"
+    echo "Created $OUT/$NAME.apk"
     ;;
   ipa)
     need_project
@@ -56,8 +89,9 @@ case "$TARGET" in
     xcodebuild -exportArchive -archivePath "$OUT/$SCHEME.xcarchive" -exportPath "$OUT/ipa" -exportOptionsPlist "$LINO_EXPORT_OPTIONS_PLIST" -allowProvisioningUpdates
     IPA="$(find "$OUT/ipa" -name '*.ipa' -print -quit)"
     [[ -n "$IPA" ]] || { echo "Xcode did not produce an IPA." >&2; exit 1; }
-    cp "$IPA" "$OUT/LinoGame.ipa"
-    echo "Created $OUT/LinoGame.ipa"
+    NAME="${LINO_OUTPUT_NAME:-LinoGame}"
+    cp "$IPA" "$OUT/$NAME.ipa"
+    echo "Created $OUT/$NAME.ipa"
     ;;
   exe)
     need_project
@@ -75,8 +109,9 @@ case "$TARGET" in
     cmake --build "$OUT/windows-build" --config Release --parallel
     EXE="$(find "$OUT/windows-build" -type f -name '*.exe' -print -quit)"
     [[ -n "$EXE" ]] || { echo "Build finished but no Windows executable target was produced. Add an executable target to CMakeLists.txt." >&2; exit 1; }
-    cp "$EXE" "$OUT/LinoGame.exe"
-    echo "Created $OUT/LinoGame.exe"
+    NAME="${LINO_OUTPUT_NAME:-LinoGame}"
+    cp "$EXE" "$OUT/$NAME.exe"
+    echo "Created $OUT/$NAME.exe"
     ;;
   help|-h|--help)
     echo "Lino export targets: dmg, apk, ipa, exe"
