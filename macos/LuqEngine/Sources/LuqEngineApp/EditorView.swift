@@ -23,6 +23,12 @@ struct EditorView: View {
     @State private var leftPanelWidth: CGFloat = 220
     @State private var inspectorPanelWidth: CGFloat = 245
     @State private var consolePanelHeight: CGFloat = 125
+    @State private var leftPanelDragOrigin: CGFloat = 220
+    @State private var inspectorPanelDragOrigin: CGFloat = 245
+    @State private var consolePanelDragOrigin: CGFloat = 125
+    @State private var leftPanelDragging = false
+    @State private var inspectorPanelDragging = false
+    @State private var consolePanelDragging = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -66,7 +72,10 @@ struct EditorView: View {
                     else { assetPanel }
                 }
                 .frame(width: leftPanelWidth)
-                Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in leftPanelWidth = min(360, max(150, leftPanelWidth + value.translation.width)) })
+                Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in
+                    if !leftPanelDragging { leftPanelDragOrigin = leftPanelWidth; leftPanelDragging = true }
+                    leftPanelWidth = min(420, max(150, leftPanelDragOrigin + value.translation.width))
+                }.onEnded { _ in leftPanelDragging = false })
                 Divider()
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -86,7 +95,7 @@ struct EditorView: View {
                                 Text("LINO • 3D EDITOR").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
-                                PlayableSceneViewport(projectURL: model.projectURL, scenePath: model.activeScenePath, playing: model.playing, selectedObject: model.selectedObject) { name in model.selectedObject = name }
+                                PlayableSceneViewport(projectURL: model.projectURL, scenePath: model.activeScenePath, playing: model.playing, selectedObject: model.selectedObject, onStopPreview: { model.stopPreview() }) { name in model.selectedObject = name }
                                 if !model.playing {
                                     SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
                                 }
@@ -137,7 +146,10 @@ struct EditorView: View {
                     }
                 }
                 if showInspector {
-                    Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in inspectorPanelWidth = min(380, max(190, inspectorPanelWidth - value.translation.width)) })
+                    Rectangle().fill(Color.clear).frame(width: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in
+                        if !inspectorPanelDragging { inspectorPanelDragOrigin = inspectorPanelWidth; inspectorPanelDragging = true }
+                        inspectorPanelWidth = min(420, max(190, inspectorPanelDragOrigin - value.translation.width))
+                    }.onEnded { _ in inspectorPanelDragging = false })
                     Divider()
                     VStack(alignment: .leading, spacing: 12) {
                         Text("INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
@@ -172,7 +184,10 @@ struct EditorView: View {
             Divider()
             if showConsole {
                 VStack(spacing: 0) {
-                    Rectangle().fill(Color.clear).frame(height: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in consolePanelHeight = min(320, max(70, consolePanelHeight - value.translation.height)) })
+                    Rectangle().fill(Color.clear).frame(height: 6).contentShape(Rectangle()).gesture(DragGesture().onChanged { value in
+                        if !consolePanelDragging { consolePanelDragOrigin = consolePanelHeight; consolePanelDragging = true }
+                        consolePanelHeight = min(420, max(70, consolePanelDragOrigin - value.translation.height))
+                    }.onEnded { _ in consolePanelDragging = false })
                     HStack {
                         Text("OUTPUT").font(.caption.bold()).foregroundStyle(.secondary)
                         Spacer()
@@ -1305,7 +1320,8 @@ final class EditorModel: ObservableObject {
         let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Level",
             "objects":[["id":UUID().uuidString,"name":"Main Camera","type":"camera"],
                       ["id":UUID().uuidString,"name":"Sun","type":"directional_light"],
-                      ["id":UUID().uuidString,"name":"Ground","type":"mesh","mesh":"builtin:plane"]]]
+                      ["id":UUID().uuidString,"name":"Ground","type":"mesh","mesh":"builtin:plane"],
+                      ["id":UUID().uuidString,"name":"Player","type":"character","mesh":"builtin:capsule","position":[0,0.9,0]]]]
         do {
             try writeJSON(scene, projectURL.appendingPathComponent(path))
             refreshFiles()
@@ -1419,9 +1435,19 @@ final class EditorModel: ObservableObject {
     }
 
     func togglePreview() {
-        playing.toggle()
-        status = playing ? "Viewport preview mode" : "Editor mode"
-        log(playing ? "Preview started. Click the viewport to focus it; use WASD or arrow keys to move and Space to jump. Drag to orbit the camera." : "Returned to editor mode.")
+        if playing { stopPreview() }
+        else {
+            playing = true
+            status = "Viewport preview mode"
+            log("Preview started. Click the viewport to focus it; use WASD or arrow keys to move and Space to jump. Press Escape to return to the editor.")
+        }
+    }
+
+    func stopPreview() {
+        guard playing else { return }
+        playing = false
+        status = "Editor mode"
+        log("Returned to editor mode.")
     }
 
     func saveBrief() {
