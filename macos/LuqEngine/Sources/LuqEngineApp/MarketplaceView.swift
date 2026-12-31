@@ -95,8 +95,20 @@ struct MarketplaceView: View {
                         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
                     }
                     if !busy && results.isEmpty {
-                        ContentUnavailableView("No results yet", systemImage: "shippingbox", description: Text("Search GitHub for community repositories. Only projects with a compatible Lino manifest or asset package can be imported into the engine."))
-                            .padding(.top, 28)
+                        VStack(spacing: 10) {
+                            Image(systemName: "shippingbox")
+                                .font(.system(size: 30))
+                                .foregroundStyle(.secondary)
+                            Text("No results yet")
+                                .font(.headline)
+                            Text("Search GitHub for community repositories. Only projects with a compatible Lino manifest or asset package can be imported into the engine.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: 420)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 28)
                     }
                 }
             }
