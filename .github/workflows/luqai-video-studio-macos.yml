@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - feat/luqai-video-studio
-    paths:
-      - macos/LuqAIVideoStudio/**
-      - .github/workflows/luqai-video-studio-macos.yml
   workflow_dispatch:
 
 permissions:
