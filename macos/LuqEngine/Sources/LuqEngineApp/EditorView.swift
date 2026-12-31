@@ -603,17 +603,17 @@ struct EditorView: View {
                 Label("Connect an AI assistant", systemImage: "sparkles").font(.title2.bold())
                 Text("The files created here are installable MCP integrations. The Claude .mcpb file is a Claude Desktop extension bundle; do not paste it into a chat or try to run it as a normal app.")
                     .font(.callout).foregroundStyle(.secondary)
-                GroupBox("1. Claude Desktop — install the extension") {
+                GroupBox("1. Claude Desktop — install the .mcpb extension") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Use this when you downloaded Lino-Claude-Desktop.mcpb.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Label("Open Claude Desktop on your Mac.", systemImage: "1.circle")
-                        Label("Open Settings → Extensions.", systemImage: "2.circle")
-                        Label("Open Advanced, then choose Install Extension.", systemImage: "3.circle")
-                        Label("Select the downloaded Lino-Claude-Desktop.mcpb file and confirm installation.", systemImage: "4.circle")
-                        Label("Open the Lino extension's settings if prompted and set its workspace to the folder containing project.lino.", systemImage: "5.circle")
-                        Label("Enable the Lino extension, start a new Claude chat, and check that Lino tools are available.", systemImage: "6.circle")
-                        Text("If macOS asks which app should open the file, do not choose a text editor. Install it from Claude Desktop's Extensions settings.")
+                        Text("The .mcpb suffix is the correct extension-bundle file type. Keep the extension unchanged. Do not unzip it, rename it to .zip, double-click it in Finder, or paste it into a chat.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Label("In Lino, choose Claude Desktop in this panel and generate the connection package. Find Lino-Claude-Desktop.mcpb in the Lino AI Connections folder (usually ~/Downloads/Lino AI Connections).", systemImage: "1.circle")
+                        Label("Open Claude Desktop and go to Claude → Settings → Extensions.", systemImage: "2.circle")
+                        Label("Open Advanced and choose Install Extension. If the install action is shown directly on the Extensions page, use that.", systemImage: "3.circle")
+                        Label("In the file picker, select Lino-Claude-Desktop.mcpb from the Lino AI Connections folder and confirm installation.", systemImage: "4.circle")
+                        Label("Review and approve Claude's install/enable prompt. If asked for a workspace, choose the Lino project folder that directly contains project.lino.", systemImage: "5.circle")
+                        Label("Enable Lino under Settings → Extensions, start a new Claude chat, and check the tools menu for Lino tools.", systemImage: "6.circle")
+                        Text("If macOS asks which app should open .mcpb, cancel. Install it from inside Claude Desktop. If Install Extension is missing, update Claude Desktop; some builds may not expose local extension installation.")
                             .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
