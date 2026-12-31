@@ -1,0 +1,48 @@
+name: LuqAI Video Studio macOS DMG
+
+on:
+  push:
+    branches:
+      - feat/luqai-video-studio
+    paths:
+      - macos/LuqAIVideoStudio/**
+      - .github/workflows/luqai-video-studio-macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: luqai-video-studio-macos
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release executable
+        working-directory: macos/LuqAIVideoStudio
+        run: swift build -c release
+      - name: Package application and DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/LuqAI Video Studio.app"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+          cp macos/LuqAIVideoStudio/.build/release/LuqAIVideoStudio "$APP_DIR/Contents/MacOS/LuqAIVideoStudio"
+          cp macos/LuqAIVideoStudio/Info.plist "$APP_DIR/Contents/Info.plist"
+          chmod +x "$APP_DIR/Contents/MacOS/LuqAIVideoStudio"
+          codesign --force --deep --sign - "$APP_DIR"
+          mkdir -p dist
+          hdiutil create -volname "LuqAI Video Studio" -srcfolder "$APP_DIR" -ov -format UDZO dist/LuqAI-Video-Studio-macOS.dmg
+          shasum -a 256 dist/LuqAI-Video-Studio-macOS.dmg > dist/LuqAI-Video-Studio-macOS.dmg.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuqAI-Video-Studio-macOS-DMG
+          path: |
+            dist/LuqAI-Video-Studio-macOS.dmg
+            dist/LuqAI-Video-Studio-macOS.dmg.sha256
+          if-no-files-found: error
+          retention-days: 30
