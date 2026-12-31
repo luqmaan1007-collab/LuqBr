@@ -60,8 +60,8 @@ struct AIHubView: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 7) {
                     Label("What this connection currently provides", systemImage: "info.circle").font(.headline)
-                    Text("The bundled MCP server can inspect and edit project files, read the active main scene, create/update/delete scene objects and run its allowlisted validation tasks. When the separate C++ Lino Studio is open on this project, it detects scene-file changes and reloads the scene automatically.")
-                    Text("The live scene connection currently synchronizes the serialized main scene through the running C++ Studio's file watcher. Direct in-memory gizmo control, mesh editing, animation timeline, viewport inspection and play/stop runtime APIs are not yet exposed.")
+                    Text("The bundled MCP server can inspect project files and send commands to the active C++ Lino Studio process. Live tools inspect the in-memory scene and viewport, select/create/delete objects, edit transforms, control the viewport camera, run mesh operations (subdivide, extrude, inset, bevel and planar UVs), and add/seek/play/stop transform animation.")
+                    Text("Keep Lino Studio open on this exact project while using live_studio tools. The bridge uses project-local request/response files and executes commands on the editor's main thread. The current integration does not expose a screenshot stream, arbitrary mouse/keyboard injection, native C/C++ plugin loading or a separate playable game-runtime control API.")
                         .foregroundStyle(.orange)
                 }.font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
