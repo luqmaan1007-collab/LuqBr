@@ -241,7 +241,7 @@ func appControlCommand(_ action:String,_ arguments:[String:Any]) throws -> Strin
     request["requestId"] = requestID
     let bytes = try JSONSerialization.data(withJSONObject:request,options:[.sortedKeys])
     try bytes.write(to:requestURL,options:.atomic)
-    let deadline = Date().addingTimeInterval(20)
+    let deadline = Date().addingTimeInterval(180)
     while Date() < deadline {
         if let data = try? Data(contentsOf:responseURL),
            let response = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
