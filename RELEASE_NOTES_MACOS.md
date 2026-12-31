@@ -7,35 +7,35 @@
 
 ## About
 
-Lino is a game-engine development application that brings the Lino editor and its
-bundled engine components together in one macOS app.
+Lino is a game-engine development application with a SwiftUI project hub and a separate native C++ Studio editor.
 
 ## Installation
 
-1. Download `Lino.dmg` from the GitHub Release assets.
+1. Download `Lino.dmg` from the GitHub Actions artifact or GitHub Release assets.
 2. Open the DMG.
 3. Move `Lino.app` into Applications.
 4. Open Lino from Applications.
 
+## Included in this build
+
+- Dashboard with a search field that filters saved/recent projects by project name or path.
+- Create, open and import project entry points.
+- AI Assistant package preparation for Claude Desktop (`.mcpb`) and ChatGPT Desktop / Codex (MCP ZIP).
+- Project package format using a `project.lino` manifest.
+- Documented creator formats for `.lino` starter project archives, plugin ZIPs (JavaScript, JSON, C and C++) and glTF/GLB asset ZIPs.
+
+## AI connection limitations
+
+The current MCP server is workspace-scoped. It reads and edits project files and the serialized main scene. When C++ Studio is open on the same project, its file watcher reloads scene changes. This is file-backed synchronization, not direct in-memory control of the active editor. Viewport inspection, gizmo manipulation, mesh editing, animation timeline and play/stop APIs are not yet available through MCP. The downloaded packages must not be described as providing unrestricted control of the desktop.
+
+## Creator marketplace status
+
+The package formats and authoring instructions are documented. The global searchable catalogue, publisher authentication, moderation, package hosting and in-app publishing/install workflow are not part of this release. Only packages actually accepted into a deployed public catalogue may be shown as globally published.
+
 ## Important
 
-This build is ad-hoc signed and is not Apple-notarized. macOS may display a
-Gatekeeper warning when opening it. This release does not claim Apple notarization.
-
-## Release notes
-
-- One macOS app bundle: `Lino.app`.
-- The C++ Studio component is packaged inside the app bundle.
-- The GitHub Actions release artifact is the DMG installer.
+This build is ad-hoc signed and is not Apple-notarized. macOS may display a Gatekeeper warning when opening it.
 
 ## Support
 
-Report issues in the LuqBr repository and include your macOS version and the
-relevant build or crash log.
-
-
-## AI Assistant package centre
-
-The macOS editor now includes an AI Assistant entry that creates a project-scoped Claude Desktop MCP Bundle (`.mcpb`) or a ChatGPT Desktop / Codex MCP ZIP using the MCP executable bundled inside `Lino.app`. The generated packages include setup instructions and use the selected project's `project.lino` folder. Claude's current Desktop Extension format is `.mcpb`; `.dxt` is the older suffix.
-
-The MCP tools remain workspace-scoped. The selected project path is now passed to C++ Studio, and new MCP tools read/create/update/delete objects in `Scenes/Main.luqscene`; an open Studio session watches that file and reloads changes into its active scene and viewport. This is live file-backed scene synchronization, not direct in-memory gizmo, mesh-editing, animation-timeline or playback control. The global creator marketplace and publishing backend are not included in this build. See `macos/LuqEngine/CREATOR_PACKAGES.md` and `macos/LuqEngine/Integrations/AI_ASSISTANT.md`.
+Report issues in the LuqBr repository and include your macOS version and the relevant build or crash log.
