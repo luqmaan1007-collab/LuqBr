@@ -41,7 +41,8 @@ struct MarketplaceView: View {
             if busy { ProgressView() }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(results.enumerated()), id: \.offset) { _, item in
+                    ForEach(Array(results.enumerated()), id: \.offset) { entry in
+                        let item = entry.element
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 Text(item["name"] as? String ?? "Unnamed package").font(.headline)
