@@ -1,23 +1,17 @@
 # LuqAI Video Studio
 
-A native macOS video editor with local-first speech transcription and no paid AI API dependency.
+Native macOS video editor with local AI assistant and an open-licensed video discovery marketplace.
 
-## Features
-- Import multiple video and audio files.
-- Preview media with native AVKit playback.
-- Arrange clips in a multi-clip timeline.
-- Trim the selected clip with start/end controls.
+## Editor
+- Import multiple video/audio files, preview, trim, remove and arrange clips.
 - Join timeline clips and export MP4 using AVFoundation.
-- Generate subtitles with Apple's Speech framework, preferring on-device recognition when supported.
-- Export generated subtitles as SRT.
-- Native SwiftUI interface.
+- Generate subtitles with Apple Speech and export SRT.
+
+## Local AI assistant
+Install Ollama, then run `ollama pull qwen2.5:3b` and `ollama serve`. Open AI Assistant and connect to http://127.0.0.1:11434. The local model can control playback, import, trim, remove, transcribe and export. No paid hosted AI API is used; local inference uses your Mac's resources.
+
+## Open footage marketplace
+Searches Wikimedia Commons for videos whose metadata labels them CC0, CC BY or public domain. The result shows source, creator and license label. Open the source page to verify exact terms and attribution obligations before publishing. 4K footage is generally at least 3840 pixels wide; search results may include lower resolutions and are not guaranteed to be slow motion.
 
 ## Build
-Requires macOS 14 or newer and Xcode Command Line Tools.
-
-```bash
-cd macos/LuqAIVideoStudio
-swift build -c release
-```
-
-The GitHub Actions workflow builds an unsigned macOS application and packages it as a DMG. The DMG is an unsigned development build; Gatekeeper may require right-click > Open. No cloud AI API key is required. Speech recognition availability and offline language support depend on macOS and the selected language.
+Requires macOS 14+, Swift 5.9+ and Xcode Command Line Tools. The workflow packages an unsigned development DMG; distribution requires Developer ID signing and notarization.

@@ -3,6 +3,7 @@ import AVKit
 import AVFoundation
 import Speech
 import AppKit
+import UniformTypeIdentifiers
 
 struct EditClip: Identifiable {
     let id = UUID()
@@ -183,6 +184,8 @@ struct PlayerSurface: NSViewRepresentable {
 
 struct ContentView: View {
     @StateObject private var model = EditorModel()
+    @State private var showAssistant = false
+    @State private var showMarketplace = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -206,6 +209,8 @@ struct ContentView: View {
         .frame(minWidth: 1120, minHeight: 720)
         .preferredColorScheme(.dark)
         .background(Color(red: 0.055, green: 0.065, blue: 0.085))
+        .sheet(isPresented: $showAssistant) { LocalAssistantView(editor: model) }
+        .sheet(isPresented: $showMarketplace) { FootageMarketplaceView(editor: model) }
     }
 
     private var header: some View {
@@ -217,6 +222,8 @@ struct ContentView: View {
             TextField("Project name", text: $model.projectName).textFieldStyle(.plain).frame(maxWidth: 220)
             Spacer()
             Button(action: model.importMedia) { Label("Import", systemImage: "plus") }.keyboardShortcut("i", modifiers: [.command])
+            Button { showAssistant = true } label: { Label("AI Assistant", systemImage: "brain.head.profile") }
+            Button { showMarketplace = true } label: { Label("Marketplace", systemImage: "sparkles.rectangle.stack") }
             Button(action: model.exportMovie) { Label("Export MP4", systemImage: "square.and.arrow.up") }.buttonStyle(.borderedProminent).tint(.cyan).disabled(model.isExporting || model.clips.isEmpty)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
