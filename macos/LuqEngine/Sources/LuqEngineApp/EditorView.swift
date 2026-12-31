@@ -195,6 +195,22 @@ struct EditorView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Example: Scripts/Enemy.cpp or Data/levels.json") }
         .overlay { if showDashboard { dashboardPanel.transition(.opacity) } }
+        .onChange(of: model.requestedPanel) { panel in
+            switch panel {
+            case "dashboard": showDashboard = true
+            case "marketplace": marketplaceSheet = true
+            case "ai": mcpSheet = true
+            case "build": buildSheet = true
+            case "export": exportSheet = true
+            case "console": showConsole = true
+            case "inspector": showInspector = true
+            default: break
+            }
+            model.requestedPanel = ""
+        }
+        .onChange(of: model.requestedTab) { value in
+            if !value.isEmpty { tab = value; model.requestedTab = "" }
+        }
     }
 
 
@@ -646,6 +662,8 @@ final class EditorModel: ObservableObject {
     @Published var ipaSigningIdentity = "Apple Distribution"
     @Published var ipaExportOptionsURL: URL?
     @Published var recentProjectPaths: [String] = []
+    @Published var requestedPanel = ""
+    @Published var requestedTab = ""
 
     private let fm = FileManager.default
     private let recentProjectsKey = "Lino.RecentProjects"
@@ -707,6 +725,52 @@ final class EditorModel: ObservableObject {
                 refreshSceneObjects()
                 response["files"] = files
                 response["sceneObjects"] = sceneObjects
+            case "create_project":
+                let name = safeProjectName(request["name"] as? String ?? "NewGame")
+                let folder = projectURL.appendingPathComponent(name,isDirectory:true)
+                try makeStarter(at:folder,name:name)
+                try openProjectFolder(folder)
+                response["project"] = folder.path
+            case "open_project":
+                let path = request["path"] as? String ?? ""
+                let folder = try appBridgeResolve(path)
+                try openProjectFolder(folder)
+                response["project"] = projectURL.path
+            case "save":
+                save()
+                response["saved"] = selectedFile ?? ""
+            case "create_scene":
+                createScene()
+                response["created"] = "scene"
+            case "create_script":
+                let language = request["language"] as? String ?? "cpp"
+                createScript(language:language)
+                response["created"] = language
+            case "package_project":
+                exportLinoPackage()
+                response["accepted"] = true
+            case "set_game_brief":
+                gameBrief = request["content"] as? String ?? ""
+                saveBrief()
+                response["saved"] = "GAME_DESIGN.md"
+            case "open_dashboard":
+                requestedPanel = "dashboard"
+            case "open_marketplace":
+                requestedPanel = "marketplace"
+            case "open_ai_assistant":
+                requestedPanel = "ai"
+            case "open_build":
+                requestedPanel = "build"
+            case "open_export":
+                requestedPanel = "export"
+            case "show_console":
+                requestedPanel = "console"
+            case "show_inspector":
+                requestedPanel = "inspector"
+            case "set_tab":
+                let value = request["tab"] as? String ?? "Viewport"
+                guard ["Viewport","Code","Game Design","Help"].contains(value) else { throw NSError(domain:"LinoAppBridge",code:10,userInfo:[NSLocalizedDescriptionKey:"Unknown editor tab."]) }
+                requestedTab = value
             case "open_file":
                 let path = request["path"] as? String ?? ""
                 openFile(path)
@@ -812,7 +876,17 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(path).standardizedFileURL
         guard url.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else { throw NSError(domain:"LinoAppBridge",code:8,userInfo:[NSLocalizedDescriptionKey:"Path escapes the project."]) }
         if !missing && !fm.fileExists(atPath:url.path) { throw NSError(domain:"LinoAppBridge",code:9,userInfo:[NSLocalizedDescriptionKey:"File not found: " + path]) }
+        if fm.fileExists(atPath:url.path) {
+            let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+            guard resolved.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else { throw NSError(domain:"LinoAppBridge",code:11,userInfo:[NSLocalizedDescriptionKey:"Symlink escapes the project."]) }
+        }
         return url
+    }
+
+    private func safeProjectName(_ raw:String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn:"-_"))
+        let value = String(raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" }).trimmingCharacters(in:CharacterSet(charactersIn:"-_"))
+        return String((value.isEmpty ? "NewGame" : value).prefix(64))
     }
 
     var engineRoot: URL {
