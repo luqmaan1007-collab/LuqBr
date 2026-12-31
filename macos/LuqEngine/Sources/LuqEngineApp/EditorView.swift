@@ -37,7 +37,7 @@ struct EditorView: View {
                 Button { model.save() } label: { Label("Save", systemImage: "square.and.arrow.down") }
                     .disabled(model.selectedFile == nil)
                 Divider().frame(height: 26)
-                Button { model.togglePreview() } label: { Label(model.playing ? "Stop" : "Preview", systemImage: model.playing ? "stop.fill" : "play.fill") }
+                Button { model.togglePreview() } label: { Label(model.playing ? "Stop Play" : "Play Game", systemImage: model.playing ? "stop.fill" : "play.fill") }.tint(model.playing ? .orange : .green)
                 Button { launchStudio() } label: { Label("Studio", systemImage: "cube.transparent") }
                 Button { buildSheet = true } label: { Label("Build", systemImage: "hammer") }.disabled(model.busy)
                 Button { exportSheet = true } label: { Label("Export", systemImage: "shippingbox") }.tint(.cyan)
@@ -82,15 +82,25 @@ struct EditorView: View {
                                 Text("LINO • 3D EDITOR").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
-                                PlayableSceneViewport(projectURL: model.projectURL, playing: model.playing)
+                                PlayableSceneViewport(projectURL: model.projectURL, playing: model.playing) { model.togglePreview() }
                                 if !model.playing {
                                     SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
                                 }
-                                Text(model.playing ? "PREVIEW MODE" : "EDITOR MODE")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .padding(7)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
-                                    .padding(10)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(model.playing ? "PLAY MODE" : "EDITOR MODE")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .padding(7)
+                                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 5))
+                                    if model.playing {
+                                        Button { model.togglePreview() } label: {
+                                            Label("Stop Game", systemImage: "stop.fill")
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .tint(.orange)
+                                        .keyboardShortcut(.escape, modifiers: [])
+                                    }
+                                }
+                                .padding(10)
                             }
                             HStack {
                                 Label("Perspective", systemImage: "camera").foregroundStyle(.secondary)
@@ -1583,16 +1593,26 @@ final class EditorModel: ObservableObject {
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:/usr/local/share/dotnet:/opt/homebrew/share/dotnet:" + inheritedPath
             for (key,value) in extraEnvironment { env[key] = value }
             process.environment = env
+            let outputHandle = pipe.fileHandleForReading
+            outputHandle.readabilityHandler = { handle in
+                let data = handle.availableData
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    return
+                }
+                if let chunk = String(data:data,encoding:.utf8), !chunk.isEmpty {
+                    DispatchQueue.main.async { self.log(chunk.trimmingCharacters(in:.newlines)) }
+                }
+            }
             do {
                 try process.run()
                 process.waitUntilExit()
-                let remaining = pipe.fileHandleForReading.readDataToEndOfFile()
-                pipe.fileHandleForReading.readabilityHandler = nil
-                if let tail = String(data:remaining,encoding:.utf8), !tail.isEmpty {
-                    DispatchQueue.main.async { self.log(tail.trimmingCharacters(in:.newlines)) }
-                }
+                outputHandle.readabilityHandler = nil
                 return (process.terminationStatus,"")
-            } catch { return (-1,error.localizedDescription) }
+            } catch {
+                outputHandle.readabilityHandler = nil
+                return (-1,error.localizedDescription)
+            }
         }
         Task {
             let result = await task.value
