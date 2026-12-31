@@ -403,6 +403,9 @@ int main(int argc,char** argv) {
     AddObject(objects,"Cube");
     AddObject(objects,"Plane");
     LoadScene(project,objects);
+    const std::filesystem::path activeSceneFile=project/"Scenes"/"Main.luqscene";
+    std::error_code sceneTimeError;
+    auto observedSceneWrite=std::filesystem::last_write_time(activeSceneFile,sceneTimeError);
     int selected=0;
     int mode=0;
     int axis=0;
@@ -465,6 +468,16 @@ int main(int argc,char** argv) {
         status="Imported "+source.filename().string()+" to Assets/Imported";
     };
     while (!WindowShouldClose()) {
+        std::error_code changedSceneError;
+        auto latestSceneWrite=std::filesystem::last_write_time(activeSceneFile,changedSceneError);
+        if (!changedSceneError && latestSceneWrite!=observedSceneWrite) {
+            LoadScene(project,objects);
+            observedSceneWrite=latestSceneWrite;
+            selected=objects.empty()?-1:std::clamp(selected,0,(int)objects.size()-1);
+            selectedVertex=-1;
+            selectedFace=-1;
+            status="Scene reloaded from an external Lino edit";
+        }
         Vector2 mouse=GetMousePosition();
         int w=GetScreenWidth(),h=GetScreenHeight();
         Rectangle left{0,48,236,(float)h-76};
@@ -576,7 +589,7 @@ int main(int argc,char** argv) {
             if (IsKeyPressed(KEY_KP_SUBTRACT)||IsKeyPressed(KEY_MINUS)) o.scale=Vector3Scale(o.scale,0.9f);
             if (IsKeyPressed(KEY_C)) { o.color=ColorFromHSV((float)GetRandomValue(0,359),0.58f,0.92f); }
         }
-        if (IsKeyPressed(KEY_F5)) { SaveScene(project,objects); status="Scene saved"; }
+        if (IsKeyPressed(KEY_F5)) { SaveScene(project,objects); observedSceneWrite=std::filesystem::last_write_time(activeSceneFile,sceneTimeError); status="Scene saved"; }
         if (IsKeyPressed(KEY_F1)) showHelp=!showHelp;
         if (IsFileDropped()) {
             FilePathList dropped=LoadDroppedFiles();
