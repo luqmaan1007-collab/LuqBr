@@ -779,8 +779,10 @@ final class EditorModel: ObservableObject {
                 let path = request["path"] as? String ?? ""
                 let url = try appBridgeResolve(path, missing:true)
                 guard !fm.fileExists(atPath:url.path) else { throw NSError(domain:"LinoAppBridge",code:1,userInfo:[NSLocalizedDescriptionKey:"File already exists."]) }
+                let content = request["content"] as? String ?? ""
+                guard content.utf8.count <= 2_000_000 else { throw NSError(domain:"LinoAppBridge",code:13,userInfo:[NSLocalizedDescriptionKey:"Files are limited to 2 MB."]) }
                 try fm.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
-                try (request["content"] as? String ?? "").write(to:url,atomically:true,encoding:.utf8)
+                try content.write(to:url,atomically:true,encoding:.utf8)
                 refreshFiles()
                 openFile(path)
                 response["created"] = path
@@ -879,6 +881,9 @@ final class EditorModel: ObservableObject {
         if fm.fileExists(atPath:url.path) {
             let resolved = url.resolvingSymlinksInPath().standardizedFileURL
             guard resolved.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else { throw NSError(domain:"LinoAppBridge",code:11,userInfo:[NSLocalizedDescriptionKey:"Symlink escapes the project."]) }
+        } else if missing {
+            let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            guard parent.path == projectURL.standardizedFileURL.path || parent.path.hasPrefix(projectURL.standardizedFileURL.path + "/") else { throw NSError(domain:"LinoAppBridge",code:12,userInfo:[NSLocalizedDescriptionKey:"Parent path escapes the project."]) }
         }
         return url
     }
@@ -1552,7 +1557,11 @@ final class EditorModel: ObservableObject {
             do {
                 try process.run()
                 process.waitUntilExit()
+                let remaining = pipe.fileHandleForReading.readDataToEndOfFile()
                 pipe.fileHandleForReading.readabilityHandler = nil
+                if let tail = String(data:remaining,encoding:.utf8), !tail.isEmpty {
+                    DispatchQueue.main.async { self.log(tail.trimmingCharacters(in:.newlines)) }
+                }
                 return (process.terminationStatus,"")
             } catch { return (-1,error.localizedDescription) }
         }
