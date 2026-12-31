@@ -1560,6 +1560,7 @@ final class EditorModel: ObservableObject {
 
     func run(_ arguments: [String], directory: URL? = nil, extraEnvironment: [String:String] = [:]) {
         guard !busy else { return }
+        requestedPanel = "console"
         busy = true
         status = "Running build task…"
         log("$ " + arguments.joined(separator: " "))
