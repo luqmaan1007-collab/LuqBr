@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { RevenueCatProvider } from "./providers/RevenueCatProvider";
 
 export const metadata: Metadata = {
   title: "LuqOS — Business, in one place",
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en"><body><RevenueCatProvider>{children}</RevenueCatProvider></body></html>;
 }

@@ -46,7 +46,7 @@ export default function Home() {
         <a className="brand" href="#"><span className="brand-mark">L</span><span>LuqOS<small>BUSINESS WORKSPACE</small></span></a>
         <div className="workspace"><span className="workspace-icon">NC</span><span><b>Northstar Cleaning</b><small>Free workspace</small></span><span className="chevron">⌄</span></div>
         <div className="nav-label">WORKSPACE</div>
-        <nav>{nav.map((item, index) => <button key={item} className={active === item ? "nav-item active" : "nav-item"} onClick={() => setActive(item)}><span className="nav-icon">{["◫", "↗", "♙", "▤", "✓", "▥", "⚙"][index]}</span>{item}{item === "Tasks" && <span className="nav-count">3</span>}</button>)}</nav>
+        <nav>{nav.map((item, index) => <button key={item} className={active === item ? "nav-item active" : "nav-item"} onClick={() => setActive(item)}><span className="nav-icon">{["◫", "↗", "♙", "▤", "✓", "▥", "⚙"][index]}</span>{item}{item === "Tasks" && <span className="nav-count">3</span>}</button>)}<a className="nav-item billing-nav" href="/pricing"><span className="nav-icon">€</span>Plans & billing</a></nav>
         <div className="sidebar-bottom"><div className="help-card"><span className="help-icon">✦</span><b>Make work flow.</b><p>Your business, a little more organized every day.</p><button onClick={() => setNotice("Welcome to the LuqOS product preview.")}>Explore LuqOS</button></div><div className="profile"><div className="avatar">JD</div><span><b>Jamie Davis</b><small>Workspace owner</small></span><span className="dots">···</span></div></div>
       </aside>
 
