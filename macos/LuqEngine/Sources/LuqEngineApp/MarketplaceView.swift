@@ -113,8 +113,8 @@ struct MarketplaceView: View {
         busy = true
         defer { busy = false }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let category = kind == "plugin" ? "plugin OR plugins OR extension" : "3D assets OR glTF OR GLB OR models"
-        let searchText = "Lino game engine \(category) \(term)"
+        let category = kind == "plugin" ? "game engine plugin extension" : "free 3D game assets glTF GLB models"
+        let searchText = term.isEmpty ? category : category + " " + term
         var components = URLComponents(string: "https://api.github.com/search/repositories")!
         components.queryItems = [
             URLQueryItem(name: "q", value: searchText),
