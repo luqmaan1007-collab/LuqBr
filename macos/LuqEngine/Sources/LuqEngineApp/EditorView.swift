@@ -1643,7 +1643,7 @@ final class EditorModel: ObservableObject {
         var names: [String: [String]] = [:]
         for path in assetFiles {
             let url = projectURL.appendingPathComponent(path)
-            let size = ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) as Int64
+            let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             total += size
             sizes.append((path, size))
             names[url.lastPathComponent.lowercased(), default: []].append(path)
