@@ -420,6 +420,8 @@ int main(int argc,char** argv) {
     bool animationPlaying=false;
     float animationClock=0.0f;
     bool showGrid=true;
+    bool draggingObject=false;
+    Vector3 dragOffset{};
     bool showHelp=false;
     std::string status="Ready";
     std::string projectText=project.string();
@@ -566,7 +568,34 @@ int main(int argc,char** argv) {
         int w=GetScreenWidth(),h=GetScreenHeight();
         Rectangle left{0,48,236,(float)h-76};
         Rectangle right{(float)w-270,48,270,(float)h-76};
-        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && !Hit(left,mouse) && !Hit(right,mouse)) UpdateCamera(&camera,CAMERA_ORBITAL);
+        Rectangle viewportBounds{236,80,(float)w-506,(float)h-108};
+        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && CheckCollisionPointRec(mouse,viewportBounds)) UpdateCamera(&camera,CAMERA_ORBITAL);
+        float wheel=GetMouseWheelMove();
+        if (wheel!=0 && CheckCollisionPointRec(mouse,viewportBounds)) {
+            Vector3 direction=Vector3Normalize(Vector3Subtract(camera.position,camera.target));
+            camera.position=Vector3Add(camera.target,Vector3Scale(direction,std::max(1.5f,Vector3Distance(camera.position,camera.target)-wheel*1.25f)));
+        }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse,viewportBounds) && !meshEdit) {
+            Ray pickRay=GetMouseRay(mouse,camera);
+            float nearest=1000000.0f;
+            int picked=-1;
+            for (int i=0;i<(int)objects.size();i++) if(objects[i].visible) {
+                RayCollision hit=GetRayCollisionBox(pickRay,GetModelBoundingBox(objects[i].model));
+                if(hit.hit && hit.distance<nearest) { nearest=hit.distance; picked=i; }
+            }
+            if(picked>=0) {
+                selected=picked;
+                draggingObject=true;
+                RayCollision ground=GetRayCollisionPlane(pickRay,{objects[selected].position.x,0,objects[selected].position.z},{0,1,0});
+                if(ground.hit) dragOffset=Vector3Subtract(objects[selected].position,ground.point);
+            }
+        }
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) draggingObject=false;
+        if (draggingObject && selected>=0 && selected<(int)objects.size() && CheckCollisionPointRec(mouse,viewportBounds)) {
+            Ray dragRay=GetMouseRay(mouse,camera);
+            RayCollision ground=GetRayCollisionPlane(dragRay,{0,0,0},{0,1,0});
+            if(ground.hit) { objects[selected].position.x=ground.point.x+dragOffset.x; objects[selected].position.z=ground.point.z+dragOffset.z; }
+        }
         if (IsKeyPressed(KEY_ONE)) { AddObject(objects,"Cube"); selected=(int)objects.size()-1; }
         if (IsKeyPressed(KEY_TWO)) { AddObject(objects,"Sphere"); selected=(int)objects.size()-1; }
         if (IsKeyPressed(KEY_THREE)) { AddObject(objects,"Cylinder"); selected=(int)objects.size()-1; }
@@ -691,16 +720,16 @@ int main(int argc,char** argv) {
             } else status="OBJ export failed";
         }
         BeginDrawing();
-        ClearBackground({18,22,31,255});
-        DrawRectangle(0,0,w,48,{25,31,43,255});
-        DrawText("LINO",16,13,22,{110,205,255,255});
+        ClearBackground({218,220,223,255});
+        DrawRectangle(0,0,w,48,{242,243,245,255});
+        DrawText("LINO",16,13,22,{55,60,68,255});
         DrawText("STUDIO",77,17,14,LIGHTGRAY);
         DrawText(projectText.c_str(),180,18,12,GRAY);
         const char* toolbarLabels[]={"SAVE","ADD CUBE","ADD SPHERE","HELP"};
         for(int ti=0;ti<4;ti++) {
             Rectangle button{(float)w-430+ti*102.0f,8,94,32};
             bool hovered=Hit(button,mouse);
-            DrawRectangleRec(button,hovered?Color{57,100,139,255}:Color{38,48,64,255});
+            DrawRectangleRec(button,hovered?Color{205,211,220,255}:Color{225,228,232,255});
             DrawText(toolbarLabels[ti],(int)button.x+9,(int)button.y+10,10,RAYWHITE);
             if(hovered&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 if(ti==0) { SaveScene(project,objects); observedSceneWrite=std::filesystem::last_write_time(activeSceneFile,sceneTimeError); status="Scene saved"; }
@@ -709,24 +738,24 @@ int main(int argc,char** argv) {
                 if(ti==3) showHelp=!showHelp;
             }
         }
-        DrawRectangle(0,48,236,h-76,{27,33,45,255});
+        DrawRectangle(0,48,236,h-76,{238,239,241,255});
         DrawText("SCENE HIERARCHY",14,64,13,SKYBLUE);
         DrawLine(12,86,224,86,{63,75,94,255});
         for (int i=0;i<(int)objects.size();i++) {
             Rectangle row{8,96+i*29.0f,218,26};
             if (Hit(row,mouse) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) selected=i;
-            DrawRectangleRec(row,i==selected?Color{48,91,129,255}:Color{32,40,54,255});
+            DrawRectangleRec(row,i==selected?Color{202,211,222,255}:Color{229,231,234,255});
             DrawText(objects[i].name.c_str(),18,(int)row.y+6,12,i==selected?RAYWHITE:LIGHTGRAY);
         }
         DrawText("CREATE",14,h-164,12,SKYBLUE);
         const char* names[]={"Cube","Sphere","Cylinder","Cone","Torus","Plane"};
         for (int i=0;i<6;i++) {
             Rectangle b{10+(i%2)*108.0f,h-142+(i/2)*31.0f,102,26};
-            DrawRectangleRec(b,Hit(b,mouse)?Color{57,100,139,255}:Color{43,54,71,255});
+            DrawRectangleRec(b,Hit(b,mouse)?Color{205,211,220,255}:Color{224,227,231,255});
             DrawText(names[i],(int)b.x+8,(int)b.y+7,11,RAYWHITE);
             if (Hit(b,mouse)&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { AddObject(objects,names[i]); selected=(int)objects.size()-1; }
         }
-        DrawRectangle(w-270,48,270,h-76,{27,33,45,255});
+        DrawRectangle(w-270,48,270,h-76,{238,239,241,255});
         DrawText("INSPECTOR",w-252,64,13,SKYBLUE);
         DrawLine(w-256,86,w-14,86,{63,75,94,255});
         if (selected>=0 && selected<(int)objects.size()) {
@@ -762,7 +791,7 @@ int main(int argc,char** argv) {
         }
         int viewportX=236,viewportW=std::max(1,w-506);
         int viewportTop=80,viewportHeight=std::max(1,h-108);
-        DrawRectangle(viewportX,viewportTop,viewportW,viewportHeight,{31,36,45,255});
+        DrawRectangle(viewportX,viewportTop,viewportW,viewportHeight,{190,194,199,255});
         BeginScissorMode(viewportX,viewportTop,viewportW,viewportHeight);
         BeginMode3D(camera);
         if (showGrid) DrawGrid(40,1.0f);
