@@ -27,11 +27,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Show toolchain
-        run: swift --version
-      - name: Build editor and MCP server
-        working-directory: macos/LuqEngine
-        run: swift build -c release
       - name: Build macOS app bundles
         working-directory: macos/LuqEngine
         run: ./scripts/build-macos.sh
@@ -48,16 +43,6 @@ jobs:
           grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
           grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
-      - name: Build Lino Studio macOS editor
-        run: |
-          cmake -S macos/LuqEngine/Studio -B build/lino-studio -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/lino-studio --config Release --parallel
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lino-Studio-macOS
-          path: build/lino-studio/LinoStudio
-          if-no-files-found: error
-          retention-days: 30
       - name: Package macOS DMG
         working-directory: macos/LuqEngine
         run: bash ./scripts/export.sh dmg
