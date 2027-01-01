@@ -46,6 +46,17 @@ PLIST
     codesign --force --deep --sign - --timestamp=none "$APP"
     echo "Created standalone game app: $APP"
     ;;
+  roblox)
+    need_project
+    command -v rojo >/dev/null || { echo "Roblox export requires Rojo. Install with: brew install rojo" >&2; exit 2; }
+    [[ -f "$PROJECT/default.project.json" ]] || { echo "Roblox export requires default.project.json. Create a Roblox Luau project in Lino first." >&2; exit 2; }
+    NAME="${LINO_OUTPUT_NAME:-$(basename "$PROJECT")}"
+    NAME="$(printf '%s' "$NAME" | tr -cd '[:alnum:] _-')"
+    [[ -n "$NAME" ]] || NAME="RobloxGame"
+    rojo build "$PROJECT/default.project.json" --output "$OUT/$NAME.rbxl"
+    [[ -s "$OUT/$NAME.rbxl" ]] || { echo "Rojo did not produce the binary Roblox place." >&2; exit 1; }
+    echo "Created binary Roblox place: $OUT/$NAME.rbxl"
+    ;;
   dmg)
     APP="$(printenv LINO_APP_PATH || printenv LUQENGINE_APP_PATH || true)"
     if [[ -z "$APP" || ! -d "$APP" ]]; then
@@ -114,7 +125,7 @@ PLIST
     echo "Created $OUT/$NAME.exe"
     ;;
   help|-h|--help)
-    echo "Lino export targets: dmg, apk, ipa, exe"
+    echo "Lino export targets: macosGame, roblox, apk, ipa, exe"
     ;;
   *)
     echo "Unknown export target: $TARGET" >&2
