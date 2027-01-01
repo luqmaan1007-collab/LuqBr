@@ -27,6 +27,24 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Select full Xcode installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_APP=""
+          for candidate in /Applications/Xcode.app /Applications/Xcode-*.app; do
+            if [ -d "$candidate/Contents/Developer/Platforms/MacOSX.platform" ]; then
+              XCODE_APP="$candidate"
+              break
+            fi
+          done
+          if [ -z "$XCODE_APP" ]; then
+            echo "::error::Full Xcode is required. Install Xcode, launch it once, accept its license, then restart the self-hosted runner. Command Line Tools alone do not provide the macOS SDK PlatformPath required by this build."
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          "$XCODE_APP/Contents/Developer/usr/bin/xcodebuild" -version
+          xcrun --sdk macosx --show-sdk-path
       - name: Build macOS app bundles
         working-directory: macos/LuqEngine
         run: ./scripts/build-macos.sh
