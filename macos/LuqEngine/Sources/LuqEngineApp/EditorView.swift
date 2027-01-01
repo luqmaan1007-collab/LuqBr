@@ -282,7 +282,7 @@ struct EditorView: View {
                     }
                     dashboardAction("Import ZIP", subtitle: "Import a Lino project archive", icon: "archivebox.fill", tint: .purple) {
                         if model.openProject() { showDashboard = false }
-                    },
+                    }
                     dashboardAction("Roblox Luau", subtitle: "Create a Roblox + Rojo project", icon: "gamecontroller.fill", tint: .orange) {
                         showDashboard = false
                         model.createRobloxProject(named: newName)
@@ -745,11 +745,12 @@ enum EngineBuildTarget: String, CaseIterable, Identifiable {
 }
 
 enum EngineExport: String, CaseIterable, Identifiable {
-    case macosGame, dmg, apk, ipa, exe
+    case macosGame, roblox, dmg, apk, ipa, exe
     var id: String { rawValue }
     var title: String {
         switch self {
         case .macosGame: return "Mac Game"
+        case .roblox: return "Roblox Place (.rbxl)"
         case .dmg: return "Lino Editor DMG"
         case .apk: return "Android APK"
         case .ipa: return "iOS IPA"
@@ -759,6 +760,7 @@ enum EngineExport: String, CaseIterable, Identifiable {
     var description: String {
         switch self {
         case .macosGame: return "Build the current CMake game and package its game executable as a standalone macOS app. This does not package the Lino editor."
+        case .roblox: return "Build a real binary Roblox place (.rbxl) from this project's default.project.json using Rojo."
         case .dmg: return "Package the Lino editor application."
         case .apk: return "Build a Gradle Android project with its Android application target."
         case .ipa: return "Archive an Xcode iOS project. Apple signing and provisioning are required."
@@ -1719,6 +1721,16 @@ final class EditorModel: ObservableObject {
         let brew = toolPath("brew")
         let alert = NSAlert()
         switch exportTarget {
+        case .roblox:
+            guard toolPath("rojo") != nil else {
+                alert.messageText = "Rojo is required for Roblox export"
+                alert.informativeText = "Install Rojo with: brew install rojo. Then scan installed packages and export again."
+                alert.addButton(withTitle: "Install Rojo")
+                alert.addButton(withTitle: "Cancel")
+                if alert.runModal() == .alertFirstButtonReturn, let brew { run(["/bin/bash", "-lc", "\(brew) install rojo"], directory: engineRoot) }
+                return false
+            }
+            return true
         case .macosGame:
             guard toolPath("cmake") != nil else {
                 alert.messageText = "CMake is required for Mac game export"
@@ -1799,10 +1811,10 @@ final class EditorModel: ObservableObject {
         guard !cleanName.isEmpty else { log("Enter an output filename."); return }
         let panel = NSSavePanel()
         panel.title = "Save exported game"
-        panel.nameFieldStringValue = cleanName + (exportTarget == .macosGame ? ".app" : exportTarget == .apk ? ".apk" : exportTarget == .ipa ? ".ipa" : exportTarget == .exe ? ".exe" : ".dmg")
+        panel.nameFieldStringValue = cleanName + (exportTarget == .macosGame ? ".app" : exportTarget == .roblox ? ".rbxl" : exportTarget == .apk ? ".apk" : exportTarget == .ipa ? ".ipa" : exportTarget == .exe ? ".exe" : ".dmg")
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.allowedContentTypes = [exportTarget == .macosGame || exportTarget == .dmg ? (UTType(filenameExtension: "app") ?? .applicationBundle) : exportTarget == .apk ? (UTType(filenameExtension: "apk") ?? .data) : exportTarget == .ipa ? (UTType(filenameExtension: "ipa") ?? .data) : (UTType(filenameExtension: "exe") ?? .data)]
+        panel.allowedContentTypes = [exportTarget == .macosGame || exportTarget == .dmg ? (UTType(filenameExtension: "app") ?? .applicationBundle) : exportTarget == .roblox ? (UTType(filenameExtension: "rbxl") ?? .data) : exportTarget == .apk ? (UTType(filenameExtension: "apk") ?? .data) : exportTarget == .ipa ? (UTType(filenameExtension: "ipa") ?? .data) : (UTType(filenameExtension: "exe") ?? .data)]
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let script = engineRoot.appendingPathComponent("scripts/export.sh")
         guard fm.fileExists(atPath: script.path) else { log("Export script missing: " + script.path); return }
