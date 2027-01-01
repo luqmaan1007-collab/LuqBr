@@ -788,7 +788,7 @@ final class EditorModel: ObservableObject {
     @Published var activeScenePath = "Scenes/Main.luqscene"
     @Published var metallic = 0.15
     @Published var roughness = 0.42
-    @Published var exportTarget: EngineExport = .dmg
+    @Published var exportTarget: EngineExport = .macosGame
     @Published var buildTarget: EngineBuildTarget = .macOS
     @Published var ipaTeamID = ""
     @Published var ipaSigningIdentity = "Apple Distribution"
