@@ -109,7 +109,7 @@ class RelationalInferenceEngine:
 
         normalized = self._clean(text)
         patterns = [
-            (r"^(?:is )?(.+?) a[n]? (.+)$", "is_a"),
+            (r"^is (.+?) a[n]? (.+)$", "is_a"),
             (r"^can (.+?) (.+)$", "can"),
             (r"^does (.+?) have (.+)$", "has"),
         ]
