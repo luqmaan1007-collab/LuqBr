@@ -210,7 +210,7 @@ struct EditorView: View {
             }.padding(.horizontal, 10).padding(.vertical, 5).background(.bar)
         }
         .frame(minWidth: 900, minHeight: 600)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
         .alert("Create game project", isPresented: $newProjectSheet) {
             TextField("Project name", text: $newName)
             Button("Create") { model.createProject(named: newName) }
@@ -248,7 +248,7 @@ struct EditorView: View {
 
     private var dashboardPanel: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+            Color(red: 0.91, green: 0.92, blue: 0.93).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 26) {
                 HStack(spacing: 14) {
                     Image(systemName: "cube.transparent").font(.system(size: 42, weight: .light)).foregroundStyle(.cyan)
