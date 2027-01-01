@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     name: macOS editor and DMG
-    runs-on: macos-14
+    runs-on: ${{ fromJSON(vars.LINO_MACOS_RUNNER_JSON || '["macos-14"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -77,9 +77,9 @@ jobs:
         run: |
           grep -q 'api.github.com/search/repositories' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
           grep -q 'zipball/' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
-          grep -q 'Assets/Marketplace/Downloads' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'appendingPathComponent("Imports"' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
           grep -q 'options: .atomic' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
-          grep -q 'Downloads are saved as ZIP files and are not executed automatically' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
+          grep -q 'Repository code was not executed' macos/LuqEngine/Sources/LuqEngineApp/MarketplaceView.swift
 
   runtime-matrix:
     name: Shared runtime - ${{ matrix.name }}
