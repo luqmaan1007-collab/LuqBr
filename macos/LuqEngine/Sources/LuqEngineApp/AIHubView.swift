@@ -34,14 +34,14 @@ struct AIHubView: View {
                     Label(provider == "Claude Desktop" ? "Claude Desktop Extension" : "ChatGPT Desktop and Codex MCP", systemImage: provider == "Claude Desktop" ? "sparkle" : "terminal")
                         .font(.headline)
                     if provider == "Claude Desktop" {
-                        Text("Create a Claude Desktop MCP Bundle (.mcpb). Open the downloaded bundle and install it in Claude Desktop. Lino supplies the project folder as a required setup setting.")
+                        Text("Download the ready-to-install Claude Desktop extension (.mcpb), then open it in Claude Desktop and choose your Lino project folder.")
                         Button {
                             preparePackage(kind: .claude)
                         } label: {
                             Label("Download Claude Desktop .mcpb", systemImage: "arrow.down.circle.fill")
                         }.buttonStyle(.borderedProminent).disabled(busy)
                     } else {
-                        Text("Create a ZIP containing Lino's MCP executable, a Codex config.toml example, a ChatGPT Desktop setup guide and a project-scoped configuration template.")
+                        Text("Download the ready-to-use MCP connection package for ChatGPT Desktop and Codex. It includes the MCP server and project configuration.")
                         Button {
                             preparePackage(kind: .codex)
                         } label: {
