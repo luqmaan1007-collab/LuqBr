@@ -223,6 +223,18 @@ struct MarketplaceView: View {
                 let manifestData = try JSONSerialization.data(withJSONObject: project, options: [.prettyPrinted,.sortedKeys])
                 try manifestData.write(to: manifest, options: .atomic)
             }
+            let starterSceneFolder = destination.appendingPathComponent("Scenes", isDirectory: true)
+            let starterSceneURL = starterSceneFolder.appendingPathComponent("Main.luqscene")
+            if !FileManager.default.fileExists(atPath: starterSceneURL.path) {
+                try FileManager.default.createDirectory(at: starterSceneFolder, withIntermediateDirectories: true)
+                let starterScene: [String: Any] = ["format":"luqscene","version":1,"objects":[
+                    ["name":"Main Camera","type":"camera","position":[0,5.2,9.5],"rotation":[-0.43,0,0],"scale":[1,1,1]],
+                    ["name":"Ground","type":"mesh","mesh":"builtin:plane","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]],
+                    ["name":"Player","type":"character","position":[0,0.9,0],"rotation":[0,0,0],"scale":[1,1,1]]
+                ]]
+                let starterData = try JSONSerialization.data(withJSONObject: starterScene, options: [.prettyPrinted,.sortedKeys])
+                try starterData.write(to: starterSceneURL, options: .atomic)
+            }
             try? FileManager.default.removeItem(at: archive)
             downloaded.insert(item.id)
             status = "Imported " + item.fullName + " into Imports/" + safeName + ". Repository code was not executed."
