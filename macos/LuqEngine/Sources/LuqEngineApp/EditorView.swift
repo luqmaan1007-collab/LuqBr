@@ -760,7 +760,7 @@ enum EngineExport: String, CaseIterable, Identifiable {
     var description: String {
         switch self {
         case .macosGame: return "Build the current CMake game and package its game executable as a standalone macOS app. This does not package the Lino editor."
-        case .roblox: return "Build a real binary Roblox place (.rbxl) from this project's default.project.json using Rojo."
+        case .roblox: return "Build a real binary Roblox place (.rbxl) from default.project.json using Rojo. This is not an XML .rbxlx file."
         case .dmg: return "Package the Lino editor application."
         case .apk: return "Build a Gradle Android project with its Android application target."
         case .ipa: return "Archive an Xcode iOS project. Apple signing and provisioning are required."
