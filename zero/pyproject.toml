@@ -19,10 +19,10 @@ dev = ["pytest>=8,<9", "httpx>=0.27,<1"]
 zero-server = "zero.server:main"
 
 [tool.setuptools]
-packages = ["zero"]
+packages = ["zero", "zero.static"]
 
 [tool.setuptools.package-data]
-zero = ["static/*.html"]
+"zero.static" = ["*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
