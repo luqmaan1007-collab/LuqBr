@@ -491,6 +491,12 @@ struct EditorView: View {
     private var assetPanel: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Button("Validate Project") { model.validateProject() }.buttonStyle(.bordered)
+                Button("Asset Audit") { model.auditAssets() }.buttonStyle(.bordered)
+            }
+            Text("Asset size, duplicate names and missing scene references are checked without modifying files.")
+                .font(.caption2).foregroundStyle(.secondary)
+            HStack {
                 Text("ASSET LIBRARY").font(.caption.bold()).foregroundStyle(.secondary)
                 Spacer()
                 Button { model.importAssets() } label: { Image(systemName: "plus") }.buttonStyle(.plain)
@@ -1595,6 +1601,62 @@ final class EditorModel: ObservableObject {
             "/usr/bin/" + name
         ]
         return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    func validateProject() {
+        var issues: [String] = []
+        let manifest = projectURL.appendingPathComponent("project.lino")
+        if !fm.fileExists(atPath: manifest.path) {
+            issues.append("Missing project.lino manifest")
+        } else if let data = try? Data(contentsOf: manifest),
+                  (try? JSONSerialization.jsonObject(with: data)) == nil {
+            issues.append("project.lino is not valid JSON")
+        }
+        let scenes = files.filter { $0.hasPrefix("Scenes/") && $0.hasSuffix(".luqscene") }
+        if scenes.isEmpty { issues.append("No scenes found in Scenes/") }
+        for path in scenes {
+            let url = projectURL.appendingPathComponent(path)
+            guard let data = try? Data(contentsOf: url),
+                  let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  scene["format"] as? String == "luqscene",
+                  let objects = scene["objects"] as? [[String: Any]] else {
+                issues.append("Invalid scene: " + path)
+                continue
+            }
+            for object in objects {
+                if let asset = object["asset"] as? String, !asset.isEmpty,
+                   !asset.hasPrefix("builtin:"),
+                   !fm.fileExists(atPath: projectURL.appendingPathComponent(asset).path) {
+                    issues.append("Missing asset in \(path): \(asset)")
+                }
+            }
+        }
+        let result = issues.isEmpty ? "Project validation passed. \(scenes.count) scene(s) checked." : "Project validation found \(issues.count) issue(s):\\n" + issues.joined(separator: "\\n")
+        log(result)
+        status = issues.isEmpty ? "Project valid" : "Project has issues"
+    }
+
+    func auditAssets() {
+        let assetFiles = files.filter { $0.hasPrefix("Assets/") }
+        var total: Int64 = 0
+        var sizes: [(String, Int64)] = []
+        var names: [String: [String]] = [:]
+        for path in assetFiles {
+            let url = projectURL.appendingPathComponent(path)
+            let size = ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) as Int64
+            total += size
+            sizes.append((path, size))
+            names[url.lastPathComponent.lowercased(), default: []].append(path)
+        }
+        let largest = sizes.sorted { $0.1 > $1.1 }.prefix(10)
+        let duplicates = names.filter { $0.value.count > 1 }
+        var lines = ["Asset audit: \(assetFiles.count) files, \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)) total."]
+        lines.append("Largest assets:")
+        lines += largest.map { "\($0.0): \(ByteCountFormatter.string(fromByteCount: $0.1, countStyle: .file))" }
+        if duplicates.isEmpty { lines.append("Duplicate filenames: none") }
+        else { lines.append("Duplicate filenames:"); lines += duplicates.keys.sorted().map { "\($0): \(duplicates[$0]!.joined(separator: ", "))" } }
+        log(lines.joined(separator: "\\n"))
+        status = "Asset audit complete"
     }
 
     func scanBuildDependencies() {
