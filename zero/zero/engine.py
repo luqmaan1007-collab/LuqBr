@@ -65,18 +65,28 @@ class RelationalInferenceEngine:
             inferred, path = self._is_a_path(subject, obj)
             if inferred:
                 return EngineResult(f"Yes. {subject} is a {obj}, based on the stored relationship chain.", "inference", tuple(path))
+        positive_phrase = {
+            "is_a": f"is a {obj}",
+            "can": f"can {obj}",
+            "has": f"has {obj}",
+        }[predicate]
+        negative_phrase = {
+            "is_a": f"is not a {obj}",
+            "can": f"cannot {obj}",
+            "has": f"does not have {obj}",
+        }[predicate]
         if positives and negatives:
             return EngineResult(
-                f"I found conflicting evidence about whether {subject} {predicate.replace('_', ' ')} {obj}. I cannot choose between the two records yet.",
+                f"I found conflicting evidence: one record says {subject} {positive_phrase}, while another says {subject} {negative_phrase}. I cannot choose between them yet.",
                 "conflict",
                 (f"Positive record: {positives[0].source}", f"Negative record: {negatives[0].source}"),
             )
         if positives:
-            return EngineResult(f"Yes. I have a stored fact that {subject} {predicate.replace('_', ' ')} {obj}.", "known", (positives[0].source,))
+            return EngineResult(f"Yes. I have a stored fact that {subject} {positive_phrase}.", "known", (positives[0].source,))
         if negatives:
-            return EngineResult(f"No. I have a stored fact that {subject} does not {predicate.replace('_', ' ')} {obj}.", "known", (negatives[0].source,))
+            return EngineResult(f"No. I have a stored fact that {subject} {negative_phrase}.", "known", (negatives[0].source,))
         return EngineResult(
-            f"I do not know whether {subject} {predicate.replace('_', ' ')} {obj} yet. You can teach me a fact and I will store it.",
+            f"I do not know whether {subject} {positive_phrase} yet. You can teach me a fact and I will store it.",
             "unknown",
         )
 
