@@ -1417,6 +1417,10 @@ final class EditorModel: ObservableObject {
             try fm.createDirectory(at: root.appendingPathComponent("src/client"), withIntermediateDirectories: true)
             try fm.createDirectory(at: root.appendingPathComponent("src/shared"), withIntermediateDirectories: true)
             try fm.createDirectory(at: root.appendingPathComponent("assets"), withIntermediateDirectories: true)
+            let manifest: [String: Any] = ["format":"lino-project","version":1,"name":name,"engine":"Lino","projectType":"roblox-luau","package":["identifier":"com.lino.roblox." + name.lowercased(),"version":"1.0.0","entryScene":"Scenes/Main.luqscene"]]
+            try writeJSON(manifest, root.appendingPathComponent("project.lino"))
+            let scene: [String: Any] = ["format":"luqscene","version":1,"name":"Main","objects":[["id":"camera","name":"Main Camera","type":"camera","position":[0,3,8]],["id":"sun","name":"Sun","type":"directional_light"],["id":"ground","name":"Ground","type":"mesh","mesh":"builtin:plane"]]]
+            try writeJSON(scene, root.appendingPathComponent("Scenes/Main.luqscene"))
             let rojo = #"{"name":"\#(name)","tree":{"$className":"DataModel","ReplicatedStorage":{"$path":"src/shared"},"ServerScriptService":{"$path":"src/server"},"StarterPlayer":{"StarterPlayerScripts":{"$path":"src/client"}}}}"#
             try rojo.write(to: root.appendingPathComponent("default.project.json"), atomically: true, encoding: .utf8)
             let server = "local Players = game:GetService(\"Players\")\n\nPlayers.PlayerAdded:Connect(function(player)\n    print(player.Name .. \" joined the game\")\nend)\n"
