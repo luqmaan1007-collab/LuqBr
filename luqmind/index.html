@@ -7,19 +7,65 @@
 :root{color-scheme:dark;font:15px system-ui,-apple-system,Segoe UI,sans-serif;background:#10131b;color:#edf1fa}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#26334a 0,transparent 55%),#10131b}.app{max-width:900px;margin:auto;padding:28px 20px 60px}.top{display:flex;align-items:center;gap:12px;margin:12px 0 42px}.mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#9bdcff,#a48bff);display:grid;place-items:center;color:#10131b;font-weight:900;font-size:21px}.sub{color:#8e9bb1;font-size:13px}.hero{text-align:center;margin:0 auto 30px}.hero h1{font-size:clamp(34px,7vw,54px);letter-spacing:-2px;margin:0 0 8px}.hero p{color:#a7b2c7;margin:0}.panel{background:#191f2c;border:1px solid #2a3446;border-radius:20px;padding:18px;box-shadow:0 24px 80px #0005}.messages{min-height:260px;max-height:55vh;overflow:auto;padding:8px 4px 18px}.msg{max-width:88%;padding:13px 15px;border-radius:15px;margin:10px 0;white-space:pre-wrap;line-height:1.55}.bot{background:#252e3e;border:1px solid #354258}.user{background:#354b70;margin-left:auto}.meta{font-size:11px;color:#91a0b8;margin:4px 2px}.sources a{color:#a9d8ff;display:block;margin:7px 0;overflow-wrap:anywhere}.composer{display:flex;gap:10px;border-top:1px solid #30394a;padding-top:15px}.composer input{flex:1;min-width:0;background:#101722;color:#fff;border:1px solid #39465b;border-radius:12px;padding:14px;font:inherit;outline:none}.composer button{background:#b4d9ff;color:#101722;border:0;border-radius:12px;padding:0 20px;font-weight:750;cursor:pointer}.composer button:disabled{opacity:.5}.note{font-size:12px;color:#8492a8;line-height:1.5;margin:14px 3px 0}.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:20px 0}.chips button{background:#1b2432;color:#b9c9df;border:1px solid #334056;border-radius:30px;padding:9px 13px;cursor:pointer}
 </style></head>
 <body><main class="app">
-<header class="top"><div class="mark">L</div><div><strong>LuqMind</strong><div class="sub">Independent web-research intelligence</div></div></header>
-<section class="hero"><h1>Think beyond answers.</h1><p>A lightweight research agent that searches the open web as you ask.</p>
+<header class="top"><div class="mark">L</div><div><strong>LuqMind</strong><div class="sub">A lightweight assistant with tools and web research</div></div></header>
+<section class="hero"><h1>Think beyond answers.</h1><p>Direct answers first. Web research when it actually helps.</p>
 <div class="chips"><button data-q="Explain how the internet works">How the internet works</button><button data-q="What is artificial general intelligence?">What is AGI?</button><button data-q="Latest discoveries in space science">Space discoveries</button></div></section>
-<section class="panel"><div class="messages" id="messages" aria-live="polite"><div class="msg bot">Hello. I'm LuqMind, an experimental research assistant. Ask me something and I'll search public web sources, compare the retrieved text, and stream a concise answer.</div></div>
-<form class="composer" id="form"><input id="question" autocomplete="off" placeholder="Ask LuqMind anything…" required><button id="send">Search</button></form>
-<p class="note">No hosted model, account, API key, or application server. Research runs in your browser using public endpoints. This is retrieval-based software, not a trained frontier LLM or verified AGI. Answers may be incomplete; check the linked sources.</p></section></main>
+<section class="panel"><div class="messages" id="messages" aria-live="polite"><div class="msg bot">Hi! I'm LuqMind. I can handle greetings, calculate arithmetic, follow the conversation, and research questions using public web sources. What would you like to explore?</div></div>
+<form class="composer" id="form"><input id="question" autocomplete="off" placeholder="Ask LuqMind anything…" required><button id="send">Send</button></form>
+<p class="note">Runs in your browser without a paid AI API, hosted model, or application server. Web research uses public endpoints. This is a tool-using experimental assistant, not a trained frontier LLM or verified AGI; it cannot reliably answer every open-ended question.</p></section></main>
 <script>
 const messages=document.querySelector('#messages'),form=document.querySelector('#form'),input=document.querySelector('#question'),send=document.querySelector('#send');
+const history=[];
 function bubble(text,kind='bot'){const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;messages.append(el);messages.scrollTop=messages.scrollHeight;return el}
-function tokenize(el,text){let i=0;const parts=text.match(/\S+\s*/g)||[text];return new Promise(resolve=>{function step(){for(let n=0;n<3&&i<parts.length;n++,i++)el.textContent+=parts[i];messages.scrollTop=messages.scrollHeight;if(i<parts.length)setTimeout(step,18);else resolve()}step()})}
+function remember(role,text){history.push({role,text});if(history.length>12)history.shift()}
+function tokenize(el,text){let i=0;const parts=text.match(/\\S+\\s*/g)||[text];return new Promise(resolve=>{function step(){for(let n=0;n<4&&i<parts.length;n++,i++)el.textContent+=parts[i];messages.scrollTop=messages.scrollHeight;if(i<parts.length)setTimeout(step,12);else resolve()}step()})}
+function calculate(source){
+ let s=source.replace(/,/g,'').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\^/g,'**').trim();
+ if(!s||!/^[0-9+*/().%\\s-]+$/.test(s)||!/[0-9]/.test(s))return null;
+ let i=0;
+ function ws(){while(s[i]===' ')i++}
+ function atom(){ws();if(s[i]==='+'){i++;return atom()}if(s[i]==='-'){i++;return -atom()}if(s[i]==='('){i++;const v=expr();ws();if(s[i++]!==')')throw Error();return v}const start=i;while(/[0-9.]/.test(s[i]||' '))i++;if(start===i)throw Error();const v=Number(s.slice(start,i));if(!Number.isFinite(v))throw Error();return v}
+ function power(){let v=atom();ws();if(s.slice(i,i+2)==='**'){i+=2;v=Math.pow(v,power())}return v}
+ function term(){let v=power();while(true){ws();const op=s[i];if(op!=='*'&&op!=='/'&&op!=='%')break;i++;const b=power();if((op==='/'||op==='%')&&b===0)throw Error();v=op==='*'?v*b:op==='/'?v/b:v%b}return v}
+ function expr(){let v=term();while(true){ws();const op=s[i];if(op!=='+'&&op!=='-')break;i++;const b=term();v=op==='+'?v+b:v-b}return v}
+ try{const v=expr();ws();if(i!==s.length||!Number.isFinite(v))return null;return Object.is(v,-0)?0:Number(v.toPrecision(12))}catch{return null}
+}
+function direct(q){
+ const t=q.toLowerCase().trim().replace(/[!?.,]+$/,'');
+ if(/^(hi|hello|hey|yo|hiya|sup|good morning|good afternoon|good evening)$/.test(t))return 'Hey! What would you like to work on?';
+ if(/^(thanks|thank you|thx)$/.test(t))return "You're welcome! What else can I help with?";
+ if(/^(bye|goodbye|see you)$/.test(t))return 'See you! You can come back whenever you want.';
+ if(/^(who are you|what are you)$/.test(t))return "I'm LuqMind, an experimental browser-based assistant. I use small built-in tools for direct tasks and public web search for research. I don't have a trained language model behind me yet.";
+ if(/^(what can you do|help)$/.test(t))return 'I can calculate arithmetic, respond to simple conversational messages, use recent chat context, and look up information on Wikipedia. For complex reasoning or creative tasks, my current capabilities are limited.';
+ const math=q.replace(/^(what is|calculate|compute|solve)\\s+/i,'').replace(/\\?$/,'').trim();
+ const result=calculate(math);
+ if(result!==null)return math+' = '+result;
+ if(/^(what is|who is|where is|when did|when was|why does|why do|how does|how do|explain|tell me about|define|latest|news|research|find out)\\b/i.test(q))return null;
+ return null;
+}
 async function searchWiki(q){const u='https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(q)+'&srlimit=5&format=json&origin=*';const r=await fetch(u);if(!r.ok)throw Error('Wikipedia search unavailable');return (await r.json()).query.search}
 async function getSummary(title){const r=await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title));if(!r.ok)throw Error('Could not load '+title);return r.json()}
 function rank(text,q){const terms=q.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>3);return terms.reduce((n,t)=>n+(text.toLowerCase().includes(t)?1:0),0)}
-async function answer(q){bubble(q,'user');send.disabled=true;const status=bubble('Researching the web…');try{const hits=await searchWiki(q);if(!hits.length)throw Error('No matching pages were found. Try a more specific question.');const pages=await Promise.all(hits.slice(0,4).map(x=>getSummary(x.title).catch(()=>null)));const good=pages.filter(x=>x&&x.extract);good.sort((a,b)=>rank(b.extract,q)-rank(a.extract,q));let body=good.slice(0,3).map((p,i)=>(i+1)+'. '+p.title+' — '+p.extract).join('\n\n');if(!body)throw Error('Search results did not contain readable summaries.');status.textContent='';await tokenize(status,'Based on the retrieved sources:\n\n'+body+'\n\nThis is a source-grounded summary, not a model trained on the whole internet.');const links=document.createElement('div');links.className='meta sources';links.textContent='Sources';good.slice(0,3).forEach(p=>{const a=document.createElement('a');a.href=p.content_urls?.desktop?.page||'https://en.wikipedia.org/wiki/'+encodeURIComponent(p.title);a.target='_blank';a.rel='noopener noreferrer';a.textContent=p.title+' ↗';links.append(a)});messages.append(links)}catch(e){status.textContent='Research error: '+e.message+'\nTry again or check your connection.'}finally{send.disabled=false;input.focus();messages.scrollTop=messages.scrollHeight}}
-form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(!q)return;input.value='';answer(q)});document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;form.requestSubmit()}));
+async function answer(q){
+ bubble(q,'user');remember('user',q);send.disabled=true;
+ const simple=direct(q);
+ if(simple!==null){const el=bubble('');await tokenize(el,simple);remember('assistant',simple);send.disabled=false;input.focus();return}
+ const status=bubble('Researching the web…');
+ try{
+  let query=q;
+  if(/^(and|also|what about|why|how|can you explain|tell me more|what does that mean)\\b/i.test(q)&&history.length>1){query=history.slice(-6).map(x=>x.role+': '+x.text).join(' ')+' '+q}
+  const hits=await searchWiki(query);if(!hits.length)throw Error('No matching pages were found. Try a more specific question.');
+  const pages=await Promise.all(hits.slice(0,4).map(x=>getSummary(x.title).catch(()=>null)));
+  const good=pages.filter(x=>x&&x.extract);good.sort((a,b)=>rank(b.extract,q)-rank(a.extract,q));
+  const selected=good.slice(0,3);if(!selected.length)throw Error('Search results did not contain readable summaries.');
+  const body=selected.map((p,i)=>(i+1)+'. '+p.title+' — '+p.extract).join('\\n\\n');
+  status.textContent='';const response='Here is what I found from public sources:\\n\\n'+body+'\\n\\nThis is a summary of retrieved material, not a generated expert answer. The sources may be incomplete.';
+  await tokenize(status,response);remember('assistant',response);
+  const links=document.createElement('div');links.className='meta sources';links.textContent='Sources';
+  selected.forEach(p=>{const a=document.createElement('a');a.href=p.content_urls?.desktop?.page||'https://en.wikipedia.org/wiki/'+encodeURIComponent(p.title);a.target='_blank';a.rel='noopener noreferrer';a.textContent=p.title+' ↗';links.append(a)});messages.append(links)
+ }catch(e){status.textContent='Research error: '+e.message+'\\nTry again or check your connection.'}
+ finally{send.disabled=false;input.focus();messages.scrollTop=messages.scrollHeight}
+}
+form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(!q)return;input.value='';answer(q)});
+document.querySelectorAll('[data-q]').forEach(b=>b.addEventListener('click',()=>{input.value=b.dataset.q;form.requestSubmit()}));
 </script></body></html>
