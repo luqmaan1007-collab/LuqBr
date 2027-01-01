@@ -696,7 +696,19 @@ int main(int argc,char** argv) {
         DrawText("LINO",16,13,22,{110,205,255,255});
         DrawText("STUDIO",77,17,14,LIGHTGRAY);
         DrawText(projectText.c_str(),180,18,12,GRAY);
-        DrawText("FILE   EDIT   OBJECT   MESH   VIEW   BUILD",w-510,17,12,LIGHTGRAY);
+        const char* toolbarLabels[]={"SAVE","ADD CUBE","ADD SPHERE","HELP"};
+        for(int ti=0;ti<4;ti++) {
+            Rectangle button{(float)w-430+ti*102.0f,8,94,32};
+            bool hovered=Hit(button,mouse);
+            DrawRectangleRec(button,hovered?Color{57,100,139,255}:Color{38,48,64,255});
+            DrawText(toolbarLabels[ti],(int)button.x+9,(int)button.y+10,10,RAYWHITE);
+            if(hovered&&IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                if(ti==0) { SaveScene(project,objects); observedSceneWrite=std::filesystem::last_write_time(activeSceneFile,sceneTimeError); status="Scene saved"; }
+                if(ti==1) { AddObject(objects,"Cube"); selected=(int)objects.size()-1; status="Cube added"; }
+                if(ti==2) { AddObject(objects,"Sphere"); selected=(int)objects.size()-1; status="Sphere added"; }
+                if(ti==3) showHelp=!showHelp;
+            }
+        }
         DrawRectangle(0,48,236,h-76,{27,33,45,255});
         DrawText("SCENE HIERARCHY",14,64,13,SKYBLUE);
         DrawLine(12,86,224,86,{63,75,94,255});
