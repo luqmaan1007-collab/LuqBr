@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZERO — Experimental Intelligence</title>
+<style>
+:root{color-scheme:dark;--bg:#080c14;--panel:#111a29;--line:#25354b;--muted:#91a2ba;--text:#edf4ff;--accent:#8bd5ff;--green:#8ce0b1}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#19304a 0,transparent 55%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;min-height:100vh}
+.shell{max-width:920px;margin:0 auto;padding:32px 20px;display:flex;flex-direction:column;min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border:1px solid #47708f;border-radius:14px;display:grid;place-items:center;color:var(--accent);font-weight:800;font-size:20px;background:#102338}
+h1{font-size:20px;margin:0;letter-spacing:.14em}header p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.status{color:var(--green);font-size:12px;border:1px solid #315b4a;padding:6px 10px;border-radius:999px}
+main{flex:1;display:flex;flex-direction:column;gap:18px;padding:26px 0}
+.intro{padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,#14263a,#101827)}
+.intro h2{margin:0 0 6px;font-size:22px}.intro p{margin:0;color:var(--muted);max-width:680px}
+#messages{display:flex;flex-direction:column;gap:14px}
+.message{max-width:84%;padding:13px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user{align-self:flex-end;background:#17324b;border-color:#315878}.message.assistant{align-self:flex-start}
+.meta{font-size:11px;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.08em}
+.evidence{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:9px;padding-top:7px}
+form{display:flex;gap:10px;padding:12px;border:1px solid var(--line);border-radius:18px;background:#0e1623}
+input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font:inherit;padding:8px}
+button{border:0;border-radius:12px;background:var(--accent);color:#06111b;font-weight:700;padding:0 20px;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+.hint{color:var(--muted);font-size:12px;text-align:center;margin:10px 0 0}
+@media(max-width:600px){.shell{padding:18px 12px}.message{max-width:94%}.status{display:none}button{padding:0 14px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><div class="mark">Z</div><div><h1>ZERO</h1><p>RELATIONAL INTELLIGENCE · LOCAL INFERENCE</p></div></div><div class="status" id="status">● CONNECTING</div></header>
+<main>
+<section class="intro"><h2>A different approach to AI.</h2><p>ZERO stores explicit knowledge, connects concepts and answers through a small symbolic inference engine. No pretrained model or cloud API is required. This is an early research prototype.</p></section>
+<section id="messages" aria-live="polite">
+<div class="message assistant"><div class="meta">ZERO · READY</div>Hello. Teach me a fact such as “a robin is a bird”, then ask “is a robin a bird?”. Type <b>help</b> to see supported examples.</div>
+</section>
+</main>
+<form id="chat"><input id="prompt" autocomplete="off" placeholder="Teach ZERO something or ask a question…" maxlength="4000" required><button id="send" type="submit">Send</button></form>
+<p class="hint">Enter to send · Responses stream from your local ZERO inference server</p>
+</div>
+<script>
+const form=document.querySelector("#chat"),input=document.querySelector("#prompt"),send=document.querySelector("#send"),messages=document.querySelector("#messages"),status=document.querySelector("#status");
+function addMessage(role,text=""){const el=document.createElement("article");el.className="message "+role;const meta=document.createElement("div");meta.className="meta";meta.textContent=role==="user"?"YOU":"ZERO";const body=document.createElement("div");body.textContent=text;el.append(meta,body);messages.append(el);el.scrollIntoView({behavior:"smooth",block:"end"});return {el,body};}
+async function check(){try{const r=await fetch("/health");if(!r.ok)throw Error();const d=await r.json();status.textContent="● LOCAL SERVER · "+d.facts+" FACTS";}catch{status.textContent="● SERVER OFFLINE";}}
+form.addEventListener("submit",async event=>{event.preventDefault();const message=input.value.trim();if(!message)return;addMessage("user",message);input.value="";send.disabled=true;const assistant=addMessage("assistant");let evidence=[];let kind="";try{const response=await fetch("/v1/chat/stream",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message})});if(!response.ok||!response.body)throw Error("Inference server returned an error.");const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const events=buffer.split("\n\n");buffer=events.pop()||"";for(const eventText of events){const lines=eventText.split("\n");const event=lines.find(line=>line.startsWith("event:"))?.slice(6).trim();const dataLine=lines.find(line=>line.startsWith("data:"))?.slice(5).trim();if(!dataLine)continue;const data=JSON.parse(dataLine);if(event==="meta"){kind=data.kind;evidence=data.evidence||[];}if(event==="token"){assistant.body.textContent+=data.text;}if(event==="done"&&evidence.length){const detail=document.createElement("div");detail.className="evidence";detail.textContent="Evidence: "+evidence.join(" · ");assistant.el.append(detail);}}}if(!assistant.body.textContent)assistant.body.textContent="No response received.";}catch(error){assistant.body.textContent="Connection error: "+error.message;}finally{send.disabled=false;input.focus();assistant.el.scrollIntoView({behavior:"smooth",block:"end"});}});
+check();setInterval(check,10000);
+</script>
+</body>
+</html>
