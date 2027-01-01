@@ -760,7 +760,10 @@ int main(int argc,char** argv) {
             DrawText("K: object key outside rig mode",w-252,682,10,GRAY);
             DrawText(", / . : previous / next frame",w-252,700,10,GRAY);
         }
-        int viewportX=236,viewportW=w-506;
+        int viewportX=236,viewportW=std::max(1,w-506);
+        int viewportTop=80,viewportHeight=std::max(1,h-108);
+        DrawRectangle(viewportX,viewportTop,viewportW,viewportHeight,{31,36,45,255});
+        BeginScissorMode(viewportX,viewportTop,viewportW,viewportHeight);
         BeginMode3D(camera);
         if (showGrid) DrawGrid(40,1.0f);
         for (int i=0;i<(int)objects.size();i++) {
@@ -794,6 +797,7 @@ int main(int argc,char** argv) {
             }
         }
         EndMode3D();
+        EndScissorMode();
         DrawRectangle(viewportX,48,viewportW,32,{32,40,54,220});
         DrawText("VIEWPORT   |   RIGHT MOUSE: ORBIT   |   WHEEL: ZOOM",viewportX+12,58,10,LIGHTGRAY);
         DrawRectangle(236,h-28,w-506,28,{25,31,43,255});
