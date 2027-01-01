@@ -92,7 +92,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     func loadProject(_ url: URL, scenePath: String) {
         projectURL = url
         self.scenePath = scenePath
-        loadedSceneDate = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        loadedSceneDate = (try? url.appendingPathComponent(scenePath).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         player = nil
         heldKeys.removeAll()
         verticalVelocity = 0
