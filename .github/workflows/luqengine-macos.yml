@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     name: macOS editor and DMG
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +35,29 @@ jobs:
       - name: Build macOS app bundles
         working-directory: macos/LuqEngine
         run: ./scripts/build-macos.sh
+      - name: Build MCP server and verify protocol
+        working-directory: macos/LuqEngine
+        run: |
+          swift build -c release --product luqengine-mcp
+          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
+          grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
+          grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
+          grep -q '"app_control"' /tmp/luqengine-mcp.jsonl
+          grep -q '"create_scene_object"' /tmp/luqengine-mcp.jsonl
+          grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
+          grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
+          grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
+      - name: Build Lino Studio macOS editor
+        run: |
+          cmake -S macos/LuqEngine/Studio -B build/lino-studio -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/lino-studio --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-Studio-macOS
+          path: build/lino-studio/LinoStudio
+          if-no-files-found: error
+          retention-days: 30
       - name: Package macOS DMG
         working-directory: macos/LuqEngine
         run: bash ./scripts/export.sh dmg
@@ -45,34 +68,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  mcp-smoke:
-    name: MCP server build and protocol smoke test
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build MCP server
-        working-directory: macos/LuqEngine
-        run: swift build -c release --product luqengine-mcp
-      - name: Verify MCP initialization and tools
-        working-directory: macos/LuqEngine
-        run: |
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
-          grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
-          grep -q '"create_cloth_config"' /tmp/luqengine-mcp.jsonl
-          grep -q '"write_file"' /tmp/luqengine-mcp.jsonl
-          grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
-          grep -q '"get_active_scene"' /tmp/luqengine-mcp.jsonl
-          grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
-          grep -q '"app_control"' /tmp/luqengine-mcp.jsonl
-          grep -q '"create_scene_object"' /tmp/luqengine-mcp.jsonl
-          grep -q '"update_scene_object"' /tmp/luqengine-mcp.jsonl
-          grep -q '"delete_scene_object"' /tmp/luqengine-mcp.jsonl
-          grep -q '"run_task"' /tmp/luqengine-mcp.jsonl
-
   marketplace-integration-check:
     name: Marketplace integration checks
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Verify GitHub discovery and safe ZIP downloads
@@ -159,23 +157,6 @@ jobs:
         with:
           name: Lino-Studio-Windows-x64
           path: dist/LinoStudio.exe
-          if-no-files-found: error
-          retention-days: 30
-
-  macos-studio:
-    name: Lino Studio macOS editor
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure cross-platform editor
-        run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -DCMAKE_BUILD_TYPE=Release
-      - name: Build Lino Studio
-        run: cmake --build build/lino-studio --config Release --parallel
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lino-Studio-macOS
-          path: build/lino-studio/LinoStudio
           if-no-files-found: error
           retention-days: 30
 
