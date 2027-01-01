@@ -18,10 +18,10 @@ const messages=document.querySelector('#messages'),form=document.querySelector('
 const history=[];
 function bubble(text,kind='bot'){const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;messages.append(el);messages.scrollTop=messages.scrollHeight;return el}
 function remember(role,text){history.push({role,text});if(history.length>12)history.shift()}
-function tokenize(el,text){let i=0;const parts=text.match(/\\S+\\s*/g)||[text];return new Promise(resolve=>{function step(){for(let n=0;n<4&&i<parts.length;n++,i++)el.textContent+=parts[i];messages.scrollTop=messages.scrollHeight;if(i<parts.length)setTimeout(step,12);else resolve()}step()})}
+function tokenize(el,text){let i=0;const parts=text.match(/\S+\s*/g)||[text];return new Promise(resolve=>{function step(){for(let n=0;n<4&&i<parts.length;n++,i++)el.textContent+=parts[i];messages.scrollTop=messages.scrollHeight;if(i<parts.length)setTimeout(step,12);else resolve()}step()})}
 function calculate(source){
  let s=source.replace(/,/g,'').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\^/g,'**').trim();
- if(!s||!/^[0-9+*/().%\\s-]+$/.test(s)||!/[0-9]/.test(s))return null;
+ if(!s||!/^[0-9+*/().%\s-]+$/.test(s)||!/[0-9]/.test(s))return null;
  let i=0;
  function ws(){while(s[i]===' ')i++}
  function atom(){ws();if(s[i]==='+'){i++;return atom()}if(s[i]==='-'){i++;return -atom()}if(s[i]==='('){i++;const v=expr();ws();if(s[i++]!==')')throw Error();return v}const start=i;while(/[0-9.]/.test(s[i]||' '))i++;if(start===i)throw Error();const v=Number(s.slice(start,i));if(!Number.isFinite(v))throw Error();return v}
@@ -37,10 +37,10 @@ function direct(q){
  if(/^(bye|goodbye|see you)$/.test(t))return 'See you! You can come back whenever you want.';
  if(/^(who are you|what are you)$/.test(t))return "I'm LuqMind, an experimental browser-based assistant. I use small built-in tools for direct tasks and public web search for research. I don't have a trained language model behind me yet.";
  if(/^(what can you do|help)$/.test(t))return 'I can calculate arithmetic, respond to simple conversational messages, use recent chat context, and look up information on Wikipedia. For complex reasoning or creative tasks, my current capabilities are limited.';
- const math=q.replace(/^(what is|calculate|compute|solve)\\s+/i,'').replace(/\\?$/,'').trim();
+ const math=q.replace(/^(what is|calculate|compute|solve)\s+/i,'').replace(/\?$/,'').trim();
  const result=calculate(math);
  if(result!==null)return math+' = '+result;
- if(/^(what is|who is|where is|when did|when was|why does|why do|how does|how do|explain|tell me about|define|latest|news|research|find out)\\b/i.test(q))return null;
+ if(/^(what is|who is|where is|when did|when was|why does|why do|how does|how do|explain|tell me about|define|latest|news|research|find out)\b/i.test(q))return null;
  return null;
 }
 async function searchWiki(q){const u='https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch='+encodeURIComponent(q)+'&srlimit=5&format=json&origin=*';const r=await fetch(u);if(!r.ok)throw Error('Wikipedia search unavailable');return (await r.json()).query.search}
@@ -53,17 +53,17 @@ async function answer(q){
  const status=bubble('Researching the web…');
  try{
   let query=q;
-  if(/^(and|also|what about|why|how|can you explain|tell me more|what does that mean)\\b/i.test(q)&&history.length>1){query=history.slice(-6).map(x=>x.role+': '+x.text).join(' ')+' '+q}
+  if(/^(and|also|what about|why|how|can you explain|tell me more|what does that mean)\b/i.test(q)&&history.length>1){query=history.slice(-6).map(x=>x.role+': '+x.text).join(' ')+' '+q}
   const hits=await searchWiki(query);if(!hits.length)throw Error('No matching pages were found. Try a more specific question.');
   const pages=await Promise.all(hits.slice(0,4).map(x=>getSummary(x.title).catch(()=>null)));
   const good=pages.filter(x=>x&&x.extract);good.sort((a,b)=>rank(b.extract,q)-rank(a.extract,q));
   const selected=good.slice(0,3);if(!selected.length)throw Error('Search results did not contain readable summaries.');
-  const body=selected.map((p,i)=>(i+1)+'. '+p.title+' — '+p.extract).join('\\n\\n');
-  status.textContent='';const response='Here is what I found from public sources:\\n\\n'+body+'\\n\\nThis is a summary of retrieved material, not a generated expert answer. The sources may be incomplete.';
+  const body=selected.map((p,i)=>(i+1)+'. '+p.title+' — '+p.extract).join('\n\n');
+  status.textContent='';const response='Here is what I found from public sources:\n\n'+body+'\n\nThis is a summary of retrieved material, not a generated expert answer. The sources may be incomplete.';
   await tokenize(status,response);remember('assistant',response);
   const links=document.createElement('div');links.className='meta sources';links.textContent='Sources';
   selected.forEach(p=>{const a=document.createElement('a');a.href=p.content_urls?.desktop?.page||'https://en.wikipedia.org/wiki/'+encodeURIComponent(p.title);a.target='_blank';a.rel='noopener noreferrer';a.textContent=p.title+' ↗';links.append(a)});messages.append(links)
- }catch(e){status.textContent='Research error: '+e.message+'\\nTry again or check your connection.'}
+ }catch(e){status.textContent='Research error: '+e.message+'\nTry again or check your connection.'}
  finally{send.disabled=false;input.focus();messages.scrollTop=messages.scrollHeight}
 }
 form.addEventListener('submit',e=>{e.preventDefault();const q=input.value.trim();if(!q)return;input.value='';answer(q)});
