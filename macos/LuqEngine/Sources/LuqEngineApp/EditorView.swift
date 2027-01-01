@@ -798,7 +798,6 @@ final class EditorModel: ObservableObject {
     @Published var roughness = 0.42 { didSet { if !loadingObjectProperties { persistSelectedMaterial() } } }
     private var loadingObjectProperties = false
     private var playtestProcess: Process?
-    private var playtestProcess: Process?
     @Published var exportTarget: EngineExport = .macosGame
     @Published var buildTarget: EngineBuildTarget = .macOS
     @Published var ipaTeamID = ""
