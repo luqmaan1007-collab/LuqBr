@@ -19,7 +19,7 @@ class RelationalInferenceEngine:
 
     @staticmethod
     def _clean(value: str) -> str:
-        return re.sub(r"\\s+", " ", value.strip(" .?!,;:'\"").lower()).strip()
+        return re.sub(r"\s+", " ", value.strip(" .?!,;:'\"").lower()).strip()
 
     def _parse_statement(self, message: str) -> Fact | None:
         text = self._clean(message)
