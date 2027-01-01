@@ -157,7 +157,7 @@ func readMainScene() throws -> (URL, [String: Any]) {
     let data = try Data(contentsOf: url)
     guard let scene = try JSONSerialization.jsonObject(with: data) as? [String: Any],
           scene["format"] as? String == "luqscene",
-          var objects = scene["objects"] as? [[String: Any]] else {
+          let objects = scene["objects"] as? [[String: Any]] else {
         throw NSError(domain: "LuqEngineMCP", code: 40, userInfo: [NSLocalizedDescriptionKey: "Scenes/Main.luqscene is not a valid Lino scene."])
     }
     _ = objects
