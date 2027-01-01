@@ -794,8 +794,10 @@ final class EditorModel: ObservableObject {
     @Published var sceneObjects = ["Main Camera","Sun","Ground","Player","First Objective"]
     @Published var sceneFiles: [String] = ["Scenes/Main.luqscene"]
     @Published var activeScenePath = "Scenes/Main.luqscene"
-    @Published var metallic = 0.15
-    @Published var roughness = 0.42
+    @Published var metallic = 0.15 { didSet { if !loadingObjectProperties { persistSelectedMaterial() } } }
+    @Published var roughness = 0.42 { didSet { if !loadingObjectProperties { persistSelectedMaterial() } } }
+    private var loadingObjectProperties = false
+    private var playtestProcess: Process?
     @Published var exportTarget: EngineExport = .macosGame
     @Published var buildTarget: EngineBuildTarget = .macOS
     @Published var ipaTeamID = ""
@@ -1547,7 +1549,28 @@ final class EditorModel: ObservableObject {
         }
         transformPosition = vector("position", fallback: [0, 0, 0])
         transformRotation = vector("rotation", fallback: [0, 0, 0])
+        loadingObjectProperties = true
         transformScale = vector("scale", fallback: [1, 1, 1])
+        let material = object["material"] as? [String: Any] ?? [:]
+        metallic = (material["metallic"] as? NSNumber)?.doubleValue ?? 0.15
+        roughness = (material["roughness"] as? NSNumber)?.doubleValue ?? 0.42
+        loadingObjectProperties = false
+    }
+
+    func persistSelectedMaterial() {
+        let url = projectURL.appendingPathComponent(activeScenePath)
+        do {
+            let data = try Data(contentsOf: url)
+            guard var scene = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var objects = scene["objects"] as? [[String: Any]],
+                  let index = objects.firstIndex(where: { ($0["name"] as? String) == selectedObject }) else { return }
+            var material = objects[index]["material"] as? [String: Any] ?? [:]
+            material["metallic"] = min(1, max(0, metallic))
+            material["roughness"] = min(1, max(0, roughness))
+            objects[index]["material"] = material
+            scene["objects"] = objects
+            try writeJSON(scene, url)
+        } catch { log("Material save failed: " + error.localizedDescription) }
     }
 
     func persistSelectedTransform() {
