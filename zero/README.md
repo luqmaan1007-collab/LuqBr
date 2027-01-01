@@ -1,77 +1,67 @@
 # ZERO
 
-ZERO is an experimental, local-first conversational intelligence prototype built around relational knowledge and explicit inference rather than a pretrained language model.
+ZERO is a local-first general-purpose AI chat application. It runs a locally hosted language model through Ollama and streams generated response chunks to the browser over Server-Sent Events.
 
-## What this prototype does
+## Capabilities
 
-- Runs a local HTTP inference server.
-- Streams assistant output over Server-Sent Events (SSE).
-- Learns simple facts from natural-language statements and persists them in SQLite.
-- Answers basic relationship questions using direct and transitive graph inference.
-- Exposes a small browser chat interface.
-- Uses only Python's standard library for the reasoning core. FastAPI and Uvicorn provide the HTTP transport.
+- General conversation, explanations, writing, coding help, brainstorming, and summarization.
+- Multi-turn chat history in the browser.
+- Actual model-generated streaming rather than simulated word-by-word output.
+- Local model inference through Ollama; no hosted AI API key or per-request API bill.
+- A separate SQLite knowledge store for structured facts.
+- FastAPI HTTP server and browser interface.
 
-This is a research prototype, not artificial general intelligence or superintelligence. It does not understand arbitrary language like a large language model. Its supported input grammar and inference rules are deliberately small and testable.
+ZERO is an application and inference server around an existing language model. It does not train a foundation model or create general intelligence from scratch. Model quality and hardware requirements depend on the model you install.
 
-## Run locally
+## Requirements
 
-Python 3.11 or newer is recommended.
+- Python 3.11 or newer.
+- Ollama installed and running.
+- Enough RAM and disk space for the selected model.
+
+The default model is `qwen3:4b`. You can change it with `ZERO_MODEL`.
+
+## Install Ollama and download the model
+
+Install Ollama for macOS from https://ollama.com/download.
+
+Then run:
+
+```bash
+ollama pull qwen3:4b
+ollama serve
+```
+
+Keep Ollama running.
+
+## Install ZERO
 
 ```bash
 cd zero
-python -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
 zero-server
 ```
 
 Open http://127.0.0.1:8765.
 
-Set `ZERO_DB_PATH` to choose another SQLite database location. The default is `./zero_memory.sqlite3`.
+## Configuration
+
+```bash
+export ZERO_MODEL=qwen3:4b
+export ZERO_OLLAMA_URL=http://127.0.0.1:11434
+export ZERO_DB_PATH=./zero_memory.sqlite3
+```
 
 ## API
 
-- `GET /health` — health and runtime information.
-- `POST /v1/chat` — non-streaming response.
-- `POST /v1/chat/stream` — SSE stream with `meta`, `token`, and `done` events.
-- `POST /v1/knowledge` — add a structured fact.
+- `GET /health` — server and model configuration.
+- `POST /v1/chat` — standard chat response.
+- `POST /v1/chat/stream` — model-generated SSE stream with `meta`, `token`, `done`, and `error` events.
+- `POST /v1/knowledge` — save a structured fact in SQLite.
 
-Example:
+## Privacy and resource use
 
-```bash
-curl -N http://127.0.0.1:8765/v1/chat/stream \
-  -H 'content-type: application/json' \
-  -d '{"message":"A penguin is a bird"}'
-```
-
-## Current inference grammar
-
-Statements:
-- `A penguin is a bird.`
-- `A bird can fly.`
-- `A penguin cannot fly.`
-- `A bird has wings.`
-
-Questions:
-- `Is a penguin a bird?`
-- `Can a penguin fly?`
-- `What do birds have?`
-
-The engine supports transitive `is_a` inference and explicit negative facts. It does not assume that every property of a parent category applies to every member: exceptions must be represented explicitly.
-
-## Design principles
-
-1. Local-first and no mandatory cloud dependency.
-2. Explicit evidence and provenance for stored facts.
-3. Bounded inference with cycle protection.
-4. Streaming transport independent of the reasoning engine.
-5. Tests before claims of capability.
-6. No hidden chain-of-thought endpoint. The API can return concise evidence summaries, not private internal reasoning traces.
-
-## Roadmap
-
-- Expand the controlled-language parser.
-- Add confidence and provenance-aware conflict resolution.
-- Add hypothesis generation with benchmarkable evaluation.
-- Add isolated strategy experiments and regression tests.
-- Measure latency, memory, CPU time, and energy on real hardware.
+Prompts are sent to the Ollama process configured on your machine. With the default local URL, inference runs locally. No remote model provider is used by this configuration. Local inference still consumes electricity, memory, and processing power.
