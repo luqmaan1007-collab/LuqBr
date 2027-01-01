@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from .knowledge import Fact, KnowledgeStore
+
+
+@dataclass(frozen=True)
+class EngineResult:
+    text: str
+    kind: str
+    evidence: tuple[str, ...] = ()
+
+
+class RelationalInferenceEngine:
+    def __init__(self, store: KnowledgeStore) -> None:
+        self.store = store
+
+    @staticmethod
+    def _clean(value: str) -> str:
+        return re.sub(r"\\s+", " ", value.strip(" .?!,;:'\"").lower()).strip()
+
+    def _parse_statement(self, message: str) -> Fact | None:
+        text = self._clean(message)
+        patterns = [
+            (r"^(.+?) is not a[n]? (.+)$", "is_a", False),
+            (r"^(.+?) cannot (.+)$", "can", False),
+            (r"^(.+?) does not have (.+)$", "has", False),
+            (r"^(.+?) is a[n]? (.+)$", "is_a", True),
+            (r"^(.+?) can (.+)$", "can", True),
+            (r"^(.+?) has (.+)$", "has", True),
+        ]
+        for pattern, predicate, polarity in patterns:
+            match = re.match(pattern, text)
+            if match:
+                subject, obj = (self._clean(part) for part in match.groups())
+                if subject and obj and len(subject) <= 120 and len(obj) <= 120:
+                    return Fact(subject, predicate, obj, polarity, "conversation", 1.0)
+        return None
+
+    def _is_a_path(self, subject: str, target: str) -> tuple[bool, list[str]]:
+        if subject == target:
+            return True, [f"{subject} is the same concept as {target}"]
+        queue: list[tuple[str, list[str]]] = [(subject, [])]
+        visited = {subject}
+        steps = 0
+        while queue and steps < 500:
+            current, path = queue.pop(0)
+            steps += 1
+            for fact in self.store.matching(subject=current, predicate="is_a", polarity=True):
+                next_node = fact.object
+                evidence = path + [f"{fact.subject} is a {fact.object}"]
+                if next_node == target:
+                    return True, evidence
+                if next_node not in visited:
+                    visited.add(next_node)
+                    queue.append((next_node, evidence))
+        return False, []
+
+    def _answer_yes_no(self, subject: str, predicate: str, obj: str) -> EngineResult:
+        positives = self.store.matching(subject, predicate, obj, True)
+        negatives = self.store.matching(subject, predicate, obj, False)
+        if predicate == "is_a" and not positives and not negatives:
+            inferred, path = self._is_a_path(subject, obj)
+            if inferred:
+                return EngineResult(f"Yes. {subject} is a {obj}, based on the stored relationship chain.", "inference", tuple(path))
+        if positives and negatives:
+            return EngineResult(
+                f"I found conflicting evidence about whether {subject} {predicate.replace('_', ' ')} {obj}. I cannot choose between the two records yet.",
+                "conflict",
+                (f"Positive record: {positives[0].source}", f"Negative record: {negatives[0].source}"),
+            )
+        if positives:
+            return EngineResult(f"Yes. I have a stored fact that {subject} {predicate.replace('_', ' ')} {obj}.", "known", (positives[0].source,))
+        if negatives:
+            return EngineResult(f"No. I have a stored fact that {subject} does not {predicate.replace('_', ' ')} {obj}.", "known", (negatives[0].source,))
+        return EngineResult(
+            f"I do not know whether {subject} {predicate.replace('_', ' ')} {obj} yet. You can teach me a fact and I will store it.",
+            "unknown",
+        )
+
+    def respond(self, message: str) -> EngineResult:
+        text = message.strip()
+        if not text:
+            return EngineResult("Please enter a message.", "empty")
+
+        fact = self._parse_statement(text)
+        if fact:
+            self.store.add(fact)
+            verb = {"is_a": "is a", "can": "can", "has": "has"}[fact.predicate]
+            if not fact.polarity:
+                verb = {"is_a": "is not a", "can": "cannot", "has": "does not have"}[fact.predicate]
+            return EngineResult(
+                f"Learned and saved: {fact.subject} {verb} {fact.object}.",
+                "learned",
+                ("Stored as an explicit conversational fact.",),
+            )
+
+        normalized = self._clean(text)
+        patterns = [
+            (r"^(?:is )?(.+?) a[n]? (.+)$", "is_a"),
+            (r"^can (.+?) (.+)$", "can"),
+            (r"^does (.+?) have (.+)$", "has"),
+        ]
+        for pattern, predicate in patterns:
+            match = re.match(pattern, normalized)
+            if match:
+                subject, obj = (self._clean(part) for part in match.groups())
+                return self._answer_yes_no(subject, predicate, obj)
+
+        match = re.match(r"^(?:what is|what's) (.+)$", normalized)
+        if match:
+            subject = self._clean(match.group(1))
+            facts = self.store.matching(subject=subject)
+            if facts:
+                descriptions = [
+                    f"{fact.predicate.replace('_', ' ')} {fact.object}"
+                    if fact.polarity
+                    else f"not {fact.predicate.replace('_', ' ')} {fact.object}"
+                    for fact in facts[:8]
+                ]
+                return EngineResult(
+                    f"Here is what I currently know about {subject}: " + "; ".join(descriptions) + ".",
+                    "recall",
+                    tuple(f"{fact.source} (confidence {fact.confidence:.2f})" for fact in facts[:8]),
+                )
+            return EngineResult(f"I do not have stored knowledge about {subject} yet.", "unknown")
+
+        if normalized in {"hello", "hi", "hey", "hello zero"}:
+            return EngineResult(
+                "Hello. I am ZERO, an experimental relational inference system. Teach me facts or ask questions about relationships I know.",
+                "greeting",
+            )
+
+        if normalized in {"help", "what can you do"}:
+            return EngineResult(
+                "I can store simple facts such as 'a robin is a bird', 'a bird has wings', and 'a bird can fly'. Then ask 'is a robin a bird?', 'does a bird have wings?', or 'what is a bird?'. My current reasoning is symbolic and limited, not a pretrained language model.",
+                "help",
+            )
+
+        return EngineResult(
+            "I cannot interpret that yet. I am a small experimental reasoning engine, not a general language model. Try teaching me a fact like 'a robin is a bird' or ask 'is a robin a bird?'.",
+            "unsupported",
+        )
