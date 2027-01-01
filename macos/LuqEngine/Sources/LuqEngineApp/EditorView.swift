@@ -143,7 +143,7 @@ struct EditorView: View {
                             Spacer()
                         } .padding(14)
                     } else {
-                        ScrollView { VStack(alignment: .leading, spacing: 12) { Text("Lino Editor Help").font(.title.bold()); Text("Create a project with New. Every project contains project.lino, the package manifest and identifier. Open a project folder or import a ZIP. Use Scene to add cameras, lights, characters and procedural 3D primitives. Drag the viewport gizmo or edit Position, Rotation and Scale in Inspector. Use Files to edit C++ (.cpp/.h/.hpp) and C# (.cs/.csproj) source. Build compiles CMake C++ or .NET projects. Export creates platform packages when the required platform toolchain and signing credentials are installed. Use AI / MCP to connect Claude or ChatGPT to the engine workspace."); Text("Supported source languages").font(.headline); Text("C++20 through CMake and C# through the .NET SDK. The editor provides plain-text source editing; language services, syntax highlighting and debugging are not yet integrated."); Text("3D model creation").font(.headline); Text("Scene → Create 3D Model adds editable built-in primitives. Import glTF/GLB assets into Assets/Imported; complete glTF material/animation conversion remains in development."); Text("Export requirements").font(.headline); Text("DMG requires macOS. EXE requires Windows or a configured MinGW cross toolchain. APK requires Android SDK/NDK and a Gradle Android project. IPA requires Xcode signing and provisioning."); }.frame(maxWidth: .infinity, alignment: .leading).padding(20) }
+                        ScrollView { VStack(alignment: .leading, spacing: 12) { Text("Lino Editor Help").font(.title.bold()); Text("Create a project with New. Every project contains project.lino, the package manifest and identifier. Open a project folder or import a ZIP. Use Scene to add cameras, lights, characters and procedural 3D primitives. Drag the viewport gizmo or edit Position, Rotation and Scale in Inspector. Use Files to edit C++ (.cpp/.h/.hpp) and C# (.cs/.csproj) source. Build compiles CMake C++ or .NET projects. Export creates platform packages when the required platform toolchain and signing credentials are installed. Use AI / MCP to connect Claude or ChatGPT to the engine workspace."); Text("Supported source languages").font(.headline); Text("C++20 through CMake and C# through the .NET SDK are native Lino gameplay options. Lua/Luau is for Roblox projects only; use the Roblox project template with Rojo and Roblox Studio. Java and Kotlin files can be created and edited, but need their own project and toolchain and are not native Lino gameplay runtimes."); Text("3D model creation").font(.headline); Text("Scene → Create 3D Model adds editable built-in primitives. Import glTF/GLB assets into Assets/Imported; complete glTF material/animation conversion remains in development."); Text("Export requirements").font(.headline); Text("DMG requires macOS. EXE requires Windows or a configured MinGW cross toolchain. APK requires Android SDK/NDK and a Gradle Android project. IPA requires Xcode signing and provisioning."); }.frame(maxWidth: .infinity, alignment: .leading).padding(20) }
                     }
                 }
                 if showInspector {
@@ -282,6 +282,10 @@ struct EditorView: View {
                     }
                     dashboardAction("Import ZIP", subtitle: "Import a Lino project archive", icon: "archivebox.fill", tint: .purple) {
                         if model.openProject() { showDashboard = false }
+                    },
+                    dashboardAction("Roblox Luau", subtitle: "Create a Roblox + Rojo project", icon: "gamecontroller.fill", tint: .orange) {
+                        showDashboard = false
+                        model.createRobloxProject(named: newName)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
@@ -571,7 +575,7 @@ struct EditorView: View {
             Text("Choose a platform and output folder. Export tasks run in the background and report progress in Output.")
                 .font(.caption).foregroundStyle(.secondary)
             Picker("Platform", selection: $model.exportTarget) {
-                ForEach(EngineExport.allCases) { item in Text(item.title).tag(item) }
+                ForEach(EngineExport.allCases.filter { $0 != .dmg }) { item in Text(item.title).tag(item) }
             }
             Text(model.exportTarget.description).font(.caption).foregroundStyle(.secondary)
             TextField("Output filename", text: $exportFileName)
@@ -1368,19 +1372,56 @@ final class EditorModel: ObservableObject {
     }
 
     func createScript(language: String = "cpp") {
-        let path = language == "cs" ? "Scripts/NewScript.cs" : "Scripts/NewScript.cpp"
+        let ext = ["cs","lua","java","kt"].contains(language) ? language : "cpp"
+        let path = "Scripts/NewScript." + ext
         let url = projectURL.appendingPathComponent(path)
         if !fm.fileExists(atPath: url.path) {
             try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let source = language == "cs" ? "namespace LinoGame;\n\npublic sealed class NewScript\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n" : "#include <cstdint>\n\nnamespace lino {\nstruct NewScript {\n    void update(float deltaTime) {\n    }\n};\n}\n"
+            let source: String
+            switch ext {
+            case "cs": source = "namespace LinoGame;\n\npublic sealed class NewScript\n{\n    public void Update(float deltaTime)\n    {\n    }\n}\n"
+            case "lua": source = "local NewScript = {}\n\nfunction NewScript.update(deltaTime)\nend\n\nreturn NewScript\n"
+            case "java": source = "public final class NewScript {\n    public void update(float deltaTime) {\n    }\n}\n"
+            case "kt": source = "class NewScript {\n    fun update(deltaTime: Float) {\n    }\n}\n"
+            default: source = "#include <cstdint>\n\nnamespace lino {\nstruct NewScript {\n    void update(float deltaTime) {\n    }\n};\n}\n"
+            }
             try? source.write(to: url, atomically: true, encoding: .utf8)
-            if language == "cs" {
+            if ext == "cs" {
                 let project = #"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>"#
                 try? project.write(to: projectURL.appendingPathComponent("Scripts/LinoScripts.csproj"), atomically: true, encoding: .utf8)
             }
         }
         refreshFiles()
         openFile(path)
+    }
+
+    func createRobloxProject(named rawName: String) {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a location for the Roblox Lua project"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let parent = panel.url else { return }
+        let name = safeProjectName(rawName.isEmpty ? "RobloxGame" : rawName)
+        let root = parent.appendingPathComponent(name, isDirectory: true)
+        do {
+            try fm.createDirectory(at: root.appendingPathComponent("src/server"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: root.appendingPathComponent("src/client"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: root.appendingPathComponent("src/shared"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: root.appendingPathComponent("assets"), withIntermediateDirectories: true)
+            let rojo = #"{"name":"\#(name)","tree":{"$className":"DataModel","ReplicatedStorage":{"$path":"src/shared"},"ServerScriptService":{"$path":"src/server"},"StarterPlayer":{"StarterPlayerScripts":{"$path":"src/client"}}}}"#
+            try rojo.write(to: root.appendingPathComponent("default.project.json"), atomically: true, encoding: .utf8)
+            let server = "local Players = game:GetService(\"Players\")\n\nPlayers.PlayerAdded:Connect(function(player)\n    print(player.Name .. \" joined the game\")\nend)\n"
+            try server.write(to: root.appendingPathComponent("src/server/Main.server.lua"), atomically: true, encoding: .utf8)
+            let client = "local Players = game:GetService(\"Players\")\nlocal player = Players.LocalPlayer\nprint(\"Welcome, \" .. player.Name)\n"
+            try client.write(to: root.appendingPathComponent("src/client/Main.client.lua"), atomically: true, encoding: .utf8)
+            let shared = "local GameConfig = {\n    WalkSpeed = 16,\n}\n\nreturn GameConfig\n"
+            try shared.write(to: root.appendingPathComponent("src/shared/GameConfig.lua"), atomically: true, encoding: .utf8)
+            let readme = "# \(name) - Roblox experience\n\nThis is a Roblox Luau project. Open this folder in Lino to edit scripts. Install Rojo and Roblox Studio to sync and publish.\n\nServer: src/server\nClient: src/client\nShared: src/shared\n\nRojo can build an editable XML place as \(name).rbxlx. For Roblox binary .rbxl, open the place in Roblox Studio and use File > Save to File. Rojo's standard build output is .rbxlx, not binary .rbxl.\n"
+            try readme.write(to: root.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+            try openProjectFolder(root)
+            log("Created Roblox Luau project. Install Rojo and Roblox Studio to build and convert the place.")
+        } catch { log("Roblox project creation failed: " + error.localizedDescription) }
     }
 
     func createScene() {
