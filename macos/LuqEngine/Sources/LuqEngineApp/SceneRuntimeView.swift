@@ -25,8 +25,11 @@ struct PlayableSceneViewport: NSViewRepresentable {
         view.onStopPreview = onStopPreview
         view.selectedObjectName = selectedObject
         view.previewActive = playing
-        if view.projectURL != projectURL || view.scenePath != scenePath {
+        let sceneURL = projectURL.appendingPathComponent(scenePath)
+        let currentSceneDate = (try? sceneURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        if view.projectURL != projectURL || view.scenePath != scenePath || view.loadedSceneDate != currentSceneDate {
             view.loadProject(projectURL, scenePath: scenePath)
+            view.loadedSceneDate = currentSceneDate
         }
     }
 }
@@ -34,6 +37,7 @@ struct PlayableSceneViewport: NSViewRepresentable {
 final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     private(set) var projectURL: URL?
     private(set) var scenePath = ""
+    var loadedSceneDate: Date?
     var previewActive = false {
         didSet {
             allowsCameraControl = !previewActive
@@ -88,6 +92,7 @@ final class LuqSceneView: SCNView, SCNSceneRendererDelegate {
     func loadProject(_ url: URL, scenePath: String) {
         projectURL = url
         self.scenePath = scenePath
+        loadedSceneDate = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         player = nil
         heldKeys.removeAll()
         verticalVelocity = 0
