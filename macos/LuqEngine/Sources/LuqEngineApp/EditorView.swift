@@ -1413,6 +1413,7 @@ final class EditorModel: ObservableObject {
         let name = safeProjectName(rawName.isEmpty ? "RobloxGame" : rawName)
         let root = parent.appendingPathComponent(name, isDirectory: true)
         do {
+            try fm.createDirectory(at: root.appendingPathComponent("Scenes"), withIntermediateDirectories: true)
             try fm.createDirectory(at: root.appendingPathComponent("src/server"), withIntermediateDirectories: true)
             try fm.createDirectory(at: root.appendingPathComponent("src/client"), withIntermediateDirectories: true)
             try fm.createDirectory(at: root.appendingPathComponent("src/shared"), withIntermediateDirectories: true)
