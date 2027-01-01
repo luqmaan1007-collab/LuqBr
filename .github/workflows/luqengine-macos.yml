@@ -17,14 +17,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: luqengine-${{ github.ref }}
+  group: lino-macos-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: macOS editor and DMG
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build macOS app bundles
