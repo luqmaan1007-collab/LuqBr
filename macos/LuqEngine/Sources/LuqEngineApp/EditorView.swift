@@ -466,6 +466,9 @@ struct EditorView: View {
                 Menu {
                     Button("New C++ Source") { model.createScript(language: "cpp") }
                     Button("New C# Source") { model.createScript(language: "cs") }
+                    Button("New Lua / Luau Script (Roblox)") { model.createScript(language: "lua") }
+                    Button("New Java Source") { model.createScript(language: "java") }
+                    Button("New Kotlin Source") { model.createScript(language: "kt") }
                     Button("New File…") { newFilePath = "Scripts/NewFile.txt"; newFileAlert = true }
                     Button("New Folder…") { model.createFolder() }
                 } label: { Image(systemName: "doc.badge.plus") }.buttonStyle(.plain)
@@ -541,6 +544,11 @@ struct EditorView: View {
             Label("Build Game", systemImage: "hammer.fill").font(.title2.bold())
             Text("Choose the platform you want to build for. Lino checks the required tools and reports missing dependencies.")
                 .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Scan installed packages") { model.scanBuildDependencies() }
+                Spacer()
+                Text("Found tools are reused; missing tools are reported before build.").font(.caption2).foregroundStyle(.secondary)
+            }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 ForEach(EngineBuildTarget.allCases) { target in
                     Button {
@@ -1580,6 +1588,25 @@ final class EditorModel: ObservableObject {
             "/usr/bin/" + name
         ]
         return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    func scanBuildDependencies() {
+        let checks: [(String,String)] = [("CMake","cmake"),(".NET SDK","dotnet"),("Java JDK","java"),("Gradle","gradle"),("Rojo","rojo"),("Roblox Studio CLI"," RobloxStudio")]
+        var lines = ["Installed build tools for this Mac:"]
+        for (label, executable) in checks {
+            if executable == " RobloxStudio" {
+                let found = ["/Applications/RobloxStudio.app","/Applications/Roblox.app"].contains { fm.fileExists(atPath:$0) }
+                lines.append("\(label): " + (found ? "FOUND" : "not found"))
+            } else if let path = toolPath(executable) {
+                lines.append("\(label): FOUND — \(path)")
+            } else {
+                lines.append("\(label): not found")
+            }
+        }
+        let sdk = ProcessInfo.processInfo.environment["ANDROID_HOME"] ?? ProcessInfo.processInfo.environment["ANDROID_SDK_ROOT"] ?? (NSHomeDirectory() + "/Library/Android/sdk")
+        lines.append("Android SDK: " + (fm.fileExists(atPath:sdk) ? "FOUND — \(sdk)" : "not found"))
+        log(lines.joined(separator:"\n"))
+        status = "Dependency scan complete"
     }
 
     func build(for target: EngineBuildTarget) {
