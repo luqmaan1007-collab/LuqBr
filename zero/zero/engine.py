@@ -34,7 +34,7 @@ class RelationalInferenceEngine:
         for pattern, predicate, polarity in patterns:
             match = re.match(pattern, text)
             if match:
-                subject, obj = (self._clean(part) for part in match.groups())
+                subject, obj = (self._concept(part) for part in match.groups())
                 if subject and obj and len(subject) <= 120 and len(obj) <= 120:
                     return Fact(subject, predicate, obj, polarity, "conversation", 1.0)
         return None
@@ -108,20 +108,24 @@ class RelationalInferenceEngine:
             )
 
         normalized = self._clean(text)
-        patterns = [
-            (r"^is (.+?) a[n]? (.+)$", "is_a"),
-            (r"^can (.+?) (.+)$", "can"),
-            (r"^does (.+?) have (.+)$", "has"),
-        ]
-        for pattern, predicate in patterns:
-            match = re.match(pattern, normalized)
-            if match:
-                subject, obj = (self._clean(part) for part in match.groups())
-                return self._answer_yes_no(subject, predicate, obj)
+        if normalized.startswith("is "):
+            remainder = normalized[3:]
+            for delimiter in (" a ", " an "):
+                if delimiter in remainder:
+                    subject, obj = remainder.rsplit(delimiter, 1)
+                    return self._answer_yes_no(self._concept(subject), "is_a", self._concept(obj))
+        if normalized.startswith("can "):
+            remainder = normalized[4:]
+            if " " in remainder:
+                subject, obj = remainder.rsplit(" ", 1)
+                return self._answer_yes_no(self._concept(subject), "can", self._concept(obj))
+        if normalized.startswith("does ") and " have " in normalized:
+            subject, obj = normalized[5:].split(" have ", 1)
+            return self._answer_yes_no(self._concept(subject), "has", self._concept(obj))
 
         match = re.match(r"^(?:what is|what's) (.+)$", normalized)
         if match:
-            subject = self._clean(match.group(1))
+            subject = self._concept(match.group(1))
             facts = self.store.matching(subject=subject)
             if facts:
                 descriptions = [
