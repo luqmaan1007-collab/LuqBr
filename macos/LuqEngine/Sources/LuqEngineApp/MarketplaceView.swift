@@ -101,7 +101,7 @@ struct MarketplaceView: View {
                                 .foregroundStyle(.secondary)
                             Text("No results yet")
                                 .font(.headline)
-                            Text("Search GitHub for community repositories. Only projects with a compatible Lino manifest or asset package can be imported into the engine.")
+                            Text("Search GitHub for community repositories. Any repository ZIP can be imported; missing Lino manifests and starter scenes are generated.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -113,7 +113,7 @@ struct MarketplaceView: View {
                 }
             }
             Text(status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            Text("Downloads are saved as ZIP files and are not executed automatically. Review the repository, licence and package contents before importing or running third-party code. GitHub discovery is public; publishing and moderation require a separate marketplace service.")
+            Text("Repositories are extracted into Imports and are not executed automatically. Review source code, dependencies and licences before running third-party code. GitHub discovery is public; publishing and moderation require a separate marketplace service.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(20)
@@ -164,13 +164,68 @@ struct MarketplaceView: View {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), !data.isEmpty else {
                 throw NSError(domain: "LinoMarketplace", code: (response as? HTTPURLResponse)?.statusCode ?? -1, userInfo: [NSLocalizedDescriptionKey: "GitHub did not return a repository archive."])
             }
-            let folder = projectURL.appendingPathComponent("Assets/Marketplace/Downloads", isDirectory: true)
+            let folder = projectURL.appendingPathComponent("Imports", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let safeName = item.fullName.replacingOccurrences(of: "/", with: "-")
-            let destination = folder.appendingPathComponent(safeName + ".zip")
-            try data.write(to: destination, options: .atomic)
+            let safeName = item.fullName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: "..", with: "-")
+            let destination = folder.appendingPathComponent(safeName, isDirectory: true)
+            let archive = folder.appendingPathComponent(safeName + ".zip")
+            let temporary = folder.appendingPathComponent("." + safeName + "-extract-" + UUID().uuidString, isDirectory: true)
+            try data.write(to: archive, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+            let listing = Process()
+            listing.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+            listing.arguments = ["-Z1", archive.path]
+            let output = Pipe()
+            listing.standardOutput = output
+            listing.standardError = Pipe()
+            try listing.run()
+            listing.waitUntilExit()
+            guard listing.terminationStatus == 0,
+                  let listingData = try? output.fileHandleForReading.readToEnd(),
+                  let listingText = String(data: listingData, encoding: .utf8) else {
+                throw NSError(domain: "LinoMarketplace", code: 3, userInfo: [NSLocalizedDescriptionKey: "Could not inspect repository ZIP."])
+            }
+            let entries = listingText.split(whereSeparator: \.isNewline).map(String.init)
+            guard !entries.isEmpty, entries.count < 100000,
+                  entries.allSatisfy({ entry in
+                      let parts = entry.split(separator: "/", omittingEmptySubsequences: true)
+                      return !entry.hasPrefix("/") && !entry.contains("\\") && !parts.contains("..")
+                  }) else {
+                throw NSError(domain: "LinoMarketplace", code: 4, userInfo: [NSLocalizedDescriptionKey: "Repository ZIP contains unsafe paths."])
+            }
+            let extract = Process()
+            extract.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+            extract.arguments = ["-q", archive.path, "-d", temporary.path]
+            try extract.run()
+            extract.waitUntilExit()
+            guard extract.terminationStatus == 0 else {
+                throw NSError(domain: "LinoMarketplace", code: 5, userInfo: [NSLocalizedDescriptionKey: "Repository ZIP extraction failed."])
+            }
+            let roots = try FileManager.default.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            guard let root = roots.first(where: { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }) else {
+                throw NSError(domain: "LinoMarketplace", code: 6, userInfo: [NSLocalizedDescriptionKey: "Repository archive has no root folder."])
+            }
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+            try FileManager.default.moveItem(at: root, to: destination)
+            let manifest = destination.appendingPathComponent("project.lino")
+            if !FileManager.default.fileExists(atPath: manifest.path) {
+                let scenes = destination.appendingPathComponent("Scenes", isDirectory: true)
+                try FileManager.default.createDirectory(at: scenes, withIntermediateDirectories: true)
+                let scene: [String: Any] = ["format":"luqscene","version":1,"objects":[
+                    ["name":"Main Camera","type":"camera","position":[0,5.2,9.5],"rotation":[-0.43,0,0],"scale":[1,1,1]],
+                    ["name":"Ground","type":"mesh","mesh":"builtin:plane","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]],
+                    ["name":"Player","type":"character","position":[0,0.9,0],"rotation":[0,0,0],"scale":[1,1,1]]
+                ]]
+                let sceneData = try JSONSerialization.data(withJSONObject: scene, options: [.prettyPrinted,.sortedKeys])
+                try sceneData.write(to: scenes.appendingPathComponent("Main.luqscene"), options: .atomic)
+                let project: [String: Any] = ["format":"lino-project","version":1,"name":item.fullName.components(separatedBy: "/").last ?? safeName,"package":["entryScene":"Scenes/Main.luqscene"]]
+                let manifestData = try JSONSerialization.data(withJSONObject: project, options: [.prettyPrinted,.sortedKeys])
+                try manifestData.write(to: manifest, options: .atomic)
+            }
+            try? FileManager.default.removeItem(at: archive)
             downloaded.insert(item.id)
-            status = "Downloaded \(item.fullName) to \(destination.path). Review it before importing."
+            status = "Imported " + item.fullName + " into Imports/" + safeName + ". Repository code was not executed."
         } catch {
             status = "Download failed: \(error.localizedDescription)"
         }
