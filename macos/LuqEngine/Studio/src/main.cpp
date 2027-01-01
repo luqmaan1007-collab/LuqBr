@@ -183,6 +183,18 @@ static void AddObject(std::vector<SceneObject>& objects,const std::string& type)
 
 static bool Hit(Rectangle r,Vector2 p) { return CheckCollisionPointRec(p,r); }
 
+static RayCollision IntersectHorizontalPlane(Ray ray,float y) {
+    RayCollision collision{};
+    if (std::fabs(ray.direction.y)<0.000001f) return collision;
+    float distance=(y-ray.position.y)/ray.direction.y;
+    if (distance<0.0f) return collision;
+    collision.hit=true;
+    collision.distance=distance;
+    collision.point=Vector3Add(ray.position,Vector3Scale(ray.direction,distance));
+    collision.normal={0,1,0};
+    return collision;
+}
+
 static Vector3 LerpVector(Vector3 a,Vector3 b,float t) { return Vector3Add(a,Vector3Scale(Vector3Subtract(b,a),t)); }
 static void AddTransformKey(SceneObject& object,float time) {
     auto it=std::lower_bound(object.animationKeys.begin(),object.animationKeys.end(),time,[](const TransformKey& key,float value){return key.time<value;});
@@ -586,14 +598,14 @@ int main(int argc,char** argv) {
             if(picked>=0) {
                 selected=picked;
                 draggingObject=true;
-                RayCollision ground=GetRayCollisionPlane(pickRay,{objects[selected].position.x,0,objects[selected].position.z},{0,1,0});
+                RayCollision ground=IntersectHorizontalPlane(pickRay,0.0f);
                 if(ground.hit) dragOffset=Vector3Subtract(objects[selected].position,ground.point);
             }
         }
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) draggingObject=false;
         if (draggingObject && selected>=0 && selected<(int)objects.size() && CheckCollisionPointRec(mouse,viewportBounds)) {
             Ray dragRay=GetMouseRay(mouse,camera);
-            RayCollision ground=GetRayCollisionPlane(dragRay,{0,0,0},{0,1,0});
+            RayCollision ground=IntersectHorizontalPlane(dragRay,0.0f);
             if(ground.hit) { objects[selected].position.x=ground.point.x+dragOffset.x; objects[selected].position.z=ground.point.z+dragOffset.z; }
         }
         if (IsKeyPressed(KEY_ONE)) { AddObject(objects,"Cube"); selected=(int)objects.size()-1; }
