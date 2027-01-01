@@ -85,14 +85,14 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
     async def events() -> AsyncIterator[str]:
         meta = {"id": response_id, "kind": result.kind, "evidence": list(result.evidence)}
-        yield f"event: meta\\ndata: {json.dumps(meta, ensure_ascii=False)}\\n\\n"
+        yield f"event: meta\ndata: {json.dumps(meta, ensure_ascii=False)}\n\n"
         words = result.text.split(" ")
         for index, word in enumerate(words):
             piece = word if index == 0 else " " + word
             payload = json.dumps({"text": piece}, ensure_ascii=False)
-            yield f"event: token\\ndata: {payload}\\n\\n"
+            yield f"event: token\ndata: {payload}\n\n"
             await asyncio.sleep(0.012)
-        yield f"event: done\\ndata: {json.dumps({'id': response_id})}\\n\\n"
+        yield f"event: done\ndata: {json.dumps({'id': response_id})}\n\n"
 
     return StreamingResponse(
         events(),
