@@ -96,7 +96,7 @@ struct EditorView: View {
                                 Text("LINO • 3D EDITOR").font(.caption2).foregroundStyle(.secondary)
                             }.padding(9)
                             ZStack(alignment: .topLeading) {
-                                PlayableSceneViewport(projectURL: model.projectURL, scenePath: model.activeScenePath, playing: model.playing, selectedObject: model.selectedObject, onStopPreview: { model.stopPreview() }) { name in model.selectedObject = name }
+                                PlayableSceneViewport(projectURL: model.projectURL, scenePath: model.activeScenePath, playing: false, selectedObject: model.selectedObject, onStopPreview: {}) { name in model.selectedObject = name }
                                 if !model.playing {
                                     SceneGizmo { dx, dy in model.moveSelectedBy(dx: dx, dy: dy) }
                                 }
