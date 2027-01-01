@@ -21,6 +21,14 @@ class RelationalInferenceEngine:
     def _clean(value: str) -> str:
         return re.sub(r"\s+", " ", value.strip(" .?!,;:'\"").lower()).strip()
 
+    @classmethod
+    def _concept(cls, value: str) -> str:
+        normalized = cls._clean(value)
+        for article in ("a ", "an ", "the "):
+            if normalized.startswith(article):
+                return normalized[len(article):]
+        return normalized
+
     def _parse_statement(self, message: str) -> Fact | None:
         text = self._clean(message)
         patterns = [
