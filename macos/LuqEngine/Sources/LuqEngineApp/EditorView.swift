@@ -119,7 +119,7 @@ struct EditorView: View {
                             HStack {
                                 Label("Perspective", systemImage: "camera").foregroundStyle(.secondary)
                                 Spacer()
-                                Text(model.playing ? "WASD / Arrow Keys to Move • Space to Jump" : "SceneKit scene renderer • Click viewport for controls").foregroundStyle(.secondary)
+                                Text(model.playing ? "WASD / Arrow Keys to Move • Space to Jump" : "Scene editor • Select and transform objects").foregroundStyle(.secondary)
                             }.font(.caption2).padding(8).background(.quaternary.opacity(0.35))
                         }
                     } else if tab == "Code" {
@@ -177,7 +177,7 @@ struct EditorView: View {
                         Toggle("Cast shadows", isOn: .constant(true))
                         Toggle("Receive shadows", isOn: .constant(true))
                         Spacer()
-                        Text("Scene property serialization is still being developed.")
+                        Text("Transforms and PBR material values are saved. Custom properties and component data are preserved when scenes are edited.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }.padding(12).frame(width: inspectorPanelWidth)
                 }
@@ -797,6 +797,7 @@ final class EditorModel: ObservableObject {
     @Published var metallic = 0.15 { didSet { if !loadingObjectProperties { persistSelectedMaterial() } } }
     @Published var roughness = 0.42 { didSet { if !loadingObjectProperties { persistSelectedMaterial() } } }
     private var loadingObjectProperties = false
+    private var playtestProcess: Process?
     private var playtestProcess: Process?
     @Published var exportTarget: EngineExport = .macosGame
     @Published var buildTarget: EngineBuildTarget = .macOS
@@ -1590,19 +1591,37 @@ final class EditorModel: ObservableObject {
     }
 
     func togglePreview() {
-        if playing { stopPreview() }
-        else {
-            playing = true
-            status = "Viewport preview mode"
-            log("Preview started. Click the viewport to focus it; use WASD or arrow keys to move and Space to jump. Press Escape to return to the editor.")
+        if playing { stopPreview(); return }
+        let executable = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Engine/bin/LinoPlayer")
+        guard fm.isExecutableFile(atPath: executable.path) else { status = "Raylib playtest runtime is missing. Rebuild Lino."; log(status); return }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = [projectURL.path]
+        process.currentDirectoryURL = projectURL
+        process.terminationHandler = { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.playtestProcess === process else { return }
+                self.playtestProcess = nil
+                self.playing = false
+                self.status = "Editor mode"
+            }
         }
+        do {
+            try process.run()
+            playtestProcess = process
+            playing = true
+            status = "Raylib playtest running"
+            log("Started the Raylib runtime used by exported games.")
+        } catch { status = "Could not start Raylib playtest: " + error.localizedDescription; log(status) }
     }
 
     func stopPreview() {
-        guard playing else { return }
+        guard playing || playtestProcess != nil else { return }
+        if let process = playtestProcess, process.isRunning { process.terminate() }
+        playtestProcess = nil
         playing = false
         status = "Editor mode"
-        log("Returned to editor mode.")
+        log("Stopped Raylib playtest.")
     }
 
     func saveBrief() {
