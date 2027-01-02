@@ -478,8 +478,8 @@ int main(int argc,char** argv) {
             if (!manifest.is_array()) manifest=nlohmann::json::array();
         }
         manifest.push_back({{"name",source.filename().string()},{"path",std::filesystem::relative(destination,project).generic_string()},{"extension",ext},{"category",category}});
-        std::ofstream output(manifestPath);
-        output<<manifest.dump(2);
+        try { lino::project_format::writeJsonAtomically(manifestPath,manifest); }
+        catch (const std::exception& error) { TraceLog(LOG_ERROR,"Asset manifest save failed: %s",error.what()); }
         if (category=="3d-model") {
             Model model=LoadModel(destination.string().c_str());
             if (model.meshCount>0) {
