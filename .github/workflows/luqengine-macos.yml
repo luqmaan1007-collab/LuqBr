@@ -134,6 +134,8 @@ jobs:
         run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build Lino Studio
         run: cmake --build build/lino-studio --config Release --parallel
+      - name: Run Studio regression tests
+        run: ctest --test-dir build/lino-studio -C Release --output-on-failure
       - name: Stage editor
         shell: pwsh
         run: |
