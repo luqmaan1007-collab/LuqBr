@@ -36,7 +36,7 @@ jobs:
         working-directory: macos/LuqEngine
         run: |
           swift build -c release --product luqengine-mcp
-          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
           grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
           grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
