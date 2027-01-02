@@ -474,8 +474,10 @@ int main(int argc,char** argv) {
         std::filesystem::path manifestPath=project/"Assets"/"ImportedAssets.json";
         if (std::filesystem::exists(manifestPath)) {
             std::ifstream input(manifestPath);
-            try { input>>manifest; } catch (...) { manifest=nlohmann::json::array(); }
-            if (!manifest.is_array()) manifest=nlohmann::json::array();
+            if (!input) { status="Import failed: cannot read asset manifest"; return; }
+            try { input>>manifest; }
+            catch (const std::exception& error) { status="Import failed: asset manifest is invalid: "+std::string(error.what()); return; }
+            if (!manifest.is_array()) { status="Import failed: asset manifest must contain an array"; return; }
         }
         manifest.push_back({{"name",source.filename().string()},{"path",std::filesystem::relative(destination,project).generic_string()},{"extension",ext},{"category",category}});
         try { lino::project_format::writeJsonAtomically(manifestPath,manifest); }
