@@ -9,10 +9,12 @@ int main() {
     const json manifest = {{"format","lino-project"},{"version",1},{"name","Test"},{"engine","Lino"}};
     const json scene = {{"format","luqscene"},{"version",1},{"name","Main"},{"objects",json::array({{{"id","cube"},{"name","Cube"}}})}};
     assert(lino::project_format::validProjectManifest(manifest));
+    assert(lino::project_format::validProjectManifest({{"engine","Lino"},{"name","Legacy"}}));
     assert(!lino::project_format::validProjectManifest({{"format","lino-project"},{"version",2}}));
     assert(!lino::project_format::validProjectManifest({{"format","lino-project"},{"version","1"}}));
     assert(!lino::project_format::validProjectManifest({{"format","other"},{"version",1}}));
     assert(lino::project_format::validScene(scene));
+    assert(lino::project_format::validScene({{"objects",json::array()}}));
     assert(!lino::project_format::validScene({{"format","luqscene"},{"version",2},{"objects",json::array()}}));
     assert(!lino::project_format::validScene({{"format","luqscene"},{"version",1},{"objects",json::array({1})}}));
     const auto root = std::filesystem::temp_directory_path() / "lino-project-format-tests";
