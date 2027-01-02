@@ -27,7 +27,7 @@ MyGame/
 
 ## 2. The project.lino manifest
 
-The manifest is UTF-8 JSON. Keep the format marker, version, package identifier and entry scene:
+The manifest is UTF-8 JSON. New manifests use `format` and integer `version: 1`. The current supported schema is version `1`; an explicit unsupported or malformed version is rejected without opening or rewriting the project. For backwards compatibility, older manifests with a recognized Lino marker but no version (or no format marker) are read as legacy version 1. Lino does not yet migrate explicit older/newer versions automatically. Keep the format marker, version, package identifier and entry scene:
 
 ```json
 {
@@ -56,7 +56,7 @@ Use a unique reverse-DNS package identifier. Paths are relative to the project f
 
 ## 3. Scene files
 
-Scene files use the `.luqscene` extension and JSON with `format: "luqscene"`, `version: 1`, and an `objects` array. The editor starter scene supports cameras, directional/point lights, built-in meshes, characters and trigger placeholders. Built-in mesh names include `builtin:plane`, `cube`, `sphere`, `cylinder`, `cone`, `torus` and `capsule`.
+Scene files use the `.luqscene` extension and JSON with `format: "luqscene"`, integer `version: 1`, and an `objects` array. Lino Studio validates the scene structure before replacing the active scene, and saves scene JSON through a temporary file plus replacement so an interrupted write does not truncate the last saved scene. The editor starter scene supports cameras, directional/point lights, built-in meshes, characters and trigger placeholders. Built-in mesh names include `builtin:plane`, `cube`, `sphere`, `cylinder`, `cone`, `torus` and `capsule`.
 
 Example object:
 
@@ -99,3 +99,7 @@ Build the MCP server with `swift build -c release` from `macos/LuqEngine`. Confi
 ## Current limitations
 
 Lino is an early-stage engine. The SceneKit preview supports the basic scene primitives and keyboard-driven player capsule. It does not yet execute native gameplay code, provide complete scene graph serialization, support full glTF animation/material conversion, or export one unchanged game project to all target platforms. Treat build success as compilation of the selected project, not proof of complete game runtime compatibility.
+
+## Stability and diagnostics
+
+The macOS editor writes a bounded diagnostic log to `~/Library/Application Support/Lino/Logs/editor.log`. The log records editor actions and build output that pass through the editor logger; it is not a crash dump and cannot capture every native crash. Studio project and scene writes use temporary files and replacement, and unsupported manifest or scene versions are rejected. Automated project-format tests run through CTest in the Studio build jobs.

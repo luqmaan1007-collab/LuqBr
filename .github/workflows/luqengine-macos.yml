@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/luqengine-macos-mcp
+      - feat/lino-phase-1-stability
     paths:
       - "macos/LuqEngine/**"
       - ".github/workflows/luqengine-macos.yml"
@@ -34,7 +35,7 @@ jobs:
         working-directory: macos/LuqEngine
         run: |
           swift build -c release --product luqengine-mcp
-          printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | .build/release/luqengine-mcp > /tmp/luqengine-mcp.jsonl
           grep -q '"luqengine-mcp"' /tmp/luqengine-mcp.jsonl
           grep -q '"create_game_project"' /tmp/luqengine-mcp.jsonl
           grep -q '"live_studio"' /tmp/luqengine-mcp.jsonl
@@ -133,6 +134,8 @@ jobs:
         run: cmake -S macos/LuqEngine/Studio -B build/lino-studio -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build Lino Studio
         run: cmake --build build/lino-studio --config Release --parallel
+      - name: Run Studio regression tests
+        run: ctest --test-dir build/lino-studio -C Release --output-on-failure
       - name: Stage editor
         shell: pwsh
         run: |

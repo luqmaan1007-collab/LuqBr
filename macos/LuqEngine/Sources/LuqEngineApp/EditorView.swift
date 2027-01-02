@@ -1,6 +1,7 @@
 import AppKit
 import MetalKit
 import SwiftUI
+import CoreFoundation
 import UniformTypeIdentifiers
 
 @MainActor
@@ -830,6 +831,7 @@ final class EditorModel: ObservableObject {
         appBridgeTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.processAppBridgeRequest() }
         }
+        log("Lino editor session started")
     }
 
     deinit {
@@ -1202,22 +1204,43 @@ final class EditorModel: ObservableObject {
 
     func isValidProjectManifest(at url: URL) -> Bool {
         guard let data = try? Data(contentsOf: url),
-              let manifest = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any] else { return false }
-        if let format = manifest["format"] as? String, !["lino-project", "lino"].contains(format) { return false }
-        if let version = manifest["version"] {
-            let parsed: Int?
-            if let number = version as? NSNumber { parsed = number.intValue }
-            else if let string = version as? String { parsed = Int(string) }
-            else { parsed = nil }
-            guard parsed == 1 else { return false }
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        if let format = manifest["format"] as? String {
+            if !["lino-project", "lino"].contains(format) { return false }
+        } else if manifest["format"] != nil { return false }
+        if let versionValue = manifest["version"] {
+            guard let version = versionValue as? NSNumber,
+                  CFGetTypeID(version) != CFBooleanGetTypeID(),
+                  version.doubleValue == 1 else { return false }
         }
-        if let package = manifest["package"] as? [String: Any],
-           let identifier = package["identifier"] as? String,
-           identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-        let hasLinoMarker = manifest["format"] as? String == "lino-project"
+        let hasMarker = ["lino-project", "lino"].contains(manifest["format"] as? String ?? "")
             || manifest["engine"] as? String == "Lino"
             || manifest["package"] is [String: Any]
-        return hasLinoMarker
+            || manifest["packageIdentifier"] is String
+        guard hasMarker else { return false }
+        if let name = manifest["name"] as? String, name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        if let package = manifest["package"] {
+            guard let packageObject = package as? [String: Any] else { return false }
+            if let identifier = packageObject["identifier"] as? String,
+               identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+            if let entryScene = packageObject["entryScene"] as? String {
+                let entryURL = URL(fileURLWithPath: entryScene)
+                if entryURL.path.hasPrefix("/") || entryURL.pathComponents.contains("..") { return false }
+            }
+        }
+        return true
+    }
+
+    func isValidSceneDocument(_ scene: [String: Any]) -> Bool {
+        if let format = scene["format"] as? String, format != "luqscene" { return false }
+        if scene["format"] != nil && !(scene["format"] is String) { return false }
+        if let versionValue = scene["version"] {
+            guard let version = versionValue as? NSNumber,
+                  CFGetTypeID(version) != CFBooleanGetTypeID(),
+                  version.doubleValue == 1 else { return false }
+        }
+        guard let objects = scene["objects"] as? [[String: Any]] else { return false }
+        return objects.allSatisfy { $0 is [String: Any] }
     }
 
     func exportLinoPackage() {
@@ -1303,8 +1326,9 @@ final class EditorModel: ObservableObject {
     }
 
     func openFile(_ path: String) {
-        let url = projectURL.appendingPathComponent(path).standardizedFileURL
-        guard url.path.hasPrefix(projectURL.path + "/"),
+        let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
+        let url = projectURL.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard url.path.hasPrefix(root.path + "/"),
               let data = try? Data(contentsOf: url), data.count <= 2_000_000,
               let text = String(data: data, encoding: .utf8) else {
             log("Cannot open this file as UTF-8 text: " + path)
@@ -1317,8 +1341,12 @@ final class EditorModel: ObservableObject {
 
     func save() {
         guard let path = selectedFile else { return }
-        let url = projectURL.appendingPathComponent(path).standardizedFileURL
-        guard url.path.hasPrefix(projectURL.path + "/") else { return }
+        let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
+        let url = projectURL.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard url.path.hasPrefix(root.path + "/") else {
+            log("Save rejected: file path resolves outside the project.")
+            return
+        }
         do {
             try editorText.write(to: url, atomically: true, encoding: .utf8)
             status = "Saved"
@@ -1510,7 +1538,11 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let objects = scene["objects"] as? [[String: Any]] else { return }
+              isValidSceneDocument(scene),
+              let objects = scene["objects"] as? [[String: Any]] else {
+            log("Scene rejected: invalid format or unsupported version at " + activeScenePath)
+            return
+        }
         let names = objects.compactMap { $0["name"] as? String }
         if !names.isEmpty { sceneObjects = names }
         loadSelectedTransform()
@@ -1541,6 +1573,7 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              isValidSceneDocument(scene),
               let objects = scene["objects"] as? [[String: Any]],
               let object = objects.first(where: { ($0["name"] as? String) == selectedObject }) else { return }
         func vector(_ key: String, fallback: [Double]) -> [Double] {
@@ -1649,9 +1682,8 @@ final class EditorModel: ObservableObject {
         let manifest = projectURL.appendingPathComponent("project.lino")
         if !fm.fileExists(atPath: manifest.path) {
             issues.append("Missing project.lino manifest")
-        } else if let data = try? Data(contentsOf: manifest),
-                  (try? JSONSerialization.jsonObject(with: data)) == nil {
-            issues.append("project.lino is not valid JSON")
+        } else if !isValidProjectManifest(at: manifest) {
+            issues.append("project.lino is invalid or uses an unsupported format version")
         }
         let scenes = files.filter { $0.hasPrefix("Scenes/") && $0.hasSuffix(".luqscene") }
         if scenes.isEmpty { issues.append("No scenes found in Scenes/") }
@@ -1659,7 +1691,7 @@ final class EditorModel: ObservableObject {
             let url = projectURL.appendingPathComponent(path)
             guard let data = try? Data(contentsOf: url),
                   let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  scene["format"] as? String == "luqscene",
+                  isValidSceneDocument(scene),
                   let objects = scene["objects"] as? [[String: Any]] else {
                 issues.append("Invalid scene: " + path)
                 continue
@@ -1996,6 +2028,24 @@ final class EditorModel: ObservableObject {
     func log(_ text: String) {
         output += "\n" + text
         if output.count > 24000 { output = String(output.suffix(18000)) }
+        let line = ISO8601DateFormatter().string(from: Date()) + " " + text + "\n"
+        let logURL = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Lino/Logs/editor.log")
+        do {
+            try fm.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if !fm.fileExists(atPath: logURL.path) { fm.createFile(atPath: logURL.path, contents: nil) }
+            let handle = try FileHandle(forWritingTo: logURL)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(line.utf8))
+            try handle.close()
+            let attributes = try fm.attributesOfItem(atPath: logURL.path)
+            if ((attributes[.size] as? NSNumber)?.intValue ?? 0) > 1_000_000 {
+                let contents = try Data(contentsOf: logURL)
+                try contents.suffix(500_000).write(to: logURL, options: .atomic)
+            }
+        } catch {
+            output += "\n[diagnostics] Could not persist log: " + error.localizedDescription
+        }
     }
 }
 

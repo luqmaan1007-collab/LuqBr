@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "raymath.h"
 #include <nlohmann/json.hpp>
+#include "ProjectFormat.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cfloat>
@@ -103,15 +104,15 @@ static void SaveScene(const std::filesystem::path& folder,std::vector<SceneObjec
         for(const auto& key:object.animationKeys) item["animation"]["keys"].push_back({{"time",key.time},{"position",{key.position.x,key.position.y,key.position.z}},{"rotation",{key.rotation.x,key.rotation.y,key.rotation.z}},{"scale",{key.scale.x,key.scale.y,key.scale.z}}});
         scene["objects"].push_back(item);
     }
-    std::ofstream out(folder/"Scenes"/"Main.luqscene");
-    out<<scene.dump(2);
+    try { lino::project_format::writeJsonAtomically(folder/"Scenes"/"Main.luqscene",scene); }
+    catch (const std::exception& error) { TraceLog(LOG_ERROR,"Scene save failed: %s",error.what()); }
 }
 static void LoadScene(const std::filesystem::path& folder,std::vector<SceneObject>& objects) {
     std::ifstream in(folder/"Scenes"/"Main.luqscene");
     if (!in) return;
     nlohmann::json scene;
-    try { in>>scene; } catch (...) { return; }
-    if (!scene.is_object()||!scene.contains("objects")||!scene["objects"].is_array()) return;
+    try { in>>scene; } catch (const std::exception& error) { TraceLog(LOG_ERROR,"Scene load failed: %s",error.what()); return; }
+    if (!lino::project_format::validScene(scene)) { TraceLog(LOG_ERROR,"Scene rejected: unsupported format version or invalid object list."); return; }
     for (auto& object:objects) UnloadModel(object.model);
     objects.clear();
     for (const auto& item:scene["objects"]) {
@@ -413,7 +414,21 @@ int main(int argc,char** argv) {
     std::filesystem::path project=std::filesystem::current_path()/"LinoProject";
     if (argc>1) project=std::filesystem::absolute(argv[1]);
     std::filesystem::create_directories(project);
-    if (!std::filesystem::exists(project/"project.lino")) { std::ofstream manifest(project/"project.lino"); manifest<<"{\n  \"format\": \"lino-project\",\n  \"version\": 1,\n  \"name\": \"Lino Project\",\n  \"engine\": \"Lino\",\n  \"packageIdentifier\": \"com.lino.game\",\n  \"packageVersion\": \"1.0.0\",\n  \"entryScene\": \"Scenes/Main.luqscene\"\n}\n"; }
+    if (!std::filesystem::exists(project/"project.lino")) {
+        nlohmann::json manifest={{"format","lino-project"},{"version",1},{"name","Lino Project"},{"engine","Lino"},{"packageIdentifier","com.lino.game"},{"packageVersion","1.0.0"},{"entryScene","Scenes/Main.luqscene"}};
+        try { lino::project_format::writeJsonAtomically(project/"project.lino",manifest); }
+        catch (const std::exception& error) { TraceLog(LOG_ERROR,"Project manifest creation failed: %s",error.what()); CloseWindow(); return 2; }
+    }
+    try {
+        std::ifstream manifestInput(project/"project.lino");
+        nlohmann::json manifest;
+        manifestInput >> manifest;
+        if (!manifestInput || !lino::project_format::validProjectManifest(manifest)) throw std::runtime_error("project.lino is invalid or uses an unsupported version");
+    } catch (const std::exception& error) {
+        TraceLog(LOG_ERROR,"Project cannot be opened: %s",error.what());
+        CloseWindow();
+        return 2;
+    }
     AddObject(objects,"Cube");
     AddObject(objects,"Plane");
     LoadScene(project,objects);
@@ -459,12 +474,14 @@ int main(int argc,char** argv) {
         std::filesystem::path manifestPath=project/"Assets"/"ImportedAssets.json";
         if (std::filesystem::exists(manifestPath)) {
             std::ifstream input(manifestPath);
-            try { input>>manifest; } catch (...) { manifest=nlohmann::json::array(); }
-            if (!manifest.is_array()) manifest=nlohmann::json::array();
+            if (!input) { status="Import failed: cannot read asset manifest"; return; }
+            try { input>>manifest; }
+            catch (const std::exception& error) { status="Import failed: asset manifest is invalid: "+std::string(error.what()); return; }
+            if (!manifest.is_array()) { status="Import failed: asset manifest must contain an array"; return; }
         }
         manifest.push_back({{"name",source.filename().string()},{"path",std::filesystem::relative(destination,project).generic_string()},{"extension",ext},{"category",category}});
-        std::ofstream output(manifestPath);
-        output<<manifest.dump(2);
+        try { lino::project_format::writeJsonAtomically(manifestPath,manifest); }
+        catch (const std::exception& error) { TraceLog(LOG_ERROR,"Asset manifest save failed: %s",error.what()); }
         if (category=="3d-model") {
             Model model=LoadModel(destination.string().c_str());
             if (model.meshCount>0) {
