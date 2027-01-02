@@ -55,8 +55,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist, build/launcher | Out-Null
           $runtime = Get-ChildItem -Path build/runtime -Filter Lino.exe -File -Recurse | Select-Object -First 1
           $studio = Get-ChildItem -Path build/studio -Filter LinoStudio.exe -File -Recurse | Select-Object -First 1
+          $ecsDemo = Get-ChildItem -Path build/runtime -Filter lino-ecs-showcase.exe -File -Recurse | Select-Object -First 1
           if (-not $runtime) { throw "CMake completed but the Lino player executable was not produced." }
           if (-not $studio) { throw "CMake completed but Lino Studio was not produced." }
+          if (-not $ecsDemo) { throw "CMake completed but the playable ECS showcase was not produced." }
+          Copy-Item $ecsDemo.FullName dist/Lino-ECS-Showcase.exe -Force
           Copy-Item $runtime.FullName build/launcher/LinoPlayer.exe -Force
           Copy-Item $studio.FullName build/launcher/LinoStudio.exe -Force
           Copy-Item macos/LuqEngine/Packaging/Windows/LinoLauncher.cpp build/launcher/LinoLauncher.cpp -Force
@@ -76,5 +79,12 @@ jobs:
         with:
           name: Lino-Windows-x64
           path: dist/Lino.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lino-ECS-Showcase-Windows-x64
+          path: dist/Lino-ECS-Showcase.exe
           if-no-files-found: error
           retention-days: 30
