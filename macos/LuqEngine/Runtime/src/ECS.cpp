@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <exception>
 
 namespace luq {
 namespace {
@@ -167,16 +168,25 @@ void Registry::deserialize(const nlohmann::json& document) {
         for(auto it=item["components"].begin();it!=item["components"].end();++it)
             if(!descriptors_.contains(it.key())) throw std::runtime_error("Unregistered component in scene: "+it.key());
     }
-    clear();
-    for(const auto& item:document["entities"]) create(item["id"].get<std::uint64_t>());
-    for(const auto& item:document["entities"]) {
-        const auto id=item["id"].get<std::uint64_t>();
-        for(auto it=item["components"].begin();it!=item["components"].end();++it) descriptors_.at(it.key()).decode(id,it.value());
-    }
-    for(const auto entity:entities()) {
-        const auto* transform=get<TransformComponent>(entity);
-        if(transform&&transform->parent!=0&&!find(transform->parent)) throw std::runtime_error("Scene transform parent does not exist");
-        (void)worldTransform(entity);
+    const auto previous=serialize();
+    auto apply=[&](const nlohmann::json& source) {
+        clear();
+        for(const auto& item:source["entities"]) create(item["id"].get<std::uint64_t>());
+        for(const auto& item:source["entities"]) {
+            const auto id=item["id"].get<std::uint64_t>();
+            for(auto it=item["components"].begin();it!=item["components"].end();++it) descriptors_.at(it.key()).decode(id,it.value());
+        }
+        for(const auto entity:entities()) {
+            const auto* transform=get<TransformComponent>(entity);
+            if(transform&&transform->parent!=0&&!find(transform->parent)) throw std::runtime_error("Scene transform parent does not exist");
+            (void)worldTransform(entity);
+        }
+    };
+    try {
+        apply(document);
+    } catch(...) {
+        try { apply(previous); } catch(...) { std::terminate(); }
+        throw;
     }
 }
 std::vector<std::string> Registry::registeredComponents() const {
