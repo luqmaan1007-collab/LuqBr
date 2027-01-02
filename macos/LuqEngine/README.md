@@ -61,3 +61,7 @@ The shared C++ runtime now includes a deterministic CPU rigid-body foundation wi
 Open AI Assistant in the editor to prepare a Claude Desktop `.mcpb` bundle or ChatGPT Desktop / Codex MCP ZIP for the selected project. See `Integrations/AI_ASSISTANT.md`. The project and creator package formats are specified in `CREATOR_PACKAGES.md`: starter projects are ZIP archives named with the `.lino` extension; plugin ZIPs support JavaScript, JSON, C and C++; 3D asset ZIPs support glTF and GLB.
 
 The current MCP integration remains project-workspace scoped. When C++ Studio is open on the same project, MCP scene-object tools update `Scenes/Main.luqscene` and Studio reloads those changes into the active scene and viewport. This is file-backed synchronization; direct in-memory gizmo, mesh-editing, animation and playback control are not yet exposed. A production global marketplace registry and publishing service are not yet connected.
+
+## Stability status
+
+Project and scene formats are versioned. Version 1 is the only supported schema at this stage; unsupported versions are rejected rather than silently interpreted. The SwiftUI editor keeps a bounded diagnostic log at `~/Library/Application Support/Lino/Logs/editor.log`. This is an action/build log, not a native crash dump. Lino Studio uses protected temporary-file replacement for scene and imported-asset manifest writes. The macOS, Windows and Linux build workflows run the Studio format regression tests, and the macOS packaging build runs both runtime and Studio CTest suites.
