@@ -831,6 +831,7 @@ final class EditorModel: ObservableObject {
         appBridgeTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.processAppBridgeRequest() }
         }
+        log("Lino editor session started")
     }
 
     deinit {
@@ -1544,6 +1545,8 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              scene["format"] as? String == "luqscene",
+              (scene["version"] as? NSNumber)?.intValue == 1,
               let objects = scene["objects"] as? [[String: Any]],
               let object = objects.first(where: { ($0["name"] as? String) == selectedObject }) else { return }
         func vector(_ key: String, fallback: [Double]) -> [Double] {
