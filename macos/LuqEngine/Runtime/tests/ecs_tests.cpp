@@ -52,6 +52,14 @@ int main() {
     bool duplicateRejected=false;
     try { registry.create(1001); } catch(const std::logic_error&) { duplicateRejected=true; }
     assert(duplicateRejected);
+    const auto preservedCount=restored.size();
+    bool malformedComponentRejected=false;
+    auto malformedComponent=restored.serialize();
+    malformedComponent["entities"][0]["components"]["Health"]["value"]="not-an-integer";
+    try { restored.deserialize(malformedComponent); } catch(const std::exception&) { malformedComponentRejected=true; }
+    assert(malformedComponentRejected);
+    assert(restored.size()==preservedCount);
+    assert(restored.get<Health>(restored.find(1001))->value==75);
     bool malformedRejected=false;
     try { restored.deserialize({{"format","lino-ecs-scene"},{"version",99},{"entities",nlohmann::json::array()}}); } catch(const std::runtime_error&) { malformedRejected=true; }
     assert(malformedRejected);
