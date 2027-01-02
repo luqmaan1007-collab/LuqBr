@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/luqengine-macos-mcp
+      - feat/lino-phase-1-stability
     paths:
       - "macos/LuqEngine/Runtime/**"
       - "macos/LuqEngine/Studio/**"
@@ -41,6 +42,8 @@ jobs:
         run: cmake -S macos/LuqEngine/Studio -B build/studio -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build Lino Studio
         run: cmake --build build/studio --config Release --parallel
+      - name: Run Studio regression tests
+        run: ctest --test-dir build/studio -C Release --output-on-failure
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
