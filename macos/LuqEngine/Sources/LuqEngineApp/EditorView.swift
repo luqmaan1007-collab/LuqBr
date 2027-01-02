@@ -1215,6 +1215,10 @@ final class EditorModel: ObservableObject {
             guard let packageObject = package as? [String: Any] else { return false }
             if let identifier = packageObject["identifier"] as? String,
                identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+            if let entryScene = packageObject["entryScene"] as? String {
+                let entryURL = URL(fileURLWithPath: entryScene)
+                if entryURL.path.hasPrefix("/") || entryURL.pathComponents.contains("..") { return false }
+            }
         }
         return true
     }
@@ -1302,8 +1306,9 @@ final class EditorModel: ObservableObject {
     }
 
     func openFile(_ path: String) {
-        let url = projectURL.appendingPathComponent(path).standardizedFileURL
-        guard url.path.hasPrefix(projectURL.path + "/"),
+        let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
+        let url = projectURL.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard url.path.hasPrefix(root.path + "/"),
               let data = try? Data(contentsOf: url), data.count <= 2_000_000,
               let text = String(data: data, encoding: .utf8) else {
             log("Cannot open this file as UTF-8 text: " + path)
@@ -1316,8 +1321,12 @@ final class EditorModel: ObservableObject {
 
     func save() {
         guard let path = selectedFile else { return }
-        let url = projectURL.appendingPathComponent(path).standardizedFileURL
-        guard url.path.hasPrefix(projectURL.path + "/") else { return }
+        let root = projectURL.resolvingSymlinksInPath().standardizedFileURL
+        let url = projectURL.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+        guard url.path.hasPrefix(root.path + "/") else {
+            log("Save rejected: file path resolves outside the project.")
+            return
+        }
         do {
             try editorText.write(to: url, atomically: true, encoding: .utf8)
             status = "Saved"
