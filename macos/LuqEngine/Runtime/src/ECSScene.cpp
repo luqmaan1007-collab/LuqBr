@@ -34,7 +34,10 @@ std::vector<Entity> Prefab::instantiate(Registry& registry) const {
             if(auto it=remap.find(parent);it!=remap.end()) transform["parent"]=it->second;
             else if(parent!=0) transform["parent"]=0;
         }
-        combined["entities"].push_back({{"id",remap.at(oldId)},{"components",std::move(components)}});
+        const auto newId=remap.at(oldId);
+        auto target=std::find_if(combined["entities"].begin(),combined["entities"].end(),[&](const nlohmann::json& entry){return entry["id"]==newId;});
+        if(target==combined["entities"].end()) throw std::runtime_error("Prefab instance entity was not allocated");
+        (*target)["components"]=std::move(components);
     }
     registry.deserialize(combined);
     std::vector<Entity> result;
