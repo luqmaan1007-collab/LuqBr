@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/luqengine-macos-mcp
+      - feat/lino-phase-1-stability
     paths:
       - "macos/LuqEngine/**"
       - ".github/workflows/luqengine-macos.yml"
