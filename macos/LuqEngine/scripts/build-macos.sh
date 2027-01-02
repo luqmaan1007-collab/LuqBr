@@ -32,12 +32,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 echo "Built $APP"
-cmake -S "$ROOT/Runtime" -B "$ROOT/.runtime-build" -DCMAKE_BUILD_TYPE=Release -DLUQ_BUILD_PLAYER=ON -DLUQ_BUILD_TESTS=OFF
-cmake --build "$ROOT/.runtime-build" --config Release --target lino-player --parallel
+cmake -S "$ROOT/Runtime" -B "$ROOT/.runtime-build" -DCMAKE_BUILD_TYPE=Release -DLUQ_BUILD_PLAYER=ON -DLUQ_BUILD_TESTS=ON
+cmake --build "$ROOT/.runtime-build" --config Release --parallel
+ctest --test-dir "$ROOT/.runtime-build" -C Release --output-on-failure
 cp "$ROOT/.runtime-build/Lino" "$APP/Contents/Resources/Engine/bin/LinoPlayer"
 chmod +x "$APP/Contents/Resources/Engine/bin/LinoPlayer"
 cmake -S "$ROOT/Studio" -B "$ROOT/.studio-build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$ROOT/.studio-build" --config Release --parallel
+ctest --test-dir "$ROOT/.studio-build" -C Release --output-on-failure
 cp "$ROOT/.studio-build/LinoStudio" "$APP/Contents/Resources/Engine/bin/LinoStudio"
 chmod +x "$APP/Contents/Resources/Engine/bin/LinoStudio"
 codesign --force --deep --sign - --timestamp=none "$APP"
