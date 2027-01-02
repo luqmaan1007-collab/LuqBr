@@ -11,10 +11,18 @@ inline bool supportedVersion(const nlohmann::json& value) {
 }
 
 inline bool validProjectManifest(const nlohmann::json& value) {
-    if (!supportedVersion(value)) return false;
-    if (!value.contains("format") || !value["format"].is_string()) return false;
-    const auto format = value["format"].get<std::string>();
-    if (format != "lino-project" && format != "lino") return false;
+    if (!value.is_object()) return false;
+    if (value.contains("version") && !supportedVersion(value)) return false;
+    if (value.contains("format")) {
+        if (!value["format"].is_string()) return false;
+        const auto format = value["format"].get<std::string>();
+        if (format != "lino-project" && format != "lino") return false;
+    }
+    const bool hasMarker = (value.contains("format") && (value["format"] == "lino-project" || value["format"] == "lino"))
+        || (value.contains("engine") && value["engine"] == "Lino")
+        || (value.contains("package") && value["package"].is_object())
+        || (value.contains("packageIdentifier") && value["packageIdentifier"].is_string());
+    if (!hasMarker) return false;
     if (value.contains("name") && (!value["name"].is_string() || value["name"].get<std::string>().empty())) return false;
     if (value.contains("package")) {
         if (!value["package"].is_object()) return false;
@@ -24,7 +32,9 @@ inline bool validProjectManifest(const nlohmann::json& value) {
 }
 
 inline bool validScene(const nlohmann::json& value) {
-    if (!supportedVersion(value) || !value.contains("format") || !value["format"].is_string() || value["format"] != "luqscene") return false;
+    if (!value.is_object()) return false;
+    if (value.contains("version") && !supportedVersion(value)) return false;
+    if (value.contains("format") && (!value["format"].is_string() || value["format"] != "luqscene")) return false;
     if (!value.contains("objects") || !value["objects"].is_array()) return false;
     for (const auto& object : value["objects"]) if (!object.is_object()) return false;
     return true;
