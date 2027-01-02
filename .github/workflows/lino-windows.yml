@@ -5,6 +5,7 @@ on:
     branches:
       - feat/luqengine-macos-mcp
       - feat/lino-phase-1-stability
+      - feat/lino-phase-2-core-ecs
     paths:
       - "macos/LuqEngine/Runtime/**"
       - "macos/LuqEngine/Studio/**"
