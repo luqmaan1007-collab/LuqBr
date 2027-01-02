@@ -18,6 +18,10 @@ Prefab Prefab::capture(const Registry& registry,const std::vector<Entity>& entit
     return Prefab(std::move(document));
 }
 std::vector<Entity> Prefab::instantiate(Registry& registry) const {
+    const auto registered=registry.registeredComponents();
+    for(const auto& item:document_["entities"]) for(auto it=item.at("components").begin();it!=item.at("components").end();++it)
+        if(std::find(registered.begin(),registered.end(),it.key())==registered.end())
+            throw std::runtime_error("Prefab component is not registered: "+it.key());
     std::unordered_map<std::uint64_t,std::uint64_t> remap;
     for(const auto& item:document_["entities"]) {
         const auto oldId=item.at("id").get<std::uint64_t>();
