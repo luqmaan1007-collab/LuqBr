@@ -27,7 +27,7 @@ MyGame/
 
 ## 2. The project.lino manifest
 
-The manifest is UTF-8 JSON. `format` and integer `version` are required. The current supported project format is version `1`; unsupported or malformed versions are rejected without opening or rewriting the project. Lino does not yet migrate older or newer versions automatically. Keep the format marker, version, package identifier and entry scene:
+The manifest is UTF-8 JSON. New manifests use `format` and integer `version: 1`. The current supported schema is version `1`; an explicit unsupported or malformed version is rejected without opening or rewriting the project. For backwards compatibility, older manifests with a recognized Lino marker but no version (or no format marker) are read as legacy version 1. Lino does not yet migrate explicit older/newer versions automatically. Keep the format marker, version, package identifier and entry scene:
 
 ```json
 {
