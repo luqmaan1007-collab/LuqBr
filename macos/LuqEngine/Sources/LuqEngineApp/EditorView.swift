@@ -1508,7 +1508,12 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let objects = scene["objects"] as? [[String: Any]] else { return }
+              scene["format"] as? String == "luqscene",
+              (scene["version"] as? NSNumber)?.intValue == 1,
+              let objects = scene["objects"] as? [[String: Any]] else {
+            log("Scene rejected: invalid format or unsupported version at " + activeScenePath)
+            return
+        }
         let names = objects.compactMap { $0["name"] as? String }
         if !names.isEmpty { sceneObjects = names }
         loadSelectedTransform()
