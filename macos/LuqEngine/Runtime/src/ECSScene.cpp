@@ -43,7 +43,16 @@ std::vector<Entity> Prefab::instantiate(Registry& registry) const {
         if(target==combined["entities"].end()) throw std::runtime_error("Prefab instance entity was not allocated");
         (*target)["components"]=std::move(components);
     }
-    registry.deserialize(combined);
+    try {
+        registry.deserialize(combined);
+    } catch(...) {
+        for(const auto& [sourceId,instanceId]:remap) {
+            (void)sourceId;
+            const auto allocated=registry.find(instanceId);
+            if(allocated) registry.destroy(allocated);
+        }
+        throw;
+    }
     std::vector<Entity> result;
     result.reserve(remap.size());
     for(const auto& item:document_["entities"]) result.push_back(registry.find(remap.at(item.at("id").get<std::uint64_t>())));
