@@ -1204,12 +1204,20 @@ final class EditorModel: ObservableObject {
 
     func isValidProjectManifest(at url: URL) -> Bool {
         guard let data = try? Data(contentsOf: url),
-              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let format = manifest["format"] as? String,
-              ["lino-project", "lino"].contains(format),
-              let version = manifest["version"] as? NSNumber,
-              CFGetTypeID(version) != CFBooleanGetTypeID(),
-              version.doubleValue == 1 else { return false }
+              let manifest = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        if let format = manifest["format"] as? String {
+            if !["lino-project", "lino"].contains(format) { return false }
+        } else if manifest["format"] != nil { return false }
+        if let versionValue = manifest["version"] {
+            guard let version = versionValue as? NSNumber,
+                  CFGetTypeID(version) != CFBooleanGetTypeID(),
+                  version.doubleValue == 1 else { return false }
+        }
+        let hasMarker = ["lino-project", "lino"].contains(manifest["format"] as? String ?? "")
+            || manifest["engine"] as? String == "Lino"
+            || manifest["package"] is [String: Any]
+            || manifest["packageIdentifier"] is String
+        guard hasMarker else { return false }
         if let name = manifest["name"] as? String, name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
         if let package = manifest["package"] {
             guard let packageObject = package as? [String: Any] else { return false }
@@ -1221,6 +1229,18 @@ final class EditorModel: ObservableObject {
             }
         }
         return true
+    }
+
+    func isValidSceneDocument(_ scene: [String: Any]) -> Bool {
+        if let format = scene["format"] as? String, format != "luqscene" { return false }
+        if scene["format"] != nil && !(scene["format"] is String) { return false }
+        if let versionValue = scene["version"] {
+            guard let version = versionValue as? NSNumber,
+                  CFGetTypeID(version) != CFBooleanGetTypeID(),
+                  version.doubleValue == 1 else { return false }
+        }
+        guard let objects = scene["objects"] as? [[String: Any]] else { return false }
+        return objects.allSatisfy { $0 is [String: Any] }
     }
 
     func exportLinoPackage() {
@@ -1518,8 +1538,7 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              scene["format"] as? String == "luqscene",
-              (scene["version"] as? NSNumber)?.intValue == 1,
+              isValidSceneDocument(scene),
               let objects = scene["objects"] as? [[String: Any]] else {
             log("Scene rejected: invalid format or unsupported version at " + activeScenePath)
             return
@@ -1554,8 +1573,7 @@ final class EditorModel: ObservableObject {
         let url = projectURL.appendingPathComponent(activeScenePath)
         guard let data = try? Data(contentsOf: url),
               let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              scene["format"] as? String == "luqscene",
-              (scene["version"] as? NSNumber)?.intValue == 1,
+              isValidSceneDocument(scene),
               let objects = scene["objects"] as? [[String: Any]],
               let object = objects.first(where: { ($0["name"] as? String) == selectedObject }) else { return }
         func vector(_ key: String, fallback: [Double]) -> [Double] {
@@ -1673,8 +1691,7 @@ final class EditorModel: ObservableObject {
             let url = projectURL.appendingPathComponent(path)
             guard let data = try? Data(contentsOf: url),
                   let scene = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  scene["format"] as? String == "luqscene",
-                  (scene["version"] as? NSNumber)?.intValue == 1,
+                  isValidSceneDocument(scene),
                   let objects = scene["objects"] as? [[String: Any]] else {
                 issues.append("Invalid scene: " + path)
                 continue
