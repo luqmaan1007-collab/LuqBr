@@ -27,7 +27,7 @@ Transform combine(const Transform& parent,const Transform& local) {
     return result;
 }
 nlohmann::json vec3(Vec3 v) { return nlohmann::json::array({v.x,v.y,v.z}); }
-Vec3 readVec3(const nlohmann::json& value,Vec3 fallback) {
+Vec3 readVec3(const nlohmann::json& value) {
     if(!value.is_array()||value.size()!=3) throw std::runtime_error("Expected a three-value vector");
     for(const auto& item:value) if(!item.is_number()||!std::isfinite(item.get<float>())) throw std::runtime_error("Vector values must be finite numbers");
     return {value[0].get<float>(),value[1].get<float>(),value[2].get<float>()};
@@ -40,8 +40,8 @@ nlohmann::json encodeTransform(const TransformComponent& value) {
 TransformComponent decodeTransform(const nlohmann::json& value) {
     if(!value.is_object()) throw std::runtime_error("Transform component must be an object");
     TransformComponent result;
-    result.local.position=readVec3(value.at("position"),{});
-    result.local.scale=readVec3(value.at("scale"),{1,1,1});
+    result.local.position=readVec3(value.at("position"));
+    result.local.scale=readVec3(value.at("scale"));
     const auto& q=value.at("rotation");
     if(!q.is_array()||q.size()!=4) throw std::runtime_error("Rotation must contain four quaternion values");
     for(const auto& item:q) if(!item.is_number()||!std::isfinite(item.get<float>())) throw std::runtime_error("Quaternion values must be finite numbers");
@@ -59,6 +59,7 @@ Entity Registry::create(std::uint64_t stableId) {
         stableId=nextId_++;
     } else {
         if(idToSlot_.contains(stableId)) throw std::logic_error("Stable entity ID already exists");
+        if(stableId==UINT64_MAX) throw std::overflow_error("Stable entity ID space exhausted");
         nextId_=std::max(nextId_,stableId+1);
     }
     std::uint32_t index;
@@ -72,7 +73,10 @@ Entity Registry::create(std::uint64_t stableId) {
 }
 bool Registry::destroy(Entity entity) {
     if(!alive(entity)) return false;
-    for(auto& [type,pool]:storage_) pool->erase(entity.stableId);
+    for(const auto other:entities()) if(other!=entity) {
+        if(auto* transform=get<TransformComponent>(other);transform&&transform->parent==entity.stableId) transform->parent=0;
+    }
+    for(auto& [type,pool]:storage_) { (void)type; pool->erase(entity.stableId); }
     auto& slot=slots_[entity.slot];
     idToSlot_.erase(entity.stableId);
     slot.alive=false;
@@ -80,14 +84,6 @@ bool Registry::destroy(Entity entity) {
     ++slot.generation;
     if(slot.generation==0) ++slot.generation;
     freeSlots_.push_back(entity.slot);
-    for(auto& [type,pool]:storage_) {
-        (void)type;
-        (void)pool;
-    }
-    for(auto& [typeName,descriptor]:descriptors_) {
-        (void)typeName;
-        (void)descriptor;
-    }
     return true;
 }
 bool Registry::alive(Entity entity) const noexcept {
@@ -167,7 +163,7 @@ void Registry::deserialize(const nlohmann::json& document) {
         if(!item.is_object()||!item.contains("id")||!item["id"].is_number_unsigned()||!item.contains("components")||!item["components"].is_object())
             throw std::runtime_error("Malformed ECS entity record");
         const auto id=item["id"].get<std::uint64_t>();
-        if(id==0||!ids.insert(id).second) throw std::runtime_error("Duplicate or zero stable entity ID");
+        if(id==0||id==UINT64_MAX||!ids.insert(id).second) throw std::runtime_error("Duplicate, zero or exhausted stable entity ID");
         for(auto it=item["components"].begin();it!=item["components"].end();++it)
             if(!descriptors_.contains(it.key())) throw std::runtime_error("Unregistered component in scene: "+it.key());
     }
