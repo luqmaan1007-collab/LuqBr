@@ -42,6 +42,14 @@ int main() {
     assert(instances[0].stableId!=1001);
     assert(restored.get<luq::TransformComponent>(instances[1])->parent==instances[0].stableId);
     assert(restored.size()==4);
+    auto invalidPrefabDocument=prefab.document();
+    invalidPrefabDocument["entities"][0]["components"]["Health"]["value"]="invalid";
+    luq::Prefab invalidPrefab(std::move(invalidPrefabDocument));
+    const auto countBeforeInvalidPrefab=restored.size();
+    bool invalidPrefabRejected=false;
+    try { (void)invalidPrefab.instantiate(restored); } catch(const std::exception&) { invalidPrefabRejected=true; }
+    assert(invalidPrefabRejected);
+    assert(restored.size()==countBeforeInvalidPrefab);
     auto stale=child;
     assert(registry.destroy(child));
     assert(!registry.alive(stale));
