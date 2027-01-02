@@ -88,8 +88,9 @@ int main() {
             const auto* renderable=world.get<Renderable>(entity);
             if(!renderable) continue;
             const auto transform=world.worldTransform(entity);
-            DrawCubeV(transform.position,renderable->size,renderable->color);
-            DrawCubeWiresV(transform.position,renderable->size,{16,22,30,255});
+            const Vector3 position{transform.position.x,transform.position.y,transform.position.z};
+            DrawCubeV(position,renderable->size,renderable->color);
+            DrawCubeWiresV(position,renderable->size,{16,22,30,255});
         }
         EndMode3D();
         DrawRectangleGradientV(0,0,GetScreenWidth(),72,{16,22,32,245},{16,22,32,0});
